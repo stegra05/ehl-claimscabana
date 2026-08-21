@@ -4,14 +4,14 @@ Team repo for the Munich stop of the European Hackathon League, 22–23 August 2
 
 ## Team
 
-- Steffen Grabert (captain)
+- Steffen Grabert (Lead)
 - Julian Fritz
 - Joao Zuffo
 - Louis Heinrich
 
 ## Challenge
 
-TBD. Chosen by the captain at https://ehl.gg/matches/munich-2 after the challenge reveal (Sat 10:00–11:15).
+TBD. Chosen by the Team vote at https://ehl.gg/matches/munich-2 after the challenge reveal (Sat 10:00–11:15).
 
 ## Key times
 
