@@ -37,7 +37,8 @@ TBD once the stack is picked.
 
 ## Workflow
 
-- `main` is protected: no direct pushes, every change goes through a pull request with one approving review.
+- `main` is protected: no direct pushes, every change goes through a pull request.
+- Get one teammate to review before merging. Not enforced by GitHub, but the rule.
 - Branch naming: `<firstname>/<topic>`, e.g. `steffen/auth-flow`.
 - Squash merge only; the PR title becomes the commit message, so keep it descriptive.
 - Head branches are deleted automatically after merge.

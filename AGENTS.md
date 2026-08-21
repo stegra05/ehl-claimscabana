@@ -14,7 +14,7 @@ Rules for AI coding agents working in this repo. Humans follow them too.
 - Prefer established libraries already in the project before adding new ones or
   writing your own implementation.
 - Never commit secrets. API keys and credits go into `.env` (gitignored).
-- All changes go through a pull request against `main` with one review. Branch
+- All changes go through a pull request against `main`, reviewed by one teammate. Branch
   naming: `<firstname>/<topic>`.
 - No em-dashes in prose or user-facing copy.
 - Be terse: after an action, state what changed in three lines or fewer.
