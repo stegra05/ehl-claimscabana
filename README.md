@@ -1,0 +1,50 @@
+# EHL Hackathon Munich 2026
+
+Team repo for the Munich stop of the European Hackathon League, 22–23 August 2026.
+
+## Team
+
+- Steffen Grabert (captain)
+- Julian Fritz
+- Joao Zuffo
+- Louis Heinrich
+
+## Challenge
+
+TBD. Chosen by the captain at https://ehl.gg/matches/munich-2 after the challenge reveal (Sat 10:00–11:15).
+
+## Key times
+
+- Sat 13:00–13:30: Technical onboarding (repo setup, tooling)
+- **Sun 12:00: submission deadline** (submit as often as you want before that)
+- Sun 12:30: Judging round 1, finals 14:15
+
+## Entire (mandatory for submission)
+
+Submissions are only accepted if the repo uses Entire. Setup on `main`, once per machine:
+
+```bash
+curl -fsSL https://entire.io/install.sh | bash
+entire enable
+```
+
+On the next commit, link the agent session context to the commit. Expected confirmation:
+`[entire] Pushing 1 checkpoint ref(s) to origin... done`
+
+## Running the project
+
+TBD once the stack is picked.
+
+## Workflow
+
+- `main` is protected: no direct pushes, every change goes through a pull request with one approving review.
+- Branch naming: `<firstname>/<topic>`, e.g. `steffen/auth-flow`.
+- Squash merge only; the PR title becomes the commit message, so keep it descriptive.
+- Head branches are deleted automatically after merge.
+- Keep PRs small so reviews take minutes, not hours.
+- Paste error output straight into your coding agent instead of building guard rails up front.
+
+## Tooling
+
+- Claude Code / Codex: repo rules live in `AGENTS.md` (`CLAUDE.md` points to it).
+- Discord is the central communication channel of the event.
