@@ -34,7 +34,8 @@ from c2f.extract import extract
 from c2f.models import Estimate
 from c2f.pricing import decide
 
-GAMES = Path("out/games.jsonl")
+DATA = Path(__file__).resolve().parent.parent / "data"
+GAMES = Path("out/games.jsonl") if Path("out/games.jsonl").exists() else DATA / "games.jsonl"
 OUT = Path("out/bench")
 N_OPP = 16
 

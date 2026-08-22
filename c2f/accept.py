@@ -28,7 +28,8 @@ import numpy as np
 from scipy.optimize import minimize
 from scipy.stats import norm
 
-GAMES = Path("out/games.jsonl")
+DATA = Path(__file__).resolve().parent.parent / "data"
+GAMES = Path("out/games.jsonl") if Path("out/games.jsonl").exists() else DATA / "games.jsonl"
 MIN_CHARGES = 20
 # Cautious prior before enough games are on record: a fifth of the field pays at price level.
 DEFAULT = (0.20, 0.0, 0.8)

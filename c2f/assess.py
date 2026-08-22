@@ -19,8 +19,9 @@ from pydantic import BaseModel, Field, model_validator
 from c2f.llm import structured
 from c2f.models import Case, Estimate, LineItem
 
-PRICES = Path(__file__).resolve().parent.parent / "data" / "prices.csv"
-GAMES = Path("out/games.jsonl")
+DATA = Path(__file__).resolve().parent.parent / "data"
+PRICES = DATA / "prices.csv"
+GAMES = Path("out/games.jsonl") if Path("out/games.jsonl").exists() else DATA / "games.jsonl"
 RUNS = 3
 MIN_RUNS = 2
 MAX_LESSONS = 40

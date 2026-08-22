@@ -26,7 +26,8 @@ from c2f import api, calibrate, hmm
 from c2f.models import Opponents
 from c2f.pricing import DEFAULT_OPPONENTS
 
-RUNS = Path("out/runs.jsonl")
+DATA = Path(__file__).resolve().parent.parent / "data"
+RUNS = Path("out/runs.jsonl") if Path("out/runs.jsonl").exists() else DATA / "runs.jsonl"
 FORGET = 0.8
 MIN_OBS = 20
 
