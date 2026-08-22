@@ -2,7 +2,7 @@
 
 Everything below is per line item. `t` is the secret fair gross total, our belief about it is
 lognormal: `log t ~ N(mu, s^2)`, `median = exp(mu)`, `s` is the log-space standard deviation
-(`s = 0.2` means roughly +-20%). Code: `c2f/pricing.py`, check: `c2f/simulate.py`.
+(`s = 0.2` means roughly +-20%). Code: `c2f/pricing.py`, check: `c2f/backtest.py`.
 
 ## 0. Payoff table, restated as costs
 
@@ -91,7 +91,7 @@ costs the issuer nothing, so the expected income is `a r(a) > 0` for any plausib
 What it does not do is set the charge directly. Feeding `r(a)` into a per-item optimiser was
 tried and reverted: scaling `a` to `m` stacks the calibration shift on top of the fraud
 incentive and pushes fair items over `t`, which on game 8 turned 11 fraud charges into 19 and
-cost about 5700 net (docs/bench.md, decision 24).
+cost about 5700 net (decision 24).
 
 **That result is superseded, and it is worth being precise about why.** Decision 24 measured a
 rule that read `r(a)` per item and let it push the charge *above* the median. The shipped rule
@@ -201,80 +201,29 @@ Over the 27 reviewed games: what we submitted nets -61812, the shipped policy ne
 an oracle that knows `t` nets +764543. The gap to the oracle is estimator accuracy; no pricing
 rule closes it.
 
-## 5. Simulation check and benchmarks
+## 5. What the synthetic simulator concluded (tool removed)
 
-`c2f/strategies.py` holds five naive rules used as benchmarks, all on the same posterior:
+Before enough real games existed, `c2f/simulate.py` ran a round-robin tournament of the model
+against naive heuristics and against variants of itself on synthetic claims. It has been
+removed: section 4's settlement against the real field supersedes it on every question it was
+built to answer, and its synthetic opponents were never the field we actually play. Its
+conclusions still stand behind the current design and are kept here:
 
-| name     | `a`            | `b`            | idea                                  |
-| -------- | -------------- | -------------- | ------------------------------------- |
-| default  | 0              | 0              | submit nothing (the API default)      |
-| median   | median         | median         | point estimate both sides             |
-| margin   | 0.85 median    | 1.15 median    | fixed safety margin                   |
-| quantile | 10% quantile   | 90% quantile   | low/high column of a price table      |
-| greedy   | 1.3 median     | median         | overcharge, reject above own estimate |
-
-`uv run python -m c2f.simulate`: 14 teams, 200 rounds, 8 items, 25% uncovered, true `t`
-lognormal around 300, 5% coverage errors unless noted. Each team draws from a stream keyed by
-its name, so its net does not depend on its position in the field, and sees a calibrated
-`p_covered` rather than a certain 0 or 1. Net per matchup-item:
-
-| team                                   | net  |
-| -------------------------------------- | ---- |
-| model, `s = 0.10`                      | +73  |
-| model, `s = 0.20`                      | +27  |
-| model, fair only (no fraud term)       | +25  |
-| model, true 0.20 but claims 0.30       | +24  |
-| model, Monte Carlo, `s = 0.20`         | +23  |
-| model, tight opponent model            | +21  |
-| model, true 0.20 but claims 0.10       | +14  |
-| margin                                 | +3   |
-| quantile                               | +3   |
-| model, `s = 0.30`, 10% coverage errors | -24  |
-| median                                 | -28  |
-| median, `s = 0.40`, sloppy             | -88  |
-| greedy                                 | -137 |
-| default                                | -252 |
-
-Ranking teams in one table is only valid across policies that differ a lot. Two teams with
-different names draw different streams, so a gap of a point or two between similar policies is
-sampling noise. To compare two policies, swap the strategy under one team name and keep the
-seed: see the paired table in `docs/predictions.md`.
-
-Isolating the two error sources, one team swapped against the same field, 6 seeds:
-
-| true `s` | coverage error | net |
-| -------- | -------------- | --- |
-| 0.15     | 2%             | +47 |
-| 0.20     | 0%             | +28 |
-| 0.20     | 5%             | +22 |
-| 0.20     | 10%            | +18 |
-| 0.30     | 0%             | -11 |
-| 0.30     | 5%             | -16 |
-
-Same field, same seeds, varying what the team believes about itself:
-
-| variant                   | net  | vs baseline |
-| ------------------------- | ---- | ----------- |
-| baseline `s = 0.20`       | 22.0 |             |
-| claims 0.30 (over-humble) | 20.4 | -7%         |
-| claims 0.10 (overconfident) | 15.0 | -32%      |
-| tight opponent model      | 21.9 | -1%         |
-| fair only (no fraud term) | 22.1 | +0%         |
-
-Conclusions for the pipeline:
-
-- Profitability needs `s <= 0.2`. `s = 0.3` loses money against a competent field even with
-  perfect coverage. The estimator, not the rule, decides whether we are profitable.
-- Overconfidence costs more than over-caution (claiming 0.10 at true 0.20: -32%; claiming
-  0.30: -7%). Hence `SIGMA_INFLATION = 1.5` on the LLM interval in `c2f/assess.py`.
-- Coverage errors cost far less when the estimate is calibrated: 5% to 10% wrong coverage
-  calls cost 22% and 36% here, against near-total loss when a team is confidently wrong.
-  Both coverage cutoffs already read `p_covered`, so an honest 0.6 is worth much more than a
-  wrong 1.0. Calibrating the probability matters as much as getting the call right.
-- The fraud term adds nothing against this field; the fair-only variant is equal. Exploit
-  only with evidence from transactions.
-- A wrong tight opponent model costs 1% here, less than the 15% measured on the old harness.
-  Still keep the cautious default until fitted; the field is what makes this cheap.
+- Profitability needs `s <= 0.2`. At `s = 0.3` the model loses money against a competent
+  field even with perfect coverage. The estimator, not the pricing rule, decides whether we
+  are profitable, which is why the assessment carries four voices and the pricing rule is a
+  closed form.
+- Overconfidence costs more than over-caution: claiming `s = 0.10` at a true 0.20 cost 32%,
+  claiming 0.30 cost 7%. Hence the sigma floor in `c2f/calibrate.py` and `SIGMA_MIN` in
+  `c2f/assess.py`. `SIGMA_INFLATION` was set to 1.5 on that evidence and has since been
+  measured back to 1.0 against real games.
+- Coverage errors cost far less when the probability is calibrated: 5% to 10% wrong coverage
+  calls cost 22% and 36%, against near-total loss when a team is confidently wrong. Both
+  coverage cutoffs read `p_covered`, so an honest 0.6 is worth much more than a wrong 1.0.
+- A wrong opponent model cost about 1%. That is why the fitted `Opponents` model and the
+  Monte Carlo pricer that consumed it were never promoted, and are now removed
+  (decision 56); `c2f/accept.py` fits the one field quantity that does pay, the share of
+  reviewers that pays a charge above `t`.
 
 ## 6. Learning from rounds
 

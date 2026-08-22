@@ -364,3 +364,36 @@ matters as much as what changed.
     one game. The constant stays at 1.00. The regression test now requires a 5000 EUR gain,
     matching the materiality standard that rejected the concentrated coverage-gate result in
     decision 47.
+
+56. **Delete the research tooling that real games superseded, and everything only it used.**
+    Half the Python in the repo was analysis that had already produced its answer or had been
+    measured and rejected, and none of it was reachable from `c2f/run.py`. Removed: the
+    synthetic tournament (`simulate.py`, `strategies.py`), the fitted opponent model and its
+    regime forecaster (`fit.py`, `hmm.py`) together with the `Opponents` model, the Monte
+    Carlo pricer (`monte_carlo.py`), the assessment bench (`bench.py`, `variants.py`), the
+    walk-forward policy lab (`policy_lab.py`, `risk.py`), the robust-strategy replay
+    (`strategy_backtest.py`) and with it the interval-censored calibration and multi-scenario
+    values that decision 54 had already rejected, the synthetic accuracy test
+    (`evaluate.py`), and the bucket market-consensus estimator, whose own module docstring
+    said not to train or tune from its output. Their docs went too (`bench.md`,
+    `strategy-backtest.md`, `predictions.md`, `eval_pipeline_handover.md`), so older entries
+    above may link to files that no longer exist; the conclusions worth keeping moved into
+    `docs/math.md` section 5 and this log.
+
+    Two of the switches this removed were already dead: nothing had read `C2F_PRICING` or
+    `C2F_OPPONENT_MODEL` since the pricing rewrite, so the README documented modes the code
+    could not enter.
+
+    What stayed is what a live game still uses: the submission pipeline, `backtest.py` and
+    `accept.py` (which select and guard the charge constants and must be re-run as games
+    accumulate, decision 49), `review.py`, `calibrate.py`, `scoreboard.py`, `insights.py`,
+    and the per-item submission log. 8,700 lines of Python became 4,231.
+
+57. **One resolver for the game and run logs.** Six modules each carried their own copy of
+    "out/ if it exists, else the committed data/ snapshot", and three of them resolved it at
+    import time. That is the bug decision 53 fixed for `accept.py`, still live everywhere
+    else: `run.py`'s play loop holds these modules for hours, and a session that started
+    before `review_finished()` first wrote `out/games.jsonl` would have calibrated and
+    prompted from the stale snapshot for the rest of the night. `c2f/paths.py` now resolves
+    both logs per call and everything reads through it.
+

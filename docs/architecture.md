@@ -13,14 +13,15 @@ flowchart LR
     EX --> AS[3. Assessment<br/>assess.py]
     PT[(data/prices.csv)] --> AS
     LLM{{Gemini 3.7 Flash<br/>llm.py}} --> AS
-    AS --> PR[4. Pricing<br/>pricing.py]
-    OPP[(Opponents model)] --> PR
+    CAL[(calibration<br/>calibrate.py)] --> PR[4. Pricing<br/>pricing.py]
+    AS --> PR
     PR --> SUB[5. Submit<br/>api.py]
     SUB --> API
     SUB --> LOG[(out/runs.jsonl)]
-    LB[(Leaderboard API)] --> FIT[6. Learning<br/>fit.py]
-    LOG --> FIT
-    FIT --> OPP
+    LB[(Leaderboard API)] --> REV[6. Learning<br/>review.py]
+    LOG --> REV
+    REV --> GM[(out/games.jsonl)]
+    GM --> CAL
     H([Human]) -.->|override| SUB
 ```
 
@@ -77,8 +78,8 @@ handled in the parser. Positions are the printed POS numbers; they are the submi
 
 Three parallel Gemini calls on the same prompt return, per line item, a coverage
 probability and a price interval; the runs are aggregated in log space. The prompt carries
-the verdicts of every reviewed game (`out/games.jsonl`) and no photo. Chosen on the
-strategy benchmark in `docs/bench.md`.
+the verdicts of every reviewed game (`out/games.jsonl`) and no photo. The voice mix was
+chosen on a benchmark over the reviewed games (decision 24).
 
 ```mermaid
 flowchart TD
@@ -142,22 +143,21 @@ flowchart LR
 
 Auto-submit first, then a human may correct single positions; the API keeps the last write.
 
-## 7. Learning between games (`fit.py`)
+## 7. Learning between games (`review.py`, `calibrate.py`)
 
 ```mermaid
 flowchart TD
-    LB[(Leaderboard /api/transactions<br/>issuer, reviewer, index, amount, accepted)] --> R
-    LOG[(runs.jsonl: our median per item)] --> R[log residual r = ln amount - ln our median]
-    R -->|opponent charges we reviewed| CB[charge_bias, charge_sigma<br/>weighted mean and std]
-    R -->|our charges they reviewed, accept or reject| LBIAS[limit_bias<br/>probit max likelihood]
-    CB --> OPP[(Opponents)]
-    LBIAS --> OPP
-    OPP -->|next game| PR[pricing.py]
-    W[exponential forgetting 0.8 per game] --> R
+    LB[(Leaderboard /api/transactions<br/>issuer, reviewer, index, amount, accepted)] --> RV
+    LOG[(runs.jsonl: our median per item)] --> RV[review.py: verdict and t bounds per item]
+    RV --> GM[(out/games.jsonl)]
+    GM --> CAL[calibrate.py: median log residual<br/>per kind, trade, trade x unit]
+    CAL -->|shift and spread| PR[pricing.py]
+    GM -->|verdicts as prompt lessons| AS[assess.py]
 ```
 
-Needs `C2F_TEAM` (our leaderboard name) and at least 20 observations; otherwise the
-cautious default stays. `t` is never exposed, so our own median is the proxy.
+Needs `C2F_TEAM` (our leaderboard name). `t` is never exposed, so the bounds recovered from
+the field's own charges are the proxy: `t_lo` is the highest fair charge anyone made and
+`t_hi` the lowest charge rejected as fraud.
 
 ## 8. Operations
 
@@ -180,7 +180,6 @@ summarizes tokens and latency per model from the run log.
 ## Verification
 
 - `tests/`: pricing rules, parser on synthetic and real case 0 PDFs, pipeline with mocked
-  LLM, opponent fit recovering synthetic field parameters (15 tests).
-- `c2f/simulate.py`: round-robin tournament (every team against every other in both roles)
-  of the model against its own variants and five naive heuristics. Profitable only with
-  `sigma <= 0.2` and coverage errors near 5%; hence the emphasis on the assessment step.
+  LLM, calibration, review, scoreboard and the adaptive-review plugin.
+- `c2f/backtest.py`: settles the shipped policy against every reviewed game, walking forward,
+  and is the sweep that selects the charge constants.

@@ -16,15 +16,11 @@ same endpoint with no auth header and have worked across two real games — see
 docs/eval_pipeline_handover.md §6. Default here is "none" for that reason, but kept pluggable
 (EVAL_AUTH_MODE=api_key, reusing TEAM_API_KEY) in case that changes.
 
-Dry-run mode replays saved JSON fixtures instead of calling the live endpoint, for testing
-without depending on the auth question being settled.
 """
 
 from __future__ import annotations
 
-import json
 import os
-from pathlib import Path
 from typing import Any
 
 import requests
@@ -39,7 +35,6 @@ PAGE_SIZE = 100
 # Bounds the pagination loop: a server that ignored `page` and omitted `total_pages` would
 # otherwise re-serve page 1 forever. 200 pages is 20k rows, far above any real game.
 MAX_PAGES = 200
-DEFAULT_FIXTURE_DIR = Path(__file__).resolve().parent.parent / "tests" / "fixtures"
 _EXPECTED_ROW_KEYS = {"issuer", "reviewer", "line_item_index", "accepted", "amount"}
 
 
@@ -95,33 +90,16 @@ def _fetch_page(game_id: int, page: int) -> dict:
     return _validate_page(data, game_id, page)
 
 
-def _fetch_page_dry_run(fixture_dir: Path, game_id: int, page: int) -> dict | None:
-    path = fixture_dir / f"transactions_game{game_id}_page{page}.json"
-    if not path.exists():
-        return None
-
-    return _validate_page(json.loads(path.read_text()), game_id, page)
-
-
-def fetch_transactions(
-    game_id: int, dry_run: bool = False, fixture_dir: Path = DEFAULT_FIXTURE_DIR
-) -> list[dict]:
+def fetch_transactions(game_id: int) -> list[dict]:
     """All transaction rows for game_id, our team only (TEAM is hardcoded, see module docstring).
 
     Paginates fully: stops when page >= total_pages, or a page returns fewer than page_size
-    items, whichever comes first, and raises past MAX_PAGES. In dry_run mode reads
-    fixture_dir/transactions_game{game_id}_page{n}.json instead of calling the live endpoint,
-    stopping at the first missing page file.
+    items, whichever comes first, and raises past MAX_PAGES.
     """
     items: list[dict] = []
     page = 1
     while True:
-        if dry_run:
-            data = _fetch_page_dry_run(fixture_dir, game_id, page)
-            if data is None:
-                break
-        else:
-            data = _fetch_page(game_id, page)
+        data = _fetch_page(game_id, page)
         page_items = data["items"]
         items.extend(page_items)
         total_pages = data.get("total_pages")

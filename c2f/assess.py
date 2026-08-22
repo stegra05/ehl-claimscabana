@@ -25,10 +25,9 @@ from pydantic import BaseModel, Field, model_validator
 
 from c2f.llm import structured
 from c2f.models import Case, Estimate, LineItem
+from c2f.paths import games_path
 
-DATA = Path(__file__).resolve().parent.parent / "data"
-PRICES = DATA / "prices.csv"
-GAMES = Path("out/games.jsonl") if Path("out/games.jsonl").exists() else DATA / "games.jsonl"
+PRICES = Path(__file__).resolve().parent.parent / "data" / "prices.csv"
 GEMINI_RUNS = 3
 LUNA_MODEL = "gpt-5.6-luna"
 LUNA_RUNS = 1
@@ -133,24 +132,21 @@ class LeanAssessment(BaseModel):
         )
 
 
-def price_table(ranges_only: bool = False) -> str:
+def price_ranges() -> str:
+    """The price table as low/high only: the median column anchored the voices onto one
+    another's mistakes, so it is dropped (see the module docstring)."""
     with PRICES.open() as f:
-        rows = list(csv.reader(f))
-    if ranges_only:
-        rows = [[r[0], r[1], r[2], r[3], r[5]] for r in rows]
-    return "\n".join(",".join(row) for row in rows)
+        return "\n".join(f"{r[0]},{r[1]},{r[2]},{r[3]},{r[5]}" for r in csv.reader(f))
 
 
-def lessons(exclude_game: int | None = None) -> str:
+def lessons() -> str:
     """Verdicts of reviewed games as one line per item, for the prompt."""
-    if not GAMES.exists():
+    games = games_path()
+    if not games.exists():
         return ""
     lines = []
-    for line in GAMES.read_text().splitlines():
-        g = json.loads(line)
-        if g["game_id"] == exclude_game:
-            continue
-        for it in g["items"]:
+    for line in games.read_text().splitlines():
+        for it in json.loads(line)["items"]:
             verdicts = [it["verdict"]] + [x["verdict"] for x in it["incoming"]]
             goods = it.get("kind") == "goods"  # goods values are item specific: no anchor
             if it["t_lo"] > 0 and goods:
@@ -177,44 +173,29 @@ def lessons(exclude_game: int | None = None) -> str:
 def assess_once(
     case: Case,
     items: list[LineItem],
-    policy: str | None = None,
-    photos: list[str] = (),
     extra: str = "",
-    instructions: str = INSTRUCTIONS,
     model: str | None = None,
     effort: str = "low",
-    prices: bool | str = True,
+    prices: bool = True,
     lean: bool = False,
 ) -> list[ItemAssessment]:
-    """prices: True for the full table, "ranges" for low and high only, False for none."""
+    """One voice. `prices` attaches the market ranges, `lean` asks for the short schema."""
     text = (
-        f"POLICY:\n{policy if policy is not None else case.policy}\n\n"
+        f"POLICY:\n{case.policy}\n\n"
         f"DAMAGE DESCRIPTION:\n{case.description}\n\n"
         f"LINE ITEMS:\n{chr(10).join(i.model_dump_json() for i in items)}\n\n"
         f"{extra}"
     )
-    if prices == "ranges":
+    if prices:
         text += (
             "MARKET PRICE RANGES (gross EUR, trade,item,unit,low,high; the low end is a bargain "
             "offer, a claims expert accepts customary invoice levels up to the high end):\n"
-            f"{price_table(ranges_only=True)}"
+            f"{price_ranges()}"
         )
-    elif prices:
-        text += f"MARKET PRICES (gross EUR, trade,item,unit,low,median,high):\n{price_table()}"
+    schema = LeanAssessment if lean else Assessment
+    result = structured(INSTRUCTIONS, text, schema, [], effort=effort, label="assess", model=model)
     if lean:
-        result = structured(
-            instructions,
-            text,
-            LeanAssessment,
-            list(photos),
-            effort=effort,
-            label="assess",
-            model=model,
-        ).full()
-    else:
-        result = structured(
-            instructions, text, Assessment, list(photos), effort=effort, label="assess", model=model
-        )
+        result = result.full()
     expected = {i.position for i in items}
     returned = [a.position for a in result.items]
     if len(returned) != len(set(returned)) or set(returned) != expected:
@@ -223,8 +204,8 @@ def assess_once(
     return [by_pos[i.position] for i in items]
 
 
-def lessons_block(exclude_game: int | None = None) -> str:
-    text = lessons(exclude_game)
+def lessons_block() -> str:
+    text = lessons()
     if not text:
         return ""
     return (
@@ -233,21 +214,13 @@ def lessons_block(exclude_game: int | None = None) -> str:
     )
 
 
-def assess(
-    case: Case,
-    items: list[LineItem],
-    exclude_game: int | None = None,
-    gemini_runs: int = GEMINI_RUNS,
-    luna_runs: int = LUNA_RUNS,
-    gemini_prices: bool | str = "ranges",
-) -> list[Estimate]:
-    extra = lessons_block(exclude_game)
-    ex = ThreadPoolExecutor(gemini_runs + luna_runs)
+def assess(case: Case, items: list[LineItem]) -> list[Estimate]:
+    extra = lessons_block()
+    ex = ThreadPoolExecutor(GEMINI_RUNS + LUNA_RUNS)
     futures = {
-        ex.submit(assess_once, case, items, extra=extra, prices=gemini_prices): "gemini"
-        for _ in range(gemini_runs)
+        ex.submit(assess_once, case, items, extra=extra): "gemini" for _ in range(GEMINI_RUNS)
     }
-    for _ in range(luna_runs):
+    for _ in range(LUNA_RUNS):
         f = ex.submit(
             assess_once,
             case,

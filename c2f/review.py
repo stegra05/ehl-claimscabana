@@ -16,13 +16,9 @@ import os
 import sys
 from collections import defaultdict
 from datetime import UTC, datetime
-from pathlib import Path
 
 from c2f import api
-
-DATA = Path(__file__).resolve().parent.parent / "data"
-GAMES = Path("out/games.jsonl")
-RUNS = Path("out/runs.jsonl") if Path("out/runs.jsonl").exists() else DATA / "runs.jsonl"
+from c2f.paths import DATA, GAMES_LOG, runs_path
 
 
 def charges(rows: list[dict], team: str) -> dict[int, dict]:
@@ -52,10 +48,11 @@ def charges(rows: list[dict], team: str) -> dict[int, dict]:
 
 
 def our_run(game_id: int) -> dict | None:
-    if not RUNS.exists():
+    runs = runs_path()
+    if not runs.exists():
         return None
     rec = None
-    for line in RUNS.read_text().splitlines():
+    for line in runs.read_text().splitlines():
         r = json.loads(line)
         if r.get("game_id") == game_id and "priced" in r:
             rec = r
@@ -214,7 +211,7 @@ def print_review(r: dict) -> None:
 
 def reviewed_games() -> set[int]:
     games = set()
-    for p in (GAMES, DATA / "games.jsonl"):
+    for p in (GAMES_LOG, DATA / "games.jsonl"):
         if p.exists():
             games.update(
                 json.loads(line)["game_id"] for line in p.read_text().splitlines() if line.strip()
@@ -224,8 +221,8 @@ def reviewed_games() -> set[int]:
 
 def log_review(game_id: int, team: str) -> dict:
     r = review(game_id, team)
-    GAMES.parent.mkdir(exist_ok=True)
-    with GAMES.open("a") as f:
+    GAMES_LOG.parent.mkdir(exist_ok=True)
+    with GAMES_LOG.open("a") as f:
         f.write(json.dumps(r) + "\n")
     print_review(r)
     return r
