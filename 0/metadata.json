@@ -1,0 +1,51 @@
+{
+  "cli_version": "0.10.2",
+  "checkpoint_id": "01M0N5DKY7XV1FM14DGVVY7HHH",
+  "session_id": "576361cb-7180-4ba7-933f-60e01b032230",
+  "strategy": "manual-commit",
+  "created_at": "2026-08-22T16:38:49.360203Z",
+  "branch": "worktree-steffen+price-table-fix",
+  "checkpoints_count": 2,
+  "files_touched": [
+    "data/prices.csv",
+    "docs/evaluation.md"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-fable-5",
+  "turn_id": "88e74ad793db",
+  "compact_transcript_start": 0,
+  "token_usage": {
+    "input_tokens": 2307,
+    "cache_creation_tokens": 169926,
+    "cache_read_tokens": 2395359,
+    "output_tokens": 26311,
+    "api_call_count": 32
+  },
+  "session_metrics": {
+    "turn_count": 2
+  },
+  "initial_attribution": {
+    "calculated_at": "2026-08-22T16:38:49.34222Z",
+    "agent_lines": 102,
+    "agent_removed": 22,
+    "human_added": 0,
+    "human_modified": 0,
+    "human_removed": 0,
+    "total_committed": 102,
+    "total_lines_changed": 124,
+    "agent_percentage": 100,
+    "metric_version": 2
+  },
+  "prompt_attributions": [
+    {
+      "checkpoint_number": 1,
+      "user_lines_added": 30,
+      "user_lines_removed": 0,
+      "agent_lines_added": 0,
+      "agent_lines_removed": 0,
+      "user_added_per_file": {
+        ".claude/settings.local.json": 30
+      }
+    }
+  ]
+}
