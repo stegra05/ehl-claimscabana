@@ -20,6 +20,7 @@ QuantCo **Claim to Fame**: set a charge price `a` and an acceptance limit `b` pe
 - [docs/math.md](docs/math.md): derivation of the `a`/`b` rules, tables, simulation, calibration plan
 - [docs/research.md](docs/research.md): leaderboard API, price sources, domain rules, extraction and LLM calibration references
 - [docs/evaluation.md](docs/evaluation.md): game-by-game evaluation timeline and what we changed
+- [docs/predictions.md](docs/predictions.md): failure analysis, Monte Carlo and HMM experiments
 - [docs/GAME_DESCRIPTION.md](docs/GAME_DESCRIPTION.md): official rules
 - Leaderboard: https://c2f.public.quantco.cloud/leaderboard/
 
@@ -66,6 +67,16 @@ uv run python -m c2f.run case 0              # same, then auto-submit
 uv run python -m c2f.run play                # live loop over all scheduled games, auto-submit
 uv run python -m c2f.run override 7 3 120 150   # human override for game 7, POS 3, resubmits
 uv run python -m c2f.simulate                            # strategy benchmarks
+```
+
+Experimental prediction modes stay opt-in until they beat the current policy on reviewed
+games. `monte-carlo` samples coverage, fair value and opponent behavior with deterministic
+Sobol draws. `hmm` forecasts the next conservative/aggressive opponent regime and falls back
+to the pooled fit until six games contain enough observations.
+
+```bash
+C2F_PRICING=monte-carlo C2F_OPPONENT_MODEL=hmm uv run python -m c2f.run sample samples/car_glass
+uv run python -m c2f.fit "$C2F_TEAM" --hmm
 ```
 
 Strategies and benchmarks in `strategies.py`, tournament simulator in `simulate.py`. `llm.py` races `gemini-3.7-flash` against `gemini-3.6-flash` and takes the first answer (3.7 returns 503 under load). `fit.py` refits the opponent model from leaderboard transactions before each game when `C2F_TEAM` (our leaderboard team name) is set; `uv run python -m c2f.fit <team>` prints the current fit. Decrypt, PDF parsing, LLM estimate and submit follow once we have the API handbook.

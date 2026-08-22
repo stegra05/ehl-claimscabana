@@ -9,6 +9,7 @@ from collections.abc import Callable
 from scipy.stats import lognorm
 
 from c2f.models import Estimate, Opponents
+from c2f.monte_carlo import decide as decide_monte_carlo
 from c2f.pricing import charge, limit
 
 Strategy = Callable[[Estimate], tuple[float, float]]
@@ -44,6 +45,17 @@ def model(opp: Opponents | None = None) -> Strategy:
     """Expected-value rules from docs/math.md with an opponent model."""
     o = opp or Opponents()
     return lambda est: (charge(est, o), limit(est, o))
+
+
+def monte_carlo(opp: Opponents | None = None) -> Strategy:
+    """Sample the full posterior and game payoff instead of using the analytic approximation."""
+    o = opp or Opponents()
+
+    def submit(est: Estimate) -> tuple[float, float]:
+        sub = decide_monte_carlo([est], o)[0]
+        return sub.charge, sub.limit
+
+    return submit
 
 
 def uncovered_to_zero(strategy: Strategy) -> Strategy:

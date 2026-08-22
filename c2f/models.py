@@ -44,6 +44,12 @@ class Opponents(BaseModel):
     charge_sigma: float = 0.15
     limit_bias: float = -0.05
     limit_sigma: float = 0.3
+    coverage_error: float = Field(
+        default=0.1,
+        ge=0,
+        le=1,
+        description="probability an opponent flips whether an item is covered",
+    )
 
 
 class Submission(BaseModel):

@@ -98,3 +98,12 @@ Append-only log of decisions and why. Date, decision, reason, alternative reject
 21. **Items with a dash as quantity parse as quantity 0** instead of failing into the LLM
     extraction, which dropped a position once. Every such item so far was unpaid; the cap
     treats them as not claimed.
+
+## 2026-08-22, prediction experiments
+
+22. **Monte Carlo pricing and a two-state HMM are opt-in until benchmarked on reviewed
+    games.** The Monte Carlo policy directly optimizes the game payoff over deterministic
+    Sobol draws of coverage, fair value and opponent behavior, including the uncovered
+    point mass that the analytic limit rule omits. The HMM forecasts persistent conservative
+    and aggressive field regimes from per-game opponent fits. The live defaults remain the
+    proven analytic and pooled policies; both experiments fall back safely with sparse data.
