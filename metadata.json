@@ -3,7 +3,7 @@
   "checkpoint_id": "01M0N5S2RM8AKRWV3E3A467RCP",
   "strategy": "manual-commit",
   "branch": "worktree-steffen+price-table-fix",
-  "checkpoints_count": 2,
+  "checkpoints_count": 3,
   "files_touched": [
     "data/prices.csv"
   ],
@@ -13,6 +13,13 @@
       "transcript": "/0/full.jsonl",
       "compact_transcript": "/0/transcript.jsonl",
       "content_hash": "/0/content_hash.txt",
+      "prompt": ""
+    },
+    {
+      "metadata": "/1/metadata.json",
+      "transcript": "/1/full.jsonl",
+      "compact_transcript": "/1/transcript.jsonl",
+      "content_hash": "/1/content_hash.txt",
       "prompt": ""
     }
   ],
