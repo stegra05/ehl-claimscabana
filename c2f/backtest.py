@@ -177,9 +177,7 @@ def _evaluate(rows: list[Item], policy=None, required_plugins: bool = True) -> d
         field = accept.fit(exclude_game=game)
         here = [r for r in rows if r.game == game]
         prior_games = (
-            [record for record in history if record["game_id"] < game]
-            if required_plugins
-            else None
+            [record for record in history if record["game_id"] < game] if required_plugins else None
         )
         default = shipped(here, cal, prior_games) if policy is None else {}
         for item in here:

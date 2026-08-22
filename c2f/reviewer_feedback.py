@@ -133,11 +133,7 @@ def apply(
     out = []
     for submission in baseline:
         estimate = estimates_by_position.get(submission.position)
-        if (
-            estimate is None
-            or submission.limit <= 0
-            or estimate.p_covered <= REJECT_BELOW
-        ):
+        if estimate is None or submission.limit <= 0 or estimate.p_covered <= REJECT_BELOW:
             out.append(submission)
             continue
         # Fade the response to zero as coverage approaches the rejection threshold.

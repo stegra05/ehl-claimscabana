@@ -108,17 +108,14 @@ def supported_uplift(
     baseline_ratio = baseline.limit / estimate.median
     candidate_ratio = candidate.limit / estimate.median
     return all(
-        _review_cost(candidate_ratio, observations)
-        <= _review_cost(baseline_ratio, observations)
+        _review_cost(candidate_ratio, observations) <= _review_cost(baseline_ratio, observations)
         and _absolute_review_cost(candidate.limit, observations)
         <= _absolute_review_cost(baseline.limit, observations)
         for observations in by_game.values()
     )
 
 
-def _absolute_review_cost(
-    limit: float, observations: list[tuple[float, float, str]]
-) -> float:
+def _absolute_review_cost(limit: float, observations: list[tuple[float, float, str]]) -> float:
     total = 0.0
     for _, charge, verdict in observations:
         if charge <= limit:
@@ -145,17 +142,11 @@ def ceiling(
         or p_covered <= pricing.REJECT_BELOW
     ):
         return 0.0
-    if (
-        estimate.stated_value
-        and estimate.stated_value > 0
-        and math.isfinite(estimate.stated_value)
-    ):
+    if estimate.stated_value and estimate.stated_value > 0 and math.isfinite(estimate.stated_value):
         return round(estimate.stated_value * (1 + pricing.STATED_LIMIT_MARGIN), 2)
 
     conditional_survival = MIN_TAIL_SURVIVAL / p_covered
-    model_ceiling = estimate.median * math.exp(
-        -pricing.SPREAD_CAP * norm.ppf(conditional_survival)
-    )
+    model_ceiling = estimate.median * math.exp(-pricing.SPREAD_CAP * norm.ppf(conditional_survival))
     # A plugin guard must not silently rewrite the already reviewed production policy. The
     # absolute circuit breaker is the exception and remains final for every unstated item.
     return round(
