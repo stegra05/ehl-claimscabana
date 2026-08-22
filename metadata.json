@@ -3,7 +3,7 @@
   "checkpoint_id": "01M0N0F1H8H3RV64YKV4DVH7YB",
   "strategy": "manual-commit",
   "branch": "stef/invoice-position-gaps",
-  "checkpoints_count": 1,
+  "checkpoints_count": 2,
   "files_touched": [
     "c2f/calibrate.py",
     "docs/decisions.md"
@@ -15,13 +15,27 @@
       "compact_transcript": "/0/transcript.jsonl",
       "content_hash": "/0/content_hash.txt",
       "prompt": ""
+    },
+    {
+      "metadata": "/1/metadata.json",
+      "transcript": "/1/full.jsonl",
+      "compact_transcript": "/1/transcript.jsonl",
+      "content_hash": "/1/content_hash.txt",
+      "prompt": ""
     }
   ],
   "token_usage": {
-    "input_tokens": 8,
-    "cache_creation_tokens": 831,
-    "cache_read_tokens": 203799,
-    "output_tokens": 639,
-    "api_call_count": 4
+    "input_tokens": 889,
+    "cache_creation_tokens": 15333,
+    "cache_read_tokens": 1487048,
+    "output_tokens": 7767,
+    "api_call_count": 17,
+    "subagent_tokens": {
+      "input_tokens": 52,
+      "cache_creation_tokens": 34018,
+      "cache_read_tokens": 131270,
+      "output_tokens": 1726,
+      "api_call_count": 6
+    }
   }
 }
