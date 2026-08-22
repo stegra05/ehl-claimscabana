@@ -1,0 +1,63 @@
+{
+  "cli_version": "0.10.2",
+  "checkpoint_id": "01M0MT19HRFZND1WRJNGXZ65GA",
+  "session_id": "a04e8e45-09a3-455d-bc93-500bd124dfb0",
+  "strategy": "manual-commit",
+  "created_at": "2026-08-22T13:19:51.146803Z",
+  "branch": "steffen/game-eval",
+  "checkpoints_count": 1,
+  "files_touched": null,
+  "agent": "Claude Code",
+  "model": "claude-fable-5",
+  "turn_id": "80c1b6555062",
+  "checkpoint_transcript_start": 282,
+  "transcript_lines_at_start": 282,
+  "compact_transcript_start": 42,
+  "token_usage": {
+    "input_tokens": 260,
+    "cache_creation_tokens": 2503,
+    "cache_read_tokens": 523396,
+    "output_tokens": 919,
+    "api_call_count": 4
+  },
+  "skill_events_version": 1,
+  "skill_events": [
+    {
+      "id": "prompt-skill-claude-code-goal-2026-08-22T13:03:07.120523Z",
+      "event_type": "prompt_invocation",
+      "skill": {
+        "name": "goal"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "prompt_slash_command",
+        "confidence": "explicit"
+      },
+      "turn_id": "1539ff600460",
+      "timestamp": "2026-08-22T13:03:07.120523Z",
+      "native": {
+        "command": "/goal"
+      },
+      "collapse": {
+        "target": "user_message",
+        "label": "/goal",
+        "default_collapsed": true
+      }
+    }
+  ],
+  "session_metrics": {
+    "turn_count": 1
+  },
+  "prompt_attributions": [
+    {
+      "checkpoint_number": 1,
+      "user_lines_added": 23,
+      "user_lines_removed": 0,
+      "agent_lines_added": 0,
+      "agent_lines_removed": 0,
+      "user_added_per_file": {
+        ".claude/settings.local.json": 23
+      }
+    }
+  ]
+}
