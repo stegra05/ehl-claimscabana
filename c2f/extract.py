@@ -1,7 +1,10 @@
-"""LLM call 1: invoice PDF -> ordered line items without prices."""
+"""Line items from the invoice: deterministic table parser first, LLM only as fallback."""
+
+from pathlib import Path
 
 from pydantic import BaseModel
 
+from c2f import invoice
 from c2f.llm import structured
 from c2f.models import Case, LineItem
 
@@ -24,6 +27,10 @@ class Extraction(BaseModel):
 
 
 def extract(case: Case) -> list[LineItem]:
+    try:
+        return invoice.parse(Path(case.invoice_pdf))
+    except (ValueError, StopIteration) as e:
+        print(f"table parse failed ({e}), falling back to LLM")
     pages = [p for p in case.image_paths if "_pages" in p]
     result = structured(
         INSTRUCTIONS, f"Invoice text layer:\n{case.invoice_text}", Extraction, pages

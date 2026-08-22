@@ -39,6 +39,7 @@ def load(case_dir: Path, case_id: str | None = None) -> Case:
         policy=_read(files, "policy"),
         description=_read(files, "description"),
         invoice_text=text,
+        invoice_pdf=str(pdf),
         image_paths=images,
     )
 
