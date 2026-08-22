@@ -57,7 +57,7 @@ uv run pytest -q
 uv run ruff check . && uv run ruff format .
 ```
 
-Hard constraint: proposal for `a` and `b` within 20 seconds of case release, submit before 60.
+Hard constraint: submit the final `a` and `b` values within 60 seconds of case release.
 
 Pipeline (`c2f/`): `case.py` decrypt and load, `extract.py` line items (deterministic table parser, LLM only as fallback), `assess.py` four blind LLM voices for coverage and price quantiles, combined with `data/prices.csv`, `pricing.py` turns the belief into `a` and `b`, `api.py` key and submit (`docs/API_HANDBOOK.md`), `run.py` CLI. Every LLM call is metered; each run appends to `out/runs.jsonl`, summarized by `uv run python -m c2f.insights`. After each game `review.py` reconstructs fair/fraud verdicts and `t` bounds from the leaderboard into `out/games.jsonl` (automatic in `play`, manual via `uv run python -m c2f.review [game_id]`); `calibrate.py` turns them into a median shift and sigma floor for the next run. The `data/*.jsonl` files are committed snapshots, while `out/*.jsonl` is the live authority. Model via `C2F_MODEL` (default `gemini-3.7-flash`, thinking level low, key `GEMINI_API_KEY`); the Luna voice and the fallback use `OPENAI_KEY`.
 

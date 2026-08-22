@@ -17,7 +17,7 @@ the 60 second clock; everything else is either between-games work or an offline 
 
 ```mermaid
 flowchart TB
-    subgraph live["A. Live case path, on the clock, target under 20s"]
+    subgraph live["A. Live case path, on the clock, hard deadline 60s"]
         direction LR
         RUN["run.py<br/>orchestrator"]
         CASE["case.py<br/>decrypt + load"]
