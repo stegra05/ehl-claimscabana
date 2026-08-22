@@ -329,6 +329,7 @@ function render(c) {
       `<p class="msg" style="padding:22px 0">Press "Run this case now" to parse these
        documents, decide coverage and price every line.</p>`;
     $("tally").innerHTML = "";
+    $("strip-key").hidden = true;
     $("doc-desc").textContent = (c.documents || {}).description || "Not on this machine.";
     playClock([], 0);
     return;
@@ -345,11 +346,13 @@ function render(c) {
   const covered = c.submission.filter((s) => s.charge > 0);
   const zero = c.submission.length - covered.length;
 
+  const scale = caseScale(c.priced, c.submission);
+  $("strip-key").hidden = !scale;
   $("lines").innerHTML = c.items.map((it) => {
     const e = priced[it.position] || {};
     const s = subs[it.position] || { charge: 0, limit: 0 };
     const out = e.p_covered !== undefined ? e.p_covered < 0.5 : s.charge === 0;
-    const { clause, rest } = splitClause(e.reasoning || "");
+    const { clause, rest } = splitClause(e.reasoning || "", !out);
     const verdict = e.verdict && e.verdict !== "zero"
       ? `<span class="verdict ${e.verdict}" title="${e.verdict === "fair"
           ? "The tournament later revealed the true fair value was at or above what we charged."
@@ -364,7 +367,7 @@ function render(c) {
         <div>
           <div class="desc">${escapeHtml(it.description)}${verdict}</div>
           ${qtyLine(it)}
-          ${strip(e, s)}
+          ${strip(e, s, scale)}
           <div class="note">
             <span class="clause">${escapeHtml(clause)}</span>
             <p>${escapeHtml(rest)}</p>
@@ -505,7 +508,26 @@ function playClock(stages, total) {
 }
 
 /* the signature element: one belief per line, with a and b marked on it */
-function strip(e, s) {
+/* One scale for the whole case, logarithmic so a 25 EUR line and a 700 EUR line are both
+   legible. Position then means value and width means uncertainty, instead of every row being
+   normalised to itself and coming out identical. */
+function caseScale(priced, submission) {
+  const subs = Object.fromEntries(submission.map((x) => [x.position, x]));
+  const values = [];
+  priced.forEach((e) => {
+    if (!e.median || e.median <= 0) return;
+    const sub = subs[e.position] || { charge: 0, limit: 0 };
+    values.push(e.median * Math.exp(-Z90 * e.sigma), e.median * Math.exp(Z90 * e.sigma));
+    [sub.charge, sub.limit].forEach((v) => v > 0 && values.push(v));
+  });
+  if (!values.length) return null;
+  const lo = Math.min(...values) / 1.2;
+  const hi = Math.max(...values) * 1.2;
+  const span = Math.log(hi) - Math.log(lo) || 1;
+  return (v) => (v <= 0 ? 3 : ((Math.log(v) - Math.log(lo)) / span) * 254 + 3);
+}
+
+function strip(e, s, scale) {
   if (!e.median || e.median <= 0) {
     return `<svg class="strip" viewBox="0 0 260 20" width="100%" height="20" role="img"
         aria-label="Not covered: no fair value, and we accept nothing">
@@ -515,9 +537,9 @@ function strip(e, s) {
   }
   const p10 = e.median * Math.exp(-Z90 * e.sigma);
   const p90 = e.median * Math.exp(Z90 * e.sigma);
-  const max = Math.max(p90, s.charge, s.limit) * 1.1;
-  const x = (v) => (v / max) * 254 + 3;
-  const c = FOREST;
+  const x = scale || ((v) => (v / (Math.max(p90, s.charge, s.limit) * 1.1)) * 254 + 3);
+  // Where the true value actually landed, once the tournament graded the case.
+  const c = e.verdict === "fraud" ? CLAY : FOREST;
   return `<svg class="strip" viewBox="0 0 260 20" width="100%" height="20" role="img"
       aria-label="Fair value most likely between ${eur(p10)} and ${eur(p90)} euro. We charge
       ${eur(s.charge)} and accept up to ${eur(s.limit)}.">
@@ -610,11 +632,11 @@ function plot(d) {
 
 /* ---------------- helpers ---------------- */
 
-function splitClause(reasoning) {
+function splitClause(reasoning, covered) {
   // The assessment cites the policy clauses that decided the line. Those become the eyebrow,
   // and the lead-in that repeats them is trimmed off the body so nothing is said twice.
-  const refs = reasoning.match(/\d+\.\d+(?:\.\d+)?(?:\([a-z]\))?/g) || [];
-  const covered = /^covered/i.test(reasoning);
+  reasoning = reasoning.replace(/^\[[^\]]*\]\s*/, "");  // the assessment prefixes the trade
+  const refs = reasoning.match(/[1-9]\d*\.\d+(?:\.\d+)?(?:\([a-z]\))?/g) || [];
   const verb = covered ? "Covered" : "Excluded";
   const clause = refs.length ? `${verb} · ${refs.slice(0, 3).join("  ")}` : verb;
   let rest = reasoning.replace(

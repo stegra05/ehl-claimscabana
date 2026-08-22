@@ -277,6 +277,13 @@ h1, h2, h3 { margin: 0; font-weight: 600; letter-spacing: -0.015em; }
   color: var(--faint); padding: 11px 0 9px; border-bottom: 1px solid var(--line-soft); }
 .cols .r { text-align: right; }
 
+.strip-key { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; margin: 10px 0 0;
+  padding-bottom: 11px; border-bottom: 1px solid var(--line-soft); font-size: 11.5px;
+  color: var(--faint); }
+.strip-key svg { flex: none; }
+.strip-key svg:not(:first-child) { margin-left: 9px; }
+.strip-key[hidden] { display: none; }
+
 .line { padding: 13px 0; border-bottom: 1px solid var(--line-soft); align-items: start; }
 .line:last-child { border-bottom: 0; }
 .line .pos { font-size: 12px; color: var(--faint); padding-top: 2px;
