@@ -31,21 +31,21 @@ def test_load_renders_pages_and_reads_text(tmp_path):
 def test_extract_and_assess_with_mocked_llm(tmp_path, monkeypatch):
     case = case_io.load(make_case(tmp_path))
     items = [
-        LineItem(position=5, description="Laminat verlegen", quantity=25, unit="m2"),
-        LineItem(position=9, description="Anfahrt", quantity=1, unit="psch"),
+        LineItem(position=2, description="Anfahrt", quantity=1, unit="psch"),
+        LineItem(position=1, description="Laminat verlegen", quantity=25, unit="m2"),
     ]
     monkeypatch.setattr(
         extract_mod, "structured", lambda *a, **k: extract_mod.Extraction(items=items)
     )
     got = extract_mod.extract(case)
-    assert [i.position for i in got] == [0, 1]
+    assert [i.position for i in got] == [1, 2]
 
     def fake_assess(instructions, text, schema, photos, **kw):
         assert "POLICY" in text and "Laminat" in text and "kfz," in text
         return assess_mod.Assessment(
             items=[
                 ItemAssessment(
-                    position=0,
+                    position=1,
                     p_covered=0.95,
                     price_p10=600,
                     price_median=800,
@@ -54,7 +54,7 @@ def test_extract_and_assess_with_mocked_llm(tmp_path, monkeypatch):
                     reasoning="ok",
                 ),
                 ItemAssessment(
-                    position=1,
+                    position=2,
                     p_covered=0.3,
                     price_p10=30,
                     price_median=40,

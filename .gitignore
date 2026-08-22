@@ -30,3 +30,4 @@ venv/
 # Data / notebooks
 .ipynb_checkpoints/
 out/
+cases/

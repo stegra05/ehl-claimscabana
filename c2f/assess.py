@@ -17,18 +17,21 @@ SIGMA_MIN = 0.2
 SIGMA_MAX = 0.8
 Z90 = 1.2816  # 10% / 90% quantiles of a normal
 
-INSTRUCTIONS = """You are a senior German property and motor claims expert reviewing an invoice.
-For each line item decide:
-1. covered: is the item covered by the policy text AND caused by the described damage? Give
-   p_covered in [0, 1]. Wear, pre-existing damage, cosmetic work beyond the damaged area,
-   upgrades, items unrelated to the event, or excluded by the policy are not covered.
-   Quantities that are implausible for the described damage lower p_covered or the price.
-2. the fair gross total price in EUR (including 19% VAT) for the whole line item
-   (quantity times unit price) that a claims expert would accept as the maximum reasonable
-   price in Germany 2026: median, and a 10% and 90% quantile. Use regional customary rates.
-   Treat the price table as raw market data, not as the answer.
+INSTRUCTIONS = """You are a senior insurance claims expert (property, motor, theft, liability)
+reviewing an invoice against a policy and a damage description. Documents may be English or
+German. For each line item decide:
+1. p_covered in [0, 1]: is the item covered by the policy text AND caused by the described
+   event? Check the insured event, conditions of cover, exclusions and duties literally.
+   Items unrelated to the event, excluded, wear, pre-existing damage, cosmetic work beyond
+   the damaged area, upgrades, or quantities implausible for the event are not covered.
+2. the fair gross total price in EUR (incl. VAT) for the whole line item (quantity times
+   unit price) that a claims expert would accept as the MAXIMUM reasonable amount: median,
+   10% and 90% quantile. Apply the policy's indemnity rules (market value, replacement
+   value, sum insured, caps, deductible) and any value stated in the description (if the
+   description says the item was worth 420 EUR, the expert accepts at most 420). Otherwise
+   use customary German market prices 2026; treat the price table as raw market data.
 Be calibrated: the 10-90 interval should contain the true expert value 80% of the time.
-Return one entry per item, same positions."""
+Return one entry per item with the same position numbers."""
 
 
 class ItemAssessment(BaseModel):

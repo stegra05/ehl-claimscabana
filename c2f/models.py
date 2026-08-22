@@ -2,7 +2,7 @@ from pydantic import BaseModel, Field
 
 
 class LineItem(BaseModel):
-    position: int = Field(description="0-based index in invoice order")
+    position: int = Field(description="the POS. number printed on the invoice, 1-based")
     description: str
     quantity: float
     unit: str

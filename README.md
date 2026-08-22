@@ -45,6 +45,8 @@ Python 3.12+, managed with [uv](https://docs.astral.sh/uv/). Frontend comes late
 ```bash
 uv sync                                  # install deps incl. dev tools
 cp .env.example .env                     # fill in TEAM_API_KEY and OPENAI_KEY
+brew install p7zip                       # 7z for the encrypted case zips
+# unzip the shared "[PUBLIC] EHL Cases" folder into cases/ (gitignored)
 git config core.hooksPath .githooks      # once: secret scan + ruff on commit, no push to main
 uv run pytest -q
 uv run ruff check . && uv run ruff format .
@@ -52,12 +54,13 @@ uv run ruff check . && uv run ruff format .
 
 Hard constraint: proposal for `a` and `b` within 20 seconds of case release, submit before 60.
 
-Pipeline (`c2f/`): `case.py` decrypt and load, `extract.py` LLM call 1 (line items), `assess.py` LLM call 2 (coverage and price quantiles, combined with `data/prices.csv`), `pricing.py` turns the belief into `a` and `b`, `api.py` key and submit (schema is a guess until the API handbook arrives), `run.py` CLI. Every LLM call is metered; each run appends to `out/runs.jsonl`, summarized by `uv run python -m c2f.insights`. Model via `C2F_MODEL` (default `gpt-5.6-luna`).
+Pipeline (`c2f/`): `case.py` decrypt and load, `extract.py` LLM call 1 (line items), `assess.py` LLM call 2 (coverage and price quantiles, combined with `data/prices.csv`), `pricing.py` turns the belief into `a` and `b`, `api.py` key and submit (`docs/API_HANDBOOK.md`), `run.py` CLI. Every LLM call is metered; each run appends to `out/runs.jsonl`, summarized by `uv run python -m c2f.insights`. Model via `C2F_MODEL` (default `gpt-5.6-luna`).
 
 ```bash
-uv run python -m c2f.run case path/to/case_0.zip --dry   # decrypt, extract, assess, price, no submit
-uv run python -m c2f.run case path/to/case_0.zip         # same, then auto-submit
-uv run python -m c2f.run override case_0 3 120 150       # human override for one item, resubmits
+uv run python -m c2f.run case 0 --dry        # test game: key, decrypt, extract, assess, price, no submit
+uv run python -m c2f.run case 0              # same, then auto-submit
+uv run python -m c2f.run play                # live loop over all scheduled games, auto-submit
+uv run python -m c2f.run override 7 3 120 150   # human override for game 7, POS 3, resubmits
 uv run python -m c2f.simulate                            # strategy benchmarks
 ```
 
