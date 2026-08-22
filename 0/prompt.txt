@@ -1,0 +1,5 @@
+/self-code-review
+
+---
+
+Fix the issues, give me a executive summary if this is a good addition and why
