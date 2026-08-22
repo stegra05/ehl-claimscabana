@@ -1,0 +1,5 @@
+Nutze Gemini API KEY: REDACTED mit Gemini 3.7 Flash (High)
+
+---
+
+Erkläre die ganze Architektur, die du aufgebaut hast. Erstelle Architekturdiagramme (z.B. input -> Fraud Chheck -> Public Data check...) mmit Subdiagrammen für die einzelnen Schritten. In docs ablegen
