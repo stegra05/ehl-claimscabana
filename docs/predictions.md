@@ -118,7 +118,8 @@ cause large wrongful-rejection penalties. It never changes the production charge
 turns a zero limit into exposure, and fades its limit uplift to zero as coverage approaches
 the `2/3` rejection threshold. Two consecutive rejection-dominated games are required before
 it acts, and the latest penalty-to-wrong-accept ratio sets a square-root response capped at
-`2.5x`.
+`2.5x`. It acts only on baseline limits between EUR 200 and EUR 500 and may add no more than
+EUR 500 per item, preventing a transient signal from expanding already-large exposures.
 
 The committed games 1 to 15 provide only two walk-forward activations. Both improve the
 conservative replay, by EUR 3,203 and EUR 529, with no negative activation, but that is not

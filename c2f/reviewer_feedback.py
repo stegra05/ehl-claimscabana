@@ -17,6 +17,9 @@ from c2f.models import Estimate, Submission
 MIN_REVIEW_LOSS = 500.0
 WRONG_ACCEPT_FLOOR = 100.0
 MAX_LIMIT_UPLIFT = 2.5
+MIN_BASE_LIMIT = 200.0
+MAX_BASE_LIMIT = 500.0
+MAX_LIMIT_INCREMENT = 500.0
 REJECT_BELOW = 2 / 3
 MIN_CONSECUTIVE_SIGNALS = 2
 LIVE_HISTORY = Path("out/games.jsonl")
@@ -81,11 +84,19 @@ def apply(
     out = []
     for submission in baseline:
         estimate = estimates_by_position.get(submission.position)
-        if estimate is None or submission.limit <= 0 or estimate.p_covered <= REJECT_BELOW:
+        if (
+            estimate is None
+            or submission.limit < MIN_BASE_LIMIT
+            or submission.limit > MAX_BASE_LIMIT
+            or estimate.p_covered <= REJECT_BELOW
+        ):
             out.append(submission)
             continue
         # Fade the response to zero as coverage approaches the rejection threshold.
         coverage_weight = min(1.0, max(0.0, 3 * estimate.p_covered - 2))
-        limit = submission.limit * feedback.uplift**coverage_weight
+        limit = min(
+            submission.limit * feedback.uplift**coverage_weight,
+            submission.limit + MAX_LIMIT_INCREMENT,
+        )
         out.append(submission.model_copy(update={"limit": round(limit, 2)}))
     return out

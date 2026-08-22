@@ -38,10 +38,20 @@ def apply(baseline: list[Submission], estimates: list[Estimate]) -> tuple[list[S
             "error": type(error).__name__,
         }
     changed = candidate != baseline
+    changes = [
+        {
+            "position": before.position,
+            "limit_before": before.limit,
+            "limit_after": after.limit,
+        }
+        for before, after in zip(baseline, candidate, strict=True)
+        if before.limit != after.limit
+    ]
     return candidate, {
         "enabled": [ADAPTIVE_REVIEW],
         "unknown": sorted(unknown),
         "changed": changed,
+        "changes": changes,
         "adaptive_review": {
             "uplift": round(feedback.uplift, 3),
             "penalty_cost": round(feedback.penalty_cost, 2),

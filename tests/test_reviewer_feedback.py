@@ -21,7 +21,7 @@ def test_feedback_activates_only_when_rejections_dominate():
 
 def test_plugin_changes_only_limits_with_strong_coverage():
     baseline = [
-        Submission(position=1, charge=100, limit=80),
+        Submission(position=1, charge=100, limit=250),
         Submission(position=2, charge=175, limit=0),
         Submission(position=3, charge=100, limit=80),
     ]
@@ -33,6 +33,19 @@ def test_plugin_changes_only_limits_with_strong_coverage():
     changed = apply(baseline, estimates, [game(4000, 1000), game(4000, 1000)])
 
     assert changed[0].charge == baseline[0].charge
-    assert changed[0].limit == 160
+    assert changed[0].limit == 500
     assert changed[1] == baseline[1]
     assert changed[2] == baseline[2]
+
+
+def test_plugin_does_not_expand_tiny_or_large_exposure():
+    baseline = [
+        Submission(position=1, charge=20, limit=20),
+        Submission(position=2, charge=1000, limit=1000),
+    ]
+    estimates = [
+        Estimate(position=1, p_covered=1, median=20, sigma=0.2),
+        Estimate(position=2, p_covered=1, median=1000, sigma=0.2),
+    ]
+    history = [game(4000, 1000), game(4000, 1000)]
+    assert apply(baseline, estimates, history) == baseline

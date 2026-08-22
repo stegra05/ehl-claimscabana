@@ -25,6 +25,7 @@ MIN_TRAIN_GAMES = 3
 MIN_EVAL_GAMES = 4
 MIN_EVAL_ITEMS = 20
 MIN_WIN_RATE = 0.6
+MIN_ACTIVATIONS = 4
 CONFIDENCE = 0.8
 MAX_RELATIVE_DRAWDOWN = 0.25
 MAX_CHARGE_UPLIFT = 0.10
@@ -38,9 +39,11 @@ class Gate:
     promoted: bool
     games: int
     items: int
+    activations: int
     mean_gain: float
     lower_confidence_gain: float
     win_rate: float
+    activation_win_rate: float
     worst_gain: float
     reason: str
 
@@ -205,31 +208,61 @@ def score(game: dict, submissions: list[Submission]) -> float:
     return income - cost
 
 
-def gate(values: list[float], items: int, baseline_scores: list[float]) -> Gate:
+def gate(
+    values: list[float],
+    items: int,
+    baseline_scores: list[float],
+    active: list[bool] | None = None,
+) -> Gate:
+    active_flags = active or [True] * len(values)
+    active_values = [value for value, changed in zip(values, active_flags, strict=True) if changed]
     if len(values) < MIN_EVAL_GAMES or items < MIN_EVAL_ITEMS:
-        return Gate(False, len(values), items, 0.0, 0.0, 0.0, 0.0, "insufficient_history")
+        return Gate(
+            False,
+            len(values),
+            items,
+            len(active_values),
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            "insufficient_history",
+        )
     array = np.asarray(values, dtype=float)
     mean = float(array.mean())
     se = float(array.std(ddof=1) / math.sqrt(len(array)))
     lower = mean - float(student_t.ppf(CONFIDENCE, len(array) - 1)) * se
     win_rate = float((array > 0).mean())
+    activation_win_rate = (
+        float((np.asarray(active_values, dtype=float) > 0).mean()) if active_values else 0.0
+    )
     scale = statistics.median(abs(value) for value in baseline_scores) if baseline_scores else 0
     drawdown_ok = float(array.min()) >= -(MAX_RELATIVE_DRAWDOWN * scale + 100)
-    promoted = lower > 0 and win_rate >= MIN_WIN_RATE and drawdown_ok
+    enough_activations = len(active_values) >= MIN_ACTIVATIONS
+    promoted = (
+        lower > 0 and activation_win_rate >= MIN_WIN_RATE and drawdown_ok and enough_activations
+    )
+    reason = "promoted" if promoted else "no_reliable_gain"
+    if not enough_activations:
+        reason = "insufficient_activations"
     return Gate(
         promoted=promoted,
         games=len(values),
         items=items,
+        activations=len(active_values),
         mean_gain=round(mean, 2),
         lower_confidence_gain=round(lower, 2),
         win_rate=round(win_rate, 3),
+        activation_win_rate=round(activation_win_rate, 3),
         worst_gain=round(float(array.min()), 2),
-        reason="promoted" if promoted else "no_reliable_gain",
+        reason=reason,
     )
 
 
 def evaluate(history: list[dict]) -> dict[str, Gate]:
     gains: dict[str, list[float]] = {}
+    active: dict[str, list[bool]] = {}
     item_counts: dict[str, int] = {}
     baseline_scores: list[float] = []
     for index in range(MIN_TRAIN_GAMES, len(history)):
@@ -242,9 +275,15 @@ def evaluate(history: list[dict]) -> dict[str, Gate]:
         baseline_scores.append(baseline_score)
         for name, submissions in alternatives.items():
             gains.setdefault(name, []).append(score(game, submissions) - baseline_score)
+            active.setdefault(name, []).append(submissions != baseline)
             item_counts[name] = item_counts.get(name, 0) + len(raw)
     return {
-        name: gate(gains.get(name, []), item_counts.get(name, 0), baseline_scores)
+        name: gate(
+            gains.get(name, []),
+            item_counts.get(name, 0),
+            baseline_scores,
+            active.get(name, []),
+        )
         for name in ("contextual", "robust_mc", "contextual_robust", "adaptive_review")
     }
 

@@ -4,7 +4,7 @@ from c2f.models import Estimate, Submission
 
 def inputs():
     return (
-        [Submission(position=1, charge=100, limit=80)],
+        [Submission(position=1, charge=100, limit=250)],
         [Estimate(position=1, p_covered=1, median=100, sigma=0.2)],
     )
 
@@ -29,8 +29,9 @@ def test_adaptive_review_is_one_flag_and_keeps_gate(monkeypatch):
     )
     baseline, estimates = inputs()
     result, report = plugins.apply(baseline, estimates)
-    assert result[0].limit == 160
+    assert result[0].limit == 500
     assert report["changed"]
+    assert report["changes"] == [{"position": 1, "limit_before": 250.0, "limit_after": 500.0}]
     assert report["adaptive_review"]["reason"] == "rejections_dominate"
 
 
