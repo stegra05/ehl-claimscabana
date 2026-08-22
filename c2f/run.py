@@ -9,13 +9,14 @@ Every run appends a record to out/runs.jsonl (tokens, seconds, estimates, submis
 
 import argparse
 import json
+import os
 import time
 from datetime import UTC, datetime
 from pathlib import Path
 
 import requests
 
-from c2f import api, llm
+from c2f import api, fit, llm
 from c2f import case as case_io
 from c2f.assess import assess
 from c2f.extract import extract
@@ -35,7 +36,7 @@ def run_case(game_id: int, dry: bool) -> None:
     case = case_io.load(files, case_id)
     items = extract(case)
     estimates = assess(case, items)
-    opp = Opponents()
+    opp = opponents(game_id)
     subs = decide(estimates, opp)
     (OUT / case_id / "submission.json").write_text(json.dumps([s.model_dump() for s in subs]))
     print_table(items, estimates, subs)
@@ -55,6 +56,18 @@ def run_case(game_id: int, dry: bool) -> None:
     log(record)
     tokens = sum((c["input_tokens"] or 0) + (c["output_tokens"] or 0) for c in record["llm_calls"])
     print(f"game {game_id}: {record['seconds_total']}s, {tokens} tokens, submitted={not dry}")
+
+
+def opponents(game_id: int) -> Opponents:
+    """Fit from finished games if we know our team name on the leaderboard, else defaults."""
+    team = os.environ.get("C2F_TEAM")
+    if not team:
+        return Opponents()
+    try:
+        return fit.fit(team, list(range(1, game_id)))
+    except Exception as e:
+        print(f"opponent fit failed: {e!r}")
+        return Opponents()
 
 
 def wait_for_key(game_id: int) -> str:

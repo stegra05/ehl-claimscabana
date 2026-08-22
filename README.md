@@ -64,7 +64,7 @@ uv run python -m c2f.run override 7 3 120 150   # human override for game 7, POS
 uv run python -m c2f.simulate                            # strategy benchmarks
 ```
 
-Strategies and benchmarks in `strategies.py`, tournament simulator in `simulate.py`. Decrypt, PDF parsing, LLM estimate and submit follow once we have the API handbook.
+Strategies and benchmarks in `strategies.py`, tournament simulator in `simulate.py`. `fit.py` refits the opponent model from leaderboard transactions before each game when `C2F_TEAM` (our leaderboard team name) is set; `uv run python -m c2f.fit <team>` prints the current fit. Decrypt, PDF parsing, LLM estimate and submit follow once we have the API handbook.
 
 ## Coding agents
 
