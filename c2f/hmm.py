@@ -22,6 +22,10 @@ MIN_GAMES = 6
 ITERATIONS = 40
 # Expected games per state below which the regime is a single outlier, not a regime.
 MIN_OCCUPANCY = 2.0
+MIN_GUARD_GAMES = 10
+MIN_WALK_FORWARD = 3
+MIN_ERROR_GAIN = 0.1
+MIN_WIN_RATE = 0.6
 
 
 @dataclass
@@ -135,4 +139,58 @@ def forecast(models: list[Opponents]) -> Opponents | None:
         limit_bias=limit_bias,
         limit_sigma=limit_sigma,
         coverage_error=float(next_state @ np.array([m.coverage_error for m in state_models])),
+    )
+
+
+def pooled_forecast(models: list[Opponents], forget: float = 0.8) -> Opponents:
+    """Exponentially weighted one-regime forecast used as the HMM benchmark."""
+    if not models:
+        return Opponents()
+    weights = np.array([forget ** (len(models) - 1 - index) for index in range(len(models))])
+    return _state_model(models, weights)
+
+
+def guarded_forecast(models: list[Opponents]) -> tuple[Opponents, dict]:
+    """Use the HMM only after it beats the pooled forecast in walk-forward prediction."""
+    pooled = pooled_forecast(models)
+    if len(models) < MIN_GUARD_GAMES:
+        return pooled, {"active": False, "reason": "insufficient_history", "games": len(models)}
+    hmm_errors, pooled_errors = [], []
+    for index in range(MIN_GAMES, len(models)):
+        predicted = forecast(models[:index])
+        if predicted is None:
+            continue
+        baseline = pooled_forecast(models[:index])
+        actual = models[index]
+
+        hmm_errors.append(
+            (predicted.charge_bias - actual.charge_bias) ** 2
+            + (predicted.limit_bias - actual.limit_bias) ** 2
+        )
+        pooled_errors.append(
+            (baseline.charge_bias - actual.charge_bias) ** 2
+            + (baseline.limit_bias - actual.limit_bias) ** 2
+        )
+    if len(hmm_errors) < MIN_WALK_FORWARD:
+        return pooled, {"active": False, "reason": "unsupported_regimes", "games": len(models)}
+    hmm_error = float(np.mean(hmm_errors))
+    pooled_error = float(np.mean(pooled_errors))
+    win_rate = float(np.mean(np.asarray(hmm_errors) < np.asarray(pooled_errors)))
+    final = forecast(models)
+    active = (
+        final is not None
+        and hmm_error <= (1 - MIN_ERROR_GAIN) * pooled_error
+        and win_rate >= MIN_WIN_RATE
+    )
+    return (
+        final if active and final is not None else pooled,
+        {
+            "active": active,
+            "reason": "promoted" if active else "no_reliable_gain",
+            "games": len(models),
+            "walk_forward": len(hmm_errors),
+            "hmm_mse": round(hmm_error, 6),
+            "pooled_mse": round(pooled_error, 6),
+            "win_rate": round(win_rate, 3),
+        },
     )

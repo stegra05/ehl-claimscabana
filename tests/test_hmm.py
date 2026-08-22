@@ -1,6 +1,6 @@
 import numpy as np
 
-from c2f.hmm import forecast, infer
+from c2f.hmm import forecast, guarded_forecast, infer, pooled_forecast
 from c2f.models import Opponents
 
 
@@ -32,3 +32,19 @@ def test_hmm_declines_when_one_game_is_the_only_evidence_for_a_state():
     normal = [Opponents(charge_bias=0.1, limit_bias=0.2) for _ in range(7)]
     outlier = [Opponents(charge_bias=5.0, limit_bias=5.0)]
     assert forecast(normal + outlier) is None
+
+
+def test_guarded_hmm_stays_pooled_without_walk_forward_evidence():
+    models = [Opponents(charge_bias=0.1, limit_bias=0.2) for _ in range(8)]
+    selected, report = guarded_forecast(models)
+    assert selected == pooled_forecast(models)
+    assert report["active"] is False
+    assert report["reason"] == "insufficient_history"
+
+
+def test_guarded_hmm_rejects_an_outlier_regime():
+    models = [Opponents(charge_bias=0.1, limit_bias=0.2) for _ in range(11)]
+    models.append(Opponents(charge_bias=4.0, limit_bias=4.0))
+    selected, report = guarded_forecast(models)
+    assert selected == pooled_forecast(models)
+    assert report["active"] is False
