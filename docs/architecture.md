@@ -6,7 +6,7 @@ lives in `docs/math.md`, the rules in `docs/challenge.md`, the measured outcomes
 `docs/experiments.md`.
 
 Read it in this order: the system map (§1) for the shape, the module inventory (§2) to find
-anything, then the per-step sections (§4 to §12) for the internals of one box.
+anything, then the per-step sections (§4 to §11) for the internals of one box.
 
 ---
 
@@ -25,9 +25,8 @@ flowchart TB
         ASS["assess.py + llm.py<br/>4 blind voices"]
         CAL["calibrate.py<br/>apply shifts"]
         PRI["pricing.py<br/>a and b"]
-        PLG["plugins.py<br/>opt-in post-processors"]
         API["api.py<br/>PUT submission"]
-        RUN --> CASE --> INV --> ASS --> CAL --> PRI --> PLG --> API
+        RUN --> CASE --> INV --> ASS --> CAL --> PRI --> API
     end
 
     subgraph between["B. Between games, off the clock"]
@@ -65,7 +64,7 @@ flowchart TB
 ```
 
 The two arrows from `out/games.jsonl` back into the assessment and the calibration are the
-learning story that closes by itself. §12 covers them and the third loop, which does not.
+learning story that closes by itself. §11 covers them and the third loop, which does not.
 
 ---
 
@@ -86,9 +85,6 @@ it.
 | `llm.py` | clock | One structured call. Gemini first with retries, OpenAI as fallback. Meters every call. |
 | `calibrate.py` | clock | Fits median shifts and the spread from reviewed games, applies them to the raw estimates. |
 | `pricing.py` | clock | `Estimate` to `Submission`: the charge rule, the limit rule, the tail guard. |
-| `plugins.py` | clock | Runs the mandatory reviewer controller and final adaptive safety boundary. |
-| `adaptive_filter.py` | clock | Final item-specific hard filters. Restores positions and `a`, then gates every change to `b`. |
-| `reviewer_feedback.py` | clock | Mandatory bounded reviewer-limit controller. Only proposes changes to `b`. |
 | `models.py` | clock | Pydantic contracts: `LineItem`, `Case`, `Estimate`, `Opponents`, `Submission`. |
 | `paths.py` | clock | Resolves the game and run logs, per call and never at import. |
 | `ui.py` | clock | Terminal formatting: rules, step timings, the pricing table, reasoning. |
@@ -138,7 +134,7 @@ sequenceDiagram
     P->>P: extract line items, deterministic parser
     P->>G: PUT provisional submission, 250/0 per item
     P->>P: assess, 4 voices in parallel, 15s deadline
-    P->>P: calibrate, price, apply plugins
+    P->>P: calibrate and price
     P->>G: PUT final submission
     G-->>P: acknowledgement, checked position by position
     P->>F: submission.json, receipt, out/runs.jsonl record
@@ -380,10 +376,8 @@ charge we would have sent ourselves was never defensible, and it is worth 1,458 
 over the reviewed games. It is also the coupling that the core report criticises, because a
 high issuer estimate mechanically raises reviewer exposure.
 
-The production rule starts unstated items at the 3,000 EUR tail invariant. The mandatory
-`adaptive_filter` runs after every post-processor. It can admit a higher limit only when two or
-more earlier games in the same trade support the change in both absolute and value-relative
-replay. If that filter raises, `guard_limits` is the fail-closed fallback.
+`guard_limits` reapplies the 3,000 EUR tail invariant *after* any plugin, so an optional
+post-processor cannot widen the tail.
 
 ### The pricing constants, and where each came from
 
@@ -401,39 +395,7 @@ replay. If that filter raises, `guard_limits` is the fail-closed fallback.
 
 ---
 
-## 9. Step 6: mandatory plugins
-
-The production rule is the baseline. A plugin may only produce an alternative, and only for
-`b`.
-
-```mermaid
-flowchart TD
-    B["baseline Submissions from pricing.decide"] --> H["reviewer_feedback.load_history"]
-    H --> FIT["fit: look at the latest reviewed game"]
-    FIT --> Q1{"loss >= median incoming charge?"}
-    Q1 -->|no| NOP["uplift 1.0, reason loss_below_gate"]
-    Q1 -->|yes| Q2{"penalty > wrong accepts?"}
-    Q2 -->|no| NOP2["uplift 1.0, reason fraud_risk_dominates"]
-    Q2 -->|yes| Q3{"2 consecutive such games?"}
-    Q3 -->|no| NOP3["uplift 1.0, reason awaiting_confirmation"]
-    Q3 -->|yes| UP["uplift = 1 + loss balance,<br/>bounded below 2x"]
-    UP --> APPLY
-    NOP --> SCOUT
-    NOP2 --> SCOUT
-    NOP3 --> SCOUT
-    SCOUT{"scout: one material rejection-dominated game"} -->|yes| APPLY
-    SCOUT -->|no| G
-    APPLY["per item: any positive b with p_covered > 2/3.<br/>full response needs the item's own trade to signal;<br/>otherwise scout +3%.<br/>uplift scales with baseline and coverage"] --> G
-    G["adaptive_filter, always:<br/>restore a and positions; enforce coverage and stated value;<br/>require non-worse replay in every prior same-trade game"] --> OUT["final Submissions + report into out/runs.jsonl"]
-```
-
-Every activation and every no-op reason is written to the run log under `plugins`. If the
-controller raises, the adaptive filter still runs. If either stage raises, the guarded
-production baseline is retained and the exception type is recorded under `plugins.errors`.
-
----
-
-## 10. Step 7: submit and containment
+## 9. Step 6: submit and containment
 
 ```mermaid
 flowchart TD
@@ -468,7 +430,7 @@ Containment properties:
 
 ---
 
-## 11. Step 8: review, the settlement reconstruction
+## 10. Step 7: review, the settlement reconstruction
 
 `t` is never exposed. Everything the system learns comes from inverting the transaction feed.
 
@@ -500,7 +462,7 @@ so later replay does not apply today's calibration to yesterday's output.
 
 ---
 
-## 12. The three learning loops
+## 11. The three learning loops
 
 ```mermaid
 flowchart LR
@@ -528,7 +490,7 @@ loop, not any fit.
 
 ---
 
-## 13. Offline harnesses
+## 12. Offline harnesses
 
 One harness survives, plus the between-games digest. Both settle through `accept.Field`, so a
 sweep and a digest can never disagree about what the field pays for a charge above `t`.
@@ -557,7 +519,7 @@ results are in `docs/experiments.md`.
 
 ---
 
-## 14. The tracked item record
+## 13. The tracked item record
 
 What survives of the evaluation pipeline is one tracked CSV written at submit time.
 
@@ -584,12 +546,12 @@ fair-versus-fraud ambiguity was resolved.
 
 ---
 
-## 15. State and data layout
+## 14. State and data layout
 
 | Path | Tracked | Written by | Read by |
 | --- | --- | --- | --- |
 | `out/runs.jsonl` | no | `run.py` | `review.py`, `insights.py` |
-| `out/games.jsonl` | no | `review.py` | `assess.py`, `calibrate.py`, `accept.py`, `backtest.py`, `scoreboard.py`, `reviewer_feedback.py` |
+| `out/games.jsonl` | no | `review.py` | `assess.py`, `calibrate.py`, `accept.py`, `backtest.py`, `scoreboard.py` |
 | `out/case_NN/` | no | `case.py`, `run.py` | the override path |
 | `data/games.jsonl` | yes | manual snapshot | fallback when `out/games.jsonl` is absent |
 | `data/runs.jsonl` | yes | manual snapshot | fallback when `out/runs.jsonl` is absent |
@@ -602,7 +564,7 @@ The committed snapshots are the fallback so a fresh clone can run every harness.
 
 ---
 
-## 16. Configuration surface
+## 15. Configuration surface
 
 | Variable | Read by | Effect |
 | --- | --- | --- |
@@ -620,7 +582,7 @@ Every variable in that table is read somewhere in `c2f/`. `C2F_PRICING` and
 
 ---
 
-## 17. Sharp edges
+## 16. Sharp edges
 
 Structural facts that surprise people reading the code for the first time.
 
@@ -645,7 +607,7 @@ Structural facts that surprise people reading the code for the first time.
 
 ---
 
-## 18. Verification
+## 17. Verification
 
 66 tests across 11 files, all passing. What they actually pin down:
 
@@ -657,7 +619,6 @@ Structural facts that surprise people reading the code for the first time.
 | Settlement | `test_review.py`, `test_backtest.py` | Verdict reconstruction, bracket handling, the walk-forward settlement. |
 | Calibration | `test_calibrate.py` | Shift hierarchy and residual filtering. |
 | Item record | `test_eval_client.py`, `test_eval_ingest.py` | Pagination bounds, schema validation, the tracked item store. |
-| Plugins | `test_plugins.py`, `test_reviewer_feedback.py` | The controller never changes `a`, never creates exposure, and a raising plugin leaves the baseline. |
 | Scoreboard | `test_scoreboard.py` | The digest reproduces `review.py`'s own cost totals. |
 | API | `test_api.py` | Payload shape and the acknowledgement check. |
 
@@ -667,7 +628,7 @@ does not churn a live constant.
 
 ---
 
-## 19. Where to go next
+## 18. Where to go next
 
 - Measured outcomes of every experiment: `docs/experiments.md`
 - Why each decision was taken: `docs/decisions.md`
