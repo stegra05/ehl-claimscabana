@@ -98,3 +98,43 @@ Append-only log of decisions and why. Date, decision, reason, alternative reject
 21. **Items with a dash as quantity parse as quantity 0** instead of failing into the LLM
     extraction, which dropped a position once. Every such item so far was unpaid; the cap
     treats them as not claimed.
+22. **Uncovered items are charged, not zeroed.** `t = 0`, so the charge is fraud, but
+    rejected fraud costs the issuer nothing, and a fifth of the field pays. First shipped as
+    a flat 130 EUR; replaced by decision 24, which scales the charge with the item.
+23. **The benchmark settles fraud income instead of scoring it 0.** Scoring every charge
+    above `t` as worthless made the benchmark blind to the channel the leader lives on
+    (error404 earned 8746 from fraud in game 4 against 6880 from fair charges) and it was
+    the reason the live rule submitted 0 on every uncovered item. Two further leaks closed
+    at the same time: 12 of 61 reviewed items were never charged high enough to be rejected,
+    so they had no upper bound and credited half the income for any charge, however large
+    (now `t_hi = t_lo * 1.775`, the geometric mean of the observed ratios, with log-linear
+    interpolation between the bounds instead of a flat one half); and items nobody was ever
+    paid for now count as uncovered rather than unknown. Before the fix every parameter that
+    raised the charge scored better, which is how a broken objective looks.
+24. **The fitted field model informs the charge, it does not scale it** (`c2f/accept.py`).
+    A share `q` of reviewers has a limit that clears the item's plausible value:
+    `P(a fraud charge a is paid) = q * Phi((bias - log(a / m)) / sd)`, `m` the field's own
+    price level for the item, fitted by maximum likelihood over all 199 fraud charges of all
+    teams. Games 1 to 6 give `q = 0.32, bias = +0.40, sd = 0.96`: 21% of reviewers pay a
+    charge at the price level, 5% pay four times it. A constant rate fits 48 log likelihood
+    units worse and would reward arbitrarily large charges. It is what justifies charging an
+    uncovered item at all, and it is what the benchmark settles fraud income with.
+
+    A gate-free mixture rule (`income(a) = a [S(a) + (1 - S(a)) r(a)]`, no constant, the
+    charge scaled to our own median) scored +35% on the raw estimates and was shipped for
+    game 8. It is worse in production and was rolled back the same hour: the calibration
+    shift has already moved the median, so scaling the charge to it stacks two aggressive
+    adjustments. Counterfactual on game 8's own estimates, settled against game 8's truth:
+    flat 130 nets 17814, the mixture 7754, because 19 of 39 charges crossed `t` instead of
+    11 and the fair total fell from 2280 to 2036. Live it cost about 5700 net in game 8
+    (rank 6 of 17). Shipped rule: unchanged gate at `p_covered` 0.5, flat 130 below it,
+    fair-only Myerson pricing above it.
+25. **Benchmark variants under production conditions, not raw.** The sweep that produced the
+    mixture ran on raw estimates while `run.py` prices calibrated ones. Under calibration the
+    ranking of the covered branch inverts. Every pricing sweep from now on applies
+    `calibrate.calibration(exclude_game=gid)` first, the way `--calibrated` already does.
+
+26. **Coverage recalibration was measured and dropped.** `p_covered = 0` is right 90% of the
+    time and `p_covered = 1` is right 92%, so the model is overconfident at both ends, but
+    mapping the raw value onto the observed rate changes net by -0.5%: the charge rule is
+    flat in `p_covered` near 0 and the limit gate at 2/3 is far from both ends. Left out.

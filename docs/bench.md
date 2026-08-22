@@ -214,3 +214,75 @@ bench with `luna_low` and a per-kind mix; if Luna's goods prices stay 2x the exp
 service-price gap (still -0.3 after retrieval, worth about 10k per game 1 against the
 oracle's 36k) is better closed by the calibration shift, which activates on its own once
 five fair services are on record.
+
+## Corrected settlement and the field model (games 1 to 7)
+
+The benchmark scored every charge above `t` as worthless. That is wrong: 199 fraud charges
+were made across games 1 to 6 and the field paid 3.0 of 16 reviewers on average, rising from
+1.6 in game 1 to 4.1 in game 6 as more teams started submitting. Scoring them at 0 hid the
+channel the leader lives on and made the live rule submit 0 on every uncovered item.
+
+`c2f/accept.py` fits what the field pays for a charge above `t`:
+
+```
+P(paid) = q * Phi((bias - log(a / m)) / sd)     m = the field's own price level for the item
+```
+
+by maximum likelihood over every fraud charge of every team. Games 1 to 6: `q = 0.32`,
+`bias = +0.40`, `sd = 0.96`, so 21% of reviewers pay a charge at the price level, 16% at
+1.5x, 5% at 4x. A constant rate fits 48 log likelihood units worse.
+
+Two more leaks were closed in `settle`:
+
+- 12 of 61 items were never charged high enough to be rejected and so had no `t_hi`. Any
+  charge above `t_lo` scored half the income, however large. The missing bound is now
+  `t_lo * 1.775` (geometric mean of the 17 observed `t_hi / t_lo` ratios) and the zone
+  between the bounds is log-linear instead of a flat one half.
+- 5 items nobody ever charged now count as uncovered instead of unknown.
+
+Before the fix the sweep was monotone: every parameter that raised the charge scored better.
+That is what a broken objective looks like, and it is worth more than any variant.
+
+## Pricing rules over 105 cached runs, games 1 to 6
+
+Net per game, mean over all cached runs of base, ens3, retr, combo, noimg and prod, with the
+field model fitted on the other games.
+
+| rule                                   | g1    | g2   | g3  | g4   | g5    | g6   | total | vs live |
+| -------------------------------------- | ----: | ---: | --: | ---: | ----: | ---: | ----: | ------: |
+| gate 0.5, uncovered 0 (ran in games 1-5)| 16632 | 8639 |   0 | 5366 |  3016 | 4274 | 37927 |       - |
+| gate 0.5, flat 130 on uncovered         | 18102 | 9686 | 842 | 7495 |  9331 | 4728 | 50183 |  +32.3% |
+| fitted field mixture (rolled back)       | 20351 | 8099 | 363 | 6464 | 10280 | 5505 | 51061 |  +34.6% |
+
+**This table is wrong as a production comparison and the mixture was rolled back.** It prices
+raw estimates; `run.py` prices calibrated ones. Repeating the sweep with
+`calibrate.calibration(exclude_game=gid)` applied first (games 1 to 6) puts flat 130 at 50612
+and the gate-free mixture at 57417, but game 8, the first game that actually ran the mixture
+and the only one outside the sweep, contradicts it: settled against game 8's own truth the
+flat 130 nets 17814 and the mixture 7754, because the calibration shift and the mixture stack
+into 19 fraud charges of 39 instead of 11, and the fair total falls from 2280 to 2036. Live,
+game 8 came sixth of 17 with the highest fraud income in the field (19754) and the second
+lowest fair total (2036); each EUR of fair charge is worth 16 EUR and each EUR of fraud
+charge about 5, so that trade loses. Rolled back to flat 130 the same hour.
+
+Open: games 7 and 8 have no cached runs, so the sweep above covers games 1 to 6 only. Bench
+them before trusting any further pricing change; game 8 is 39 items, the largest case so far,
+and it is the one that disagrees.
+
+Variants tested and rejected:
+switching the fraud channel off once `p_covered` is above 0.6, 0.9 or 0.99 scores 48987
+(-4%), and recalibrating `p_covered` onto its observed rate (0 means 10% covered, 1 means
+92%) changes net by -0.5%.
+
+## Games 5 and 6 added to the ground truth
+
+Game 5 (kitchen leak, 17 items) is the hardest case on record and the one that exposed the
+gap. `prod` gets 8 of 15 coverage decisions right there against 15 of 15 for the oracle, and
+nets 7900 against the oracle's 32358. Every item it scores 0 on is one of six that the
+expert actually paid: technician hours (`t >= 498`), three of four vehicle-cost lines
+(`t >= 42.75` each), disposal of the damaged table (`t >= 150`) and delivery and assembly
+(`t >= 300`). Under the new rule those six are charged near their own price level and three
+of them come back fair, worth about 6000 of income on one run.
+
+Coverage, not price, is now the binding constraint: the assessment is at bias -0.13 on the
+items it does classify correctly.

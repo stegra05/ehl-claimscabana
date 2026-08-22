@@ -55,10 +55,25 @@ Read: with +-20% uncertainty we earn 70% of `t`, with +-5% we earn 88%. Halving 
 rule itself is a one-liner. The revenue curve is asymmetric: overshooting `t` loses the
 whole item, undershooting loses the margin. Under model doubt, err low.
 
-With sloppy opponents (limits `log b_j = log t + N(lb, ls^2)`) the fraud term matters.
-`charge()` integrates `a * [1{a <= t} + 1{a > t} * P(b_j >= a | t)]` over our posterior on a
-grid. With the default cautious opponent model this stays within 1% of the fair-only rule.
-Only with evidence of lax limits (`lb > 0` from logs) does it push `a` above the median.
+The fair-only rule is the right one only against a field that rejects everything above `t`.
+The real field does not. Over games 1 to 6 the 199 fraud charges of all teams were paid by
+3.0 of 16 reviewers on average, rising from 1.6 in game 1 to 4.1 in game 6. `c2f/accept.py`
+fits what the field pays for a charge `a` above `t`, against the item's plausible value `m`:
+
+```
+r(a) = q * Phi((bias - log(a / m)) / sd)      q = 0.32, bias = +0.40, sd = 0.96
+```
+
+so 21% pay at the price level, 16% at 1.5x, 5% at 4x. Two uses follow. It settles fraud
+income in the benchmark, which used to score every charge above `t` as worthless. And it is
+why an item we believe is uncovered is charged at all: rejected fraud costs the issuer
+nothing, so the expected income is `a r(a) > 0` for any plausible `a`.
+
+What it does not do is set the charge. Scaling `a` to `m` when `m` is our own calibrated
+median stacks the calibration shift on top of the fraud incentive and pushes fair items over
+`t`: on game 8 that turned 11 fraud charges into 19 and cost about 5700 net. The shipped rule
+keeps the fair-only optimum above the coverage gate and a flat 130 EUR below it
+(docs/bench.md, decision 24).
 
 ## 3. Insurer: choose `b`
 
@@ -182,9 +197,9 @@ or not), possibly `t`, possibly opponents' `a` and `b` (leaderboard tabs "Transa
 
 With `P(covered) = p`, the belief is `p * lognormal + (1 - p) * delta_0`.
 Issuer: `E[income] = p * a * S(a)`, the argmax is unchanged, so `a` does not depend on `p`
-but the decision to charge at all does: charging an uncovered item never costs us anything
-directly (fraud that gets rejected pays 0), it only pays if an opponent is sloppy. So `a`
-stays at the covered optimum whenever `p > 0`; set `a = 0` only if we are sure.
+above the gate. Below it the fair term is gone and only `a * r(a)` is left, which is finite
+and positive: charging an uncovered item never costs anything directly (rejected fraud pays
+0), so the charge is a flat 130 EUR rather than 0. Only a worthless item (median 0) stays 0.
 Insurer: `P(t >= a | a)` gets multiplied by roughly `p` (an uncovered item cannot have
 `t >= a`), so reject when `p * P_cov(t >= a | a) < 2/3`. With `p < 2/3` reject everything:
 `b = 0`. That is the asymmetry: doubt about coverage makes us a strict insurer and a
