@@ -1,6 +1,7 @@
 # EHL Hackathon Munich 2026
 
 Team repo for the Munich stop of the European Hackathon League, 22–23 August 2026.
+https://tum-ai.notion.site/Welcome-to-the-Munich-EHL-Hackathon-3b47306bfd6280d2b106ed6e0767255a
 
 ## Team
 
