@@ -36,6 +36,11 @@ def say(msg: str) -> None:
     print(f"[{datetime.now().strftime('%H:%M:%S')}] {msg}", flush=True)
 
 
+def pricing_decisions(estimates, opp: Opponents) -> tuple[list[Submission], list[Submission]]:
+    """Return the live current-policy decisions and non-submitted adaptive shadow decisions."""
+    return decide(estimates, opp), ADAPTIVE_FAIR.decide(estimates, opp)
+
+
 class Clock:
     """Tracks elapsed time since start and since the last step, for step-by-step logs."""
 
@@ -48,9 +53,7 @@ class Clock:
         self.last = now
 
 
-def run_case(
-    game_id: int, dry: bool, local_dir: Path | None = None, policy: str = "current"
-) -> None:
+def run_case(game_id: int, dry: bool, local_dir: Path | None = None) -> None:
     clock = Clock()
     case_id = local_dir.name if local_dir else f"case_{game_id:02d}"
     say(f"=== game {game_id} ({case_id}){' DRY RUN' if dry else ''} ===")
@@ -66,14 +69,24 @@ def run_case(
     clock.step(f"extracted {len(items)} line items")
     say("assessing with LLM (racing models) ...")
     estimates = assess(case, items)
-    clock.step("assessed " + " ".join(f"{c['model']}" for c in llm.calls if c["label"] == "assess"))
+    clock.step(
+        "assessed "
+        + " ".join(
+            f"{call['label']}:{call['model']}"
+            for call in llm.calls
+            if call["label"] in {"assess", "coverage_audit"}
+        )
+    )
     cal = calibrate.calibration()
     priced = [cal.apply(e) for e in estimates]
     clock.step(f"calibration: {cal.as_dict()}")
     opp = opponents(game_id)
     clock.step(f"opponent model: {opp.model_dump()}")
-    subs = ADAPTIVE_FAIR.decide(priced, opp) if policy == "adaptive-fair" else decide(priced, opp)
+    subs, adaptive_shadow = pricing_decisions(priced, opp)
     (OUT / case_id / "submission.json").write_text(json.dumps([s.model_dump() for s in subs]))
+    (OUT / case_id / "shadow_adaptive_fair.json").write_text(
+        json.dumps([s.model_dump() for s in adaptive_shadow])
+    )
     clock.step(f"priced, wrote {OUT / case_id / 'submission.json'}")
     print_table(items, priced, subs)
     if dry:
@@ -87,7 +100,7 @@ def run_case(
         "time": datetime.now(UTC).isoformat(timespec="seconds"),
         "game_id": game_id,
         "dry": dry,
-        "policy": policy,
+        "policy": "current",
         "seconds_total": round(time.perf_counter() - clock.t0, 2),
         "llm_calls": llm.drain_calls(),
         "opponents": opp.model_dump(),
@@ -96,15 +109,18 @@ def run_case(
         "estimates": [e.model_dump() for e in estimates],
         "priced": [e.model_dump() for e in priced],
         "submission": [s.model_dump() for s in subs],
+        "shadow_adaptive_fair": [s.model_dump() for s in adaptive_shadow],
         "submit_response": response,
     }
     log(record)
     tokens = sum((c["input_tokens"] or 0) + (c["output_tokens"] or 0) for c in record["llm_calls"])
     total_a = sum(s.charge for s in subs)
+    shadow_a = sum(s.charge for s in adaptive_shadow)
     say(
         f"game {game_id} done: {record['seconds_total']}s, {tokens} tokens, "
         f"{len(subs)} items, total charge {total_a:.2f} EUR, submitted={not dry}, logged to {RUNS}"
     )
+    say(f"adaptive-fair shadow total charge {shadow_a:.2f} EUR, not submitted")
 
 
 def opponents(game_id: int) -> Opponents:
@@ -169,7 +185,7 @@ def countdown(seconds: float, label: str) -> None:
         time.sleep(min(nap, left))
 
 
-def play(start_from: int, policy: str = "current") -> None:
+def play(start_from: int) -> None:
     say("fetching game list ...")
     games = {g["id"]: datetime.fromisoformat(g["start_time"]) for g in api.games()}
     todo = [g for g in sorted(games) if g >= start_from]
@@ -192,7 +208,7 @@ def play(start_from: int, policy: str = "current") -> None:
         if wait > 0:
             countdown(wait, f"game {game_id}")
         try:
-            run_case(game_id, dry=False, policy=policy)
+            run_case(game_id, dry=False)
             done.append(game_id)
         except Exception as e:  # keep the loop alive for the next game
             failed.append(game_id)
@@ -248,13 +264,10 @@ def main() -> None:
     c = sub.add_parser("case")
     c.add_argument("game_id", type=int)
     c.add_argument("--dry", action="store_true")
-    c.add_argument("--policy", choices=("current", "adaptive-fair"), default="current")
     sm = sub.add_parser("sample")
     sm.add_argument("dir", type=Path)
-    sm.add_argument("--policy", choices=("current", "adaptive-fair"), default="current")
     pl = sub.add_parser("play")
     pl.add_argument("--from", dest="start_from", type=int, default=1)
-    pl.add_argument("--policy", choices=("current", "adaptive-fair"), default="current")
     o = sub.add_parser("override")
     o.add_argument("game_id", type=int)
     o.add_argument("position", type=int)
@@ -262,11 +275,11 @@ def main() -> None:
     o.add_argument("limit", type=float)
     args = p.parse_args()
     if args.cmd == "case":
-        run_case(args.game_id, args.dry, policy=args.policy)
+        run_case(args.game_id, args.dry)
     elif args.cmd == "sample":
-        run_case(0, dry=True, local_dir=args.dir, policy=args.policy)
+        run_case(0, dry=True, local_dir=args.dir)
     elif args.cmd == "play":
-        play(args.start_from, policy=args.policy)
+        play(args.start_from)
     else:
         override(args.game_id, args.position, args.charge, args.limit)
 

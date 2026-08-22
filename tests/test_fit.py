@@ -9,12 +9,19 @@ def test_fit_recovers_field_parameters(monkeypatch):
     rng = np.random.default_rng(1)
     true = Opponents(charge_bias=0.15, charge_sigma=0.25, limit_bias=0.3, limit_sigma=0.25)
     games = list(range(1, 6))
-    medians = {g: {p: 100.0 * (p + 1) for p in range(1, 9)} for g in games}
+    medians = {
+        g: {
+            p: {"median": 100.0 * (p + 1), "kind": "service", "trade": "drying"}
+            for p in range(1, 9)
+        }
+        for g in games
+    }
     monkeypatch.setattr(fit, "our_estimates", lambda: medians)
 
     def fake_tx(game_id, team):
         rows = []
-        for p, m in medians[game_id].items():
+        for p, estimate in medians[game_id].items():
+            m = estimate["median"]
             for opp in range(8):
                 a = m * np.exp(rng.normal(true.charge_bias, true.charge_sigma))
                 rows.append(

@@ -4,6 +4,8 @@ from scipy.stats import lognorm
 
 from c2f.models import Estimate, Opponents
 from c2f.policies import AdaptiveFairPolicy
+from c2f.pricing import decide
+from c2f.run import pricing_decisions
 
 OPPONENTS = Opponents()
 POLICY = AdaptiveFairPolicy()
@@ -73,3 +75,11 @@ def test_decide_preserves_positions():
     submissions = POLICY.decide(estimates, OPPONENTS)
     assert [submission.position for submission in submissions] == [1, 7]
     assert all(math.isfinite(submission.charge) for submission in submissions)
+
+
+def test_shadow_mode_keeps_current_policy_as_live_decision():
+    estimates = [est()]
+    live, shadow = pricing_decisions(estimates, OPPONENTS)
+    assert live == decide(estimates, OPPONENTS)
+    assert shadow == POLICY.decide(estimates, OPPONENTS)
+    assert live != shadow

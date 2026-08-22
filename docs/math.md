@@ -200,9 +200,9 @@ normal issuer.
 
 ## 8. Optional adaptive fair policy
 
-`c2f/policies.py` adds an opt-in policy that uses the same calibrated posterior and opponent
-model as the current strategy. The default live behaviour does not change. Enable it with
-`--policy adaptive-fair`.
+`c2f/policies.py` adds a shadow policy that uses the same calibrated posterior and opponent
+model as the current strategy. The live submission does not change. Every run records the
+candidate decisions in `shadow_adaptive_fair` so they can be evaluated before activation.
 
 For the issuer, the default risk budget is `alpha_a = 1%`. A positive charge must satisfy
 

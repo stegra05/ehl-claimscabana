@@ -29,6 +29,7 @@ class Estimate(BaseModel):
     sigma: float  # log-space standard deviation; 0.3 means roughly +-30%
     stated_value: float | None = None  # the documents state the fair value outright: t is known
     kind: str = "service"  # service (labour, rental, fees) or goods (replacement product)
+    trade: str = "unknown"  # narrower calibration bucket, e.g. drying, electrical, painting
     reasoning: str = ""
 
 

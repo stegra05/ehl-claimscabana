@@ -30,16 +30,22 @@ FORGET = 0.8
 MIN_OBS = 20
 
 
-def our_estimates() -> dict[int, dict[int, float]]:
-    """game_id -> position -> our median estimate, from the last run record per game."""
-    out: dict[int, dict[int, float]] = {}
+def our_estimates() -> dict[int, dict[int, dict]]:
+    """Game and position keyed estimate context from the last run record per game."""
+    out: dict[int, dict[int, dict]] = {}
     if not RUNS.exists():
         return out
     for line in RUNS.read_text().splitlines():
         rec = json.loads(line)
         if "estimates" in rec:
             out[rec["game_id"]] = {
-                e["position"]: e["median"] for e in rec["estimates"] if e["median"] > 0
+                e["position"]: {
+                    "median": e["median"],
+                    "kind": e.get("kind") or "service",
+                    "trade": e.get("trade") or "unknown",
+                }
+                for e in rec["estimates"]
+                if e["median"] > 0
             }
     return out
 
@@ -54,10 +60,14 @@ def fit(team: str, games: list[int], default: Opponents = DEFAULT_OPPONENTS) -> 
             continue
         w = FORGET**age
         for tx in api.transactions(game_id, team):
-            m = medians[game_id].get(tx["line_item_index"])
-            if not m or tx["amount"] <= 0:
+            estimate = medians[game_id].get(tx["line_item_index"])
+            if not estimate or tx["amount"] <= 0:
                 continue
-            r = math.log(tx["amount"]) - math.log(m) - cal.shift("service")
+            r = (
+                math.log(tx["amount"])
+                - math.log(estimate["median"])
+                - cal.shift(estimate["kind"], estimate["trade"])
+            )
             if tx["reviewer"] == team:
                 charge_res.append(r)
                 charge_w.append(w)
