@@ -64,27 +64,6 @@ def load_history(path: Path | None = None) -> list[dict]:
     return sorted(games, key=lambda game: game["game_id"])
 
 
-def _calibration(games: list[dict]) -> calibrate.Calibration:
-    groups: dict[str, list[float]] = {}
-    for game in games:
-        for item in game.get("items", []):
-            residual = calibrate.residual(item)
-            if residual is not None:
-                groups.setdefault(item.get("kind") or "service", []).append(residual)
-    shifts = {
-        kind: float(np.clip(statistics.median(values), -calibrate.MAX_SHIFT, calibrate.MAX_SHIFT))
-        for kind, values in groups.items()
-        if len(values) >= calibrate.MIN_ITEMS
-    }
-    centred = [value - shifts.get(kind, 0.0) for kind, values in groups.items() for value in values]
-    spread = (
-        math.sqrt(sum(value * value for value in centred) / len(centred))
-        if centred
-        else pricing.DEFAULT_SPREAD
-    )
-    return calibrate.Calibration(shifts=shifts, spread=spread)
-
-
 def _inputs(game: dict) -> tuple[list[Estimate], list[LineItem]]:
     estimates, items = [], []
     for row in game.get("items", []):
@@ -106,8 +85,8 @@ def _inputs(game: dict) -> tuple[list[Estimate], list[LineItem]]:
             LineItem(
                 position=row["position"],
                 description=row.get("description") or "",
-                quantity=1,
-                unit="",
+                quantity=row.get("quantity") or 1,
+                unit=row.get("unit") or "",
             )
         )
     return estimates, items
@@ -117,9 +96,7 @@ def candidates(
     raw: list[Estimate], items: list[LineItem], cal: calibrate.Calibration, history: list[dict]
 ) -> tuple[list[Submission], dict[str, list[Submission]]]:
     by_item = {item.position: item for item in items}
-    baseline_estimates = [
-        cal.apply(estimate, by_item[estimate.position].description) for estimate in raw
-    ]
+    baseline_estimates = [cal.apply(estimate, by_item[estimate.position]) for estimate in raw]
     baseline = pricing.decide(baseline_estimates, cal.spread)
     risk = RiskModel.fit(history, cal)
     contextual = [
@@ -270,7 +247,7 @@ def evaluate(history: list[dict]) -> dict[str, Gate]:
         raw, items = _inputs(game)
         if not raw:
             continue
-        baseline, alternatives = candidates(raw, items, _calibration(train), train)
+        baseline, alternatives = candidates(raw, items, calibrate.calibration(games=train), train)
         baseline_score = score(game, baseline)
         baseline_scores.append(baseline_score)
         for name, submissions in alternatives.items():

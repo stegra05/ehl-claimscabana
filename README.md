@@ -88,11 +88,14 @@ Optional post-processors leave the production pricing rule unchanged unless expl
 C2F_PLUGINS=adaptive-review uv run python -m c2f.run play
 ```
 
-`adaptive-review` changes only `b`. It waits for two consecutive reviewed games in which
-wrongful-rejection penalties dominate wrongful accepts, leaves coverage at or below `2/3`
-untouched, changes only baseline limits from EUR 200 to EUR 500, caps the relative uplift at
-`2.5x`, and caps the absolute increase at EUR 500 per item. Every activation and no-op gate
-decision is written to `out/runs.jsonl` under `plugins`.
+`adaptive-review` changes only `b`. A 3% scout may act after one rejection-dominated game;
+the full response waits for two consecutive games and at least three recent observations in
+the item's own trade, keyed on the `c2f.calibrate` trade buckets. It leaves coverage at or
+below `2/3` untouched, changes only baseline limits from EUR 200 to EUR 500, caps the full
+relative uplift at `2.5x`, and caps the full absolute increase at EUR 500 per item. Every
+activation and no-op decision is written to `out/runs.jsonl` under `plugins`. It never changes
+charges, and if the controller raises, the submission is left exactly as it stood before it ran,
+with the exception type recorded under `plugins.errors`.
 
 The two charge multiples in `pricing.py` are the argmax of `backtest.py`, which settles a candidate `a`/`b` against the charges the field actually sent and received in the reviewed games, and `tests/test_backtest.py` pins them as the argmax rather than as literals. The coverage gate is deliberately *not* the argmax (decision 47), and the limit rule was measured and left alone (decision 45). Strategies and benchmarks in `strategies.py`, tournament simulator in `simulate.py`. `llm.py` races `gemini-3.7-flash` against `gemini-3.6-flash` and takes the first answer (3.7 returns 503 under load). `fit.py` refits the opponent model from leaderboard transactions before each game when `C2F_TEAM` (our leaderboard team name) is set; `uv run python -m c2f.fit <team>` prints the current fit. Decrypt, PDF parsing, LLM estimate and submit follow once we have the API handbook.
 

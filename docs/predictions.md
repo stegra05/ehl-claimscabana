@@ -119,12 +119,31 @@ turns a zero limit into exposure, and fades its limit uplift to zero as coverage
 the `2/3` rejection threshold. Two consecutive rejection-dominated games are required before
 it acts, and the latest penalty-to-wrong-accept ratio sets a square-root response capped at
 `2.5x`. It acts only on baseline limits between EUR 200 and EUR 500 and may add no more than
-EUR 500 per item, preventing a transient signal from expanding already-large exposures.
+EUR 500 per item. The same trade must have at least three observations in the last two games,
+with rejection penalties above wrong accepts. This blocks a global signal from expanding an
+unobserved or fraud-dominated item category.
 
-The committed games 1 to 15 provide only two walk-forward activations. Both improve the
-conservative replay, by EUR 3,203 and EUR 529, with no negative activation, but that is not
-enough history for automatic promotion. It therefore remains opt-in through
-`C2F_PLUGINS=adaptive-review` and logs whether its internal gate changed a submission.
+The trade gate compares `c2f.calibrate` buckets, and both sides are normalised through
+`infer_trade` so a raw label never fails to match a bucketed one. Only about half the reviewed
+items bucket at all: `elektro`, `trockenbau` and `allgemein` are outside the vocabulary, so
+items carrying them can never reach the full response and fall through to the scout. Widening
+`KNOWN_TRADES` would also move those items into new calibration buckets and reprice them, so
+it is a pricing change, not a plugin change, and is deliberately left out of this controller.
+
+The committed games 1 to 19 provide one financially active walk-forward replay after all
+gates. It improves the conservative score by EUR 1,038 with no negative activation. Games 20
+to 26 were then inspected as an external block: the controller switches off after a
+fraud-dominated game, and the EUR 200 to EUR 500 exposure window excludes their large wrong
+accepts. That block lives only in an untracked `out/games.jsonl` and cannot be replayed from
+the repository; every other number in this section comes from the committed `data/games.jsonl`
+and is reproduced by `uv run python -m c2f.policy_lab`. One activation is not enough for
+automatic promotion, so the plugin remains opt-in through `C2F_PLUGINS=adaptive-review` and
+logs every changed position and limit.
+
+The controller also has a small global scout. After one rejection-dominated game it may raise
+eligible limits by only 3%, capped at EUR 50, while waiting for the stronger same-trade gate.
+Combined walk-forward replay on games 1 to 19 activates in five games, improves games 18 and
+19 by EUR 207 and EUR 1,038, and has no negative game, for EUR 1,245 total gain.
 
 ## Activation criteria
 
@@ -141,14 +160,15 @@ Enable either experiment in live play only when all of these hold:
 
 ## Mathematical policy laboratory
 
-`python -m c2f.policy_lab` now replays three candidates without importing them into the live
+`python -m c2f.policy_lab` now replays four candidates without importing them into the live
 submission path:
 
 - `contextual`: hierarchical residual correction by kind, value scale and high-value flag,
   with a conformal uncertainty radius and an OOD score;
 - `robust_mc`: Sobol Monte Carlo with coverage-probability and median-bias uncertainty, plus
   a lower-tail income and upper-tail cost penalty;
-- `contextual_robust`: both layers together.
+- `contextual_robust`: both layers together;
+- `adaptive_review`: the reviewer-limit controller described above.
 
 Replay is strictly walk-forward. The candidate for game `g` is fitted only on reviewed games
 before `g`. Issuer scoring gives no credit to speculative fraud income, while reviewer cost is
