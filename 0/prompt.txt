@@ -1,0 +1,510 @@
+Build a second pricing voice that runs in parallel with the existing assessment and
+merges with it, on a new branch branch off main.
+
+PROBLEM. c2f/assess.py fires 3 Gemini calls on the SAME prompt and aggregates them.
+That halves random spread but does nothing about correlated bias, where all three
+take the same wrong reasoning path. Game 10, "Compensation for stolen watch (premium
+replacement model, upgrade on the one taken)": all three runs found the betterment
+clause, used it to cut the price, and returned medians of 1200-1500 with only 0.105
+log-space disagreement. A charge of 7225 was proven fair. That one item cost 95,431.
+Across the reviewed games we left 310,700 of income on the table charging fair but
+too low. The model reasoned about policy clauses and never asked what a premium
+wristwatch actually costs.
+
+WHAT TO BUILD. A second branch that prices every position from a genuinely different
+angle, fired concurrently with the existing 3 calls so it adds no wall-clock time.
+It must NOT re-run the same prompt. It should:
+  - name the concrete object first (make, model, current retail price), then give the
+    gross total. Product pricing, not clause interpretation.
+  - return a defensible MAXIMUM, not a median. Loss is asymmetric: 5x low on a 7000
+    EUR item cost 95,431; 30% high on a 50 EUR item costs almost nothing.
+  - stay blind to the other branch's numbers so the disagreement is real.
+Then merge the two views per position. The merge rule is the crux and must be
+euro-aware, not a symmetric average: disagreement on a large item is expensive in one
+direction only. Justify whatever rule you pick with the benchmark, not with intuition.
+
+ALSO FIX (prompt-only, no latency, do this first and measure it separately):
+  - data/prices.csv has a row literally named "Wristwatch premium" at 1800 while
+    c2f/assess.py instructs that the word "premium" means the luxury tier at 7000. The
+    literal row match wins and lands on 1800. Rename the middle tier or drop "premium"
+    from that keyword list.
+  - the same instruction says "when in doubt between tiers take the lower one". That is
+    backwards for the items carrying 74% of the lost euros.
+
+CONSTRAINTS.
+  - Read AGENTS.md, docs/math.md and docs/bench.md first. One minute from case release
+    to submission; the pipeline must stay well under 20s. Parallel is fine, a serial
+    step is not.
+  - Build it as a strategy in c2f/variants.py and score it with c2f/bench.py, leave-one-
+    game-out, on NET EUROS settled, never on log-residual or pinball loss. Overcharging
+    is not free: game 17 had 5 fraud items of 20. Check game 8 specifically, docs/bench.md
+    says it is the case that contradicts sweeps.
+  - Ground truth is in data/games.jsonl (t_lo/t_hi per item) and data/runs.jsonl (cached
+    per-run LLM output, including game 10's watch assessment, so you can test offline
+    without spending a live round).
+  - Do not promote it into prod until it wins the bench. PR against main, one teammate
+    reviews.
+
+---
+
+Should I maybe add a API key to .env.example and also you can use this function to get example cases but this function should never touch the surface of the repo so you can test the actual cases and results we had against our score #!/usr/bin/env python3
+"""Decrypt every released case zip in cases/cases/ into a sibling folder.
+
+Fetches the game list, skips games that haven't started yet (key endpoint 403s
+until start_time) and cases already decrypted. Needs TEAM_API_KEY (.env or env)
+and 7z on PATH.
+
+Also renders each invoice page to <case>/_pages/pageN.png so nothing has to
+rasterise the PDF again later.
+
+  uv run python scripts/decrypt_cases.py [--force]
+"""
+
+import argparse
+import subprocess
+import sys
+from datetime import UTC, datetime
+from pathlib import Path
+
+import requests
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from c2f.case import render_pages  # noqa: E402
+
+ROOT = Path(__file__).resolve().parent.parent
+CASES_DIR = ROOT / "cases" / "cases"
+BASE_URL = "https://c2f.public.quantco.cloud"
+
+
+def load_env() -> dict[str, str]:
+    env: dict[str, str] = {}
+    path = ROOT / ".env"
+    if path.exists():
+        for line in path.read_text().splitlines():
+            line = line.strip()
+            if line and not line.startswith("#") and "=" in line:
+                k, v = line.split("=", 1)
+                env[k.strip()] = v.strip()
+    return env
+
+
+def main() -> None:
+    p = argparse.ArgumentParser()
+    p.add_argument("--force", action="store_true", help="re-decrypt even if the folder exists")
+    args = p.parse_args()
+
+    env = load_env()
+    api_key = env.get("TEAM_API_KEY")
+    if not api_key:
+        sys.exit("TEAM_API_KEY not set in .env or environment")
+    headers = {"X-API-Key": api_key}
+
+    r = requests.get(f"{BASE_URL}/api/games/list", headers=headers, timeout=10)
+    r.raise_for_status()
+    games = r.json()
+    now = datetime.now(UTC)
+
+    decrypted, skipped, not_released, missing_zip, failed = [], [], [], [], []
+    for game in sorted(games, key=lambda g: g["id"]):
+        game_id = game["id"]
+        start = datetime.fromisoformat(game["start_time"])
+        if start > now:
+            not_released.append(game_id)
+            continue
+        zip_path = CASES_DIR / f"case_{game_id:02d}.zip"
+        out_dir = CASES_DIR / f"case_{game_id:02d}"
+        if not zip_path.exists():
+            missing_zip.append(game_id)
+            continue
+        if out_dir.exists() and not args.force:
+            skipped.append(game_id)
+            continue
+        try:
+            kr = requests.get(f"{BASE_URL}/api/games/{game_id}/key", headers=headers, timeout=10)
+            kr.raise_for_status()
+            key = kr.json()["decryption_key"]
+            out_dir.mkdir(parents=True, exist_ok=True)
+            result = subprocess.run(
+                ["7z", "x", "-y", f"-p{key}", f"-o{out_dir}", str(zip_path)],
+                capture_output=True,
+                text=True,
+            )
+            if result.returncode != 0:
+                raise RuntimeError(result.stderr or result.stdout)
+            pages = render_pages(out_dir)
+            decrypted.append(game_id)
+            print(f"game {game_id}: decrypted into {out_dir}, rendered {len(pages)} pages")
+        except Exception as e:
+            failed.append(game_id)
+            print(f"game {game_id}: FAILED ({e})")
+
+    print(
+        f"\ndecrypted {len(decrypted)}, skipped (already done) {len(skipped)}, "
+        f"not released yet {len(not_released)}, missing zip {len(missing_zip)}, "
+        f"failed {len(failed)}"
+    )
+    if failed:
+        print(f"failed games: {failed}")
+
+
+if __name__ == "__main__":
+    main()
+
+---
+
+Dont push env and keys to any PR or branch
+
+---
+
+No, let do testing first, is .env.example where I add my api key?
+
+---
+
+where can I see my .env
+
+---
+
+ok, TEAM_API_KEY=
+GEMINI_API_KEY=
+OPENAI_KEY=
+C2F_TEAM=
+C2F_PRICING=analytic
+C2F_OPPONENT_MODEL=pooled
+C2F_MODEL=gemini-3.7-flash
+
+---
+
+okay, adjust the code to the variables lets leave the main proces with gemini and the pricing voice with open ai
+
+---
+
+should I add them in quote marks or just text, also lets use gpt terra
+
+---
+
+TEAM_API_KEY=
+GEMINI_API_KEY=
+C2F_TEAM=
+C2F_PRICING=analytic
+C2F_OPPONENT_MODEL=pooled
+C2F_MODEL=gemini-3.7-flash or .env looks like this how should I adjust it for testing? TEAM_API_KEY we dont need for testing its to connect to the real simulations
+
+---
+
+C2F_PRODUCT_EFFORT=none lets put a model effort here
+
+---
+
+you can use this function to get example cases but this function should never touch the surface of the repo so you can test the actual cases and results we had against our score #!/
+  usr/bin/env python3
+  """Decrypt every released case zip in cases/cases/ into a sibling folder.
+
+  Fetches the game list, skips games that haven't started yet (key endpoint 403s
+  until start_time) and cases already decrypted. Needs TEAM_API_KEY (.env or env)
+  and 7z on PATH.
+
+  Also renders each invoice page to <case>/_pages/pageN.png so nothing has to
+  rasterise the PDF again later.
+
+    uv run python scripts/decrypt_cases.py [--force]
+  """
+
+  import argparse
+  import subprocess
+  import sys
+  from datetime import UTC, datetime
+  from pathlib import Path
+
+  import requests
+
+  sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+  from c2f.case import render_pages  # noqa: E402
+
+  ROOT = Path(__file__).resolve().parent.parent
+  CASES_DIR = ROOT / "cases" / "cases"
+  BASE_URL = "https://c2f.public.quantco.cloud"
+
+
+  def load_env() -> dict[str, str]:
+      env: dict[str, str] = {}
+      path = ROOT / ".env"
+      if path.exists():
+          for line in path.read_text().splitlines():
+              line = line.strip()
+              if line and not line.startswith("#") and "=" in line:
+                  k, v = line.split("=", 1)
+                  env[k.strip()] = v.strip()
+      return env
+
+
+  def main() -> None:
+      p = argparse.ArgumentParser()
+      p.add_argument("--force", action="store_true", help="re-decrypt even if the folder exists")
+      args = p.parse_args()
+
+      env = load_env()
+      api_key = env.get("TEAM_API_KEY")
+      if not api_key:
+          sys.exit("TEAM_API_KEY not set in .env or environment")
+      headers = {"X-API-Key": api_key}
+
+      r = requests.get(f"{BASE_URL}/api/games/list", headers=headers, timeout=10)
+      r.raise_for_status()
+      games = r.json()
+      now = datetime.now(UTC)
+
+      decrypted, skipped, not_released, missing_zip, failed = [], [], [], [], []
+      for game in sorted(games, key=lambda g: g["id"]):
+          game_id = game["id"]
+          start = datetime.fromisoformat(game["start_time"])
+          if start > now:
+              not_released.append(game_id)
+              continue
+          zip_path = CASES_DIR / f"case_{game_id:02d}.zip"
+          out_dir = CASES_DIR / f"case_{game_id:02d}"
+          if not zip_path.exists():
+              missing_zip.append(game_id)
+              continue
+          if out_dir.exists() and not args.force:
+              skipped.append(game_id)
+              continue
+          try:
+              kr = requests.get(f"{BASE_URL}/api/games/{game_id}/key", headers=headers, timeout=10)
+              kr.raise_for_status()
+              key = kr.json()["decryption_key"]
+              out_dir.mkdir(parents=True, exist_ok=True)
+              result = subprocess.run(
+                  ["7z", "x", "-y", f"-p{key}", f"-o{out_dir}", str(zip_path)],
+                  capture_output=True,
+                  text=True,
+              )
+              if result.returncode != 0:
+                  raise RuntimeError(result.stderr or result.stdout)
+              pages = render_pages(out_dir)
+              decrypted.append(game_id)
+              print(f"game {game_id}: decrypted into {out_dir}, rendered {len(pages)} pages")
+          except Exception as e:
+              failed.append(game_id)
+              print(f"game {game_id}: FAILED ({e})")
+
+      print(
+          f"\ndecrypted {len(decrypted)}, skipped (already done) {len(skipped)}, "
+          f"not released yet {len(not_released)}, missing zip {len(missing_zip)}, "
+          f"failed {len(failed)}"
+      )
+      if failed:
+          print(f"failed games: {failed}")
+
+
+  if __name__ == "__main__":
+      main() test now and tell me how long each run took against the cases
+
+---
+
+change the pricing voice to gemini key also
+
+---
+
+okay now test with gemini one branch of the agent focuses mainly on fraud detection and asessing the situation and one on price finding test against our previous results and test against previous cases
+
+---
+
+now the gemini key should work also leave fallback on
+
+---
+
+Now test again
+
+---
+
+okay now test the whole workflow the pricing agent + the other that verifies input and fraud and show which results they get
+
+---
+
+you can use 
+https://c2f.public.quantco.cloud/leaderboard/api/transactions?game_id=32&team=Codacabana&page=1 to get results of games
+
+---
+
+yes use this endpoints to get our results and this function to get the cases we had for each game as input to test #!/usr/bin/env python3
+"""Decrypt every released case zip in cases/cases/ into a sibling folder.
+
+Fetches the game list, skips games that haven't started yet (key endpoint 403s
+until start_time) and cases already decrypted. Needs TEAM_API_KEY (.env or env)
+and 7z on PATH.
+
+Also renders each invoice page to <case>/_pages/pageN.png so nothing has to
+rasterise the PDF again later.
+
+  uv run python scripts/decrypt_cases.py [--force]
+"""
+
+import argparse
+import subprocess
+import sys
+from datetime import UTC, datetime
+from pathlib import Path
+
+import requests
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from c2f.case import render_pages  # noqa: E402
+
+ROOT = Path(__file__).resolve().parent.parent
+CASES_DIR = ROOT / "cases" / "cases"
+BASE_URL = "https://c2f.public.quantco.cloud"
+
+
+def load_env() -> dict[str, str]:
+    env: dict[str, str] = {}
+    path = ROOT / ".env"
+    if path.exists():
+        for line in path.read_text().splitlines():
+            line = line.strip()
+            if line and not line.startswith("#") and "=" in line:
+                k, v = line.split("=", 1)
+                env[k.strip()] = v.strip()
+    return env
+
+
+def main() -> None:
+    p = argparse.ArgumentParser()
+    p.add_argument("--force", action="store_true", help="re-decrypt even if the folder exists")
+    args = p.parse_args()
+
+    env = load_env()
+    api_key = env.get("TEAM_API_KEY")
+    if not api_key:
+        sys.exit("TEAM_API_KEY not set in .env or environment")
+    headers = {"X-API-Key": api_key}
+
+    r = requests.get(f"{BASE_URL}/api/games/list", headers=headers, timeout=10)
+    r.raise_for_status()
+    games = r.json()
+    now = datetime.now(UTC)
+
+    decrypted, skipped, not_released, missing_zip, failed = [], [], [], [], []
+    for game in sorted(games, key=lambda g: g["id"]):
+        game_id = game["id"]
+        start = datetime.fromisoformat(game["start_time"])
+        if start > now:
+            not_released.append(game_id)
+            continue
+        zip_path = CASES_DIR / f"case_{game_id:02d}.zip"
+        out_dir = CASES_DIR / f"case_{game_id:02d}"
+        if not zip_path.exists():
+            missing_zip.append(game_id)
+            continue
+        if out_dir.exists() and not args.force:
+            skipped.append(game_id)
+            continue
+        try:
+            kr = requests.get(f"{BASE_URL}/api/games/{game_id}/key", headers=headers, timeout=10)
+            kr.raise_for_status()
+            key = kr.json()["decryption_key"]
+            out_dir.mkdir(parents=True, exist_ok=True)
+            result = subprocess.run(
+                ["7z", "x", "-y", f"-p{key}", f"-o{out_dir}", str(zip_path)],
+                capture_output=True,
+                text=True,
+            )
+            if result.returncode != 0:
+                raise RuntimeError(result.stderr or result.stdout)
+            pages = render_pages(out_dir)
+            decrypted.append(game_id)
+            print(f"game {game_id}: decrypted into {out_dir}, rendered {len(pages)} pages")
+        except Exception as e:
+            failed.append(game_id)
+            print(f"game {game_id}: FAILED ({e})")
+
+    print(
+        f"\ndecrypted {len(decrypted)}, skipped (already done) {len(skipped)}, "
+        f"not released yet {len(not_released)}, missing zip {len(missing_zip)}, "
+        f"failed {len(failed)}"
+    )
+    if failed:
+        print(f"failed games: {failed}")
+
+
+if __name__ == "__main__":
+    main()
+
+---
+
+okay can you map out how our current agent set up works?
+
+---
+
+I added team key now evaluate against the decrypted cases
+
+---
+
+Okay maybe lets leave our current pricing model we have and for unknown prices and high priced items put more weight on the pricing voice
+
+---
+
+Okay now test the new workflow aginst the first 32 cases
+
+---
+
+we have a 1 minute timeframe for the whole process so going over 15 seconds is not so bad. Other ideas how we could imporove against our current model
+
+---
+
+okay lets switch to main branch and abort the idea for now
+
+---
+
+okay lets analyse asess.py in detail what is happening here
+
+---
+
+could we test against 2 gemini calls and one luna call and check this Gemini receives only the low and high columns of prices.csv, not its median. Luna receives no price table and returns a smaller schema without detailed reasoning.
+
+  Every response must contain every invoice position exactly once. One missing or duplicated position invalidates the complete voice.
+
+---
+
+done
+
+---
+
+Maybe lets do it in another branch
+
+---
+
+Also are our model_efforts at low set right? Would increasing them improve our games, also lets increase cutoff to 25 seconds and maybe with no agreement instead of taking first submission we should take maybe then a negotiated value between the agents they only have one round to negotiate. Also test one round without luna to see if luna adds good value
+
+---
+
+Okay can you run a singular test and analysis of all models against the first 45 games, you might have to get the newer cases. So Gemini on 3 different reasonings, Luna on 3 different reasonings, also tell me for what categories they perform good and where they perform bad and analyse their reasoning against each other.
+
+---
+
+also get the cases so we have input
+
+---
+
+So we could increase gemini effort to medium and change to 2 Gemini Agents, and medium effort and increase cutoff to 40 seconds. Also what input does luna get to estimate prices
+
+---
+
+Okay - GEMINI_RUNS = 2
+  - GEMINI_EFFORT = "medium"
+  - Current cutoff is 25 seconds.
+
+---
+
+Increase cutoff to 35 seconds
+
+---
+
+Okay other than that nothing has been changed?
+
+---
+
+okay the negotiation approach has been not adopted or not anything else has been changed?
+
+---
+
+okay then lets release the PR
