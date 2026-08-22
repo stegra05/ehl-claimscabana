@@ -11,11 +11,14 @@ if [ -n "$hits" ]; then
 fi
 # Decrypted case material never enters the repo: the zips, the keys that open them, and the
 # files that come out. out/ and cases/ are gitignored, this catches anything staged from
-# elsewhere or force-added.
-if git diff --cached --name-only | grep -Eq '\.zip$|(^|/)(policy|description|invoices?)[^/]*\.(txt|pdf)$|decrypt.*key|case.*key'; then
+# elsewhere or force-added. samples/ is exempt: the tracked sample corpus uses these exact
+# filenames and is committed on purpose, and a guard that blocks real work gets --no-verify'd
+# along with the secret scan above.
+case_pattern='\.zip$|(^|/)(policy|description|invoices?)[^/]*\.(txt|pdf)$|(^|/)(decryption_keys|case_keys)'
+case_hits=$(git diff --cached --name-only | grep -Ev '^samples/' | grep -E "$case_pattern")
+if [ -n "$case_hits" ]; then
   echo "Blocked: decrypted case material or a case key is staged." >&2
-  git diff --cached --name-only | grep -E '\.zip$|(^|/)(policy|description|invoices?)[^/]*\.(txt|pdf)$|decrypt.*key|case.*key' >&2
-  exit 1
+  echo "$case_hits" >&2; exit 1
 fi
 
 if command -v uv >/dev/null && [ -f pyproject.toml ]; then

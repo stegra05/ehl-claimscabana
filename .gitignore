@@ -40,3 +40,7 @@ case_keys*
 policy.txt
 description.txt
 invoice*.pdf
+# samples/ is the tracked sample corpus, not case output: same filenames, committed on purpose.
+!samples/**/policy.txt
+!samples/**/description.txt
+!samples/**/invoice*.pdf
