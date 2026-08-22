@@ -47,7 +47,7 @@ def model(opp: Opponents | None = None) -> Strategy:
 
 
 def uncovered_to_zero(strategy: Strategy) -> Strategy:
-    return lambda est: strategy(est) if est.covered else (0.0, 0.0)
+    return lambda est: strategy(est) if est.p_covered >= 0.5 else (0.0, 0.0)
 
 
 BENCHMARKS: dict[str, Strategy] = {
