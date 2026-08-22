@@ -1,0 +1,38 @@
+{
+  "cli_version": "0.10.2",
+  "checkpoint_id": "01M0MZMHY3RMMWX657JFH9D831",
+  "strategy": "manual-commit",
+  "branch": "joao/monte-carlo-hmm",
+  "checkpoints_count": 2,
+  "files_touched": [
+    "README.md",
+    "c2f/fit.py",
+    "c2f/hmm.py",
+    "c2f/models.py",
+    "c2f/monte_carlo.py",
+    "c2f/run.py",
+    "c2f/simulate.py",
+    "docs/decisions.md",
+    "docs/math.md",
+    "docs/predictions.md",
+    "tests/test_hmm.py",
+    "tests/test_monte_carlo.py",
+    "tests/test_simulate.py"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 90,
+    "cache_creation_tokens": 184018,
+    "cache_read_tokens": 4237679,
+    "output_tokens": 50693,
+    "api_call_count": 45
+  }
+}
