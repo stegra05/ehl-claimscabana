@@ -43,9 +43,10 @@ German. For each line item decide:
    duplicate is not covered. Vehicle, travel, shipping, installation, warranty, liability,
    administration and similar ancillary fees are never paid by this expert, whatever the
    policy says about attendance charges. An item listed without a quantity is not claimed.
-   Upgrades and betterment ("premium", "high-quality", "upgrade to") of a damaged part ARE
-   covered, but only at the price of the cheapest standard-grade equivalent of what was
-   there before (e.g. basic ceramic tiles, softwood skirting); price them accordingly.
+   Upgrades and betterment ("premium", "high-quality", "upgrade to") of a damaged building
+   part ARE covered, but only at the price of the cheapest standard-grade equivalent of
+   what was there before (e.g. basic ceramic tiles, softwood skirting); price them
+   accordingly.
 2. the fair gross total price in EUR (incl. VAT) for the whole line item (quantity times
    unit price) that a claims expert would accept as the MAXIMUM reasonable amount: median,
    10% and 90% quantile. Apply the policy's indemnity rules (market value, replacement
@@ -53,6 +54,13 @@ German. For each line item decide:
    description says the item was worth 420 EUR, the expert accepts exactly 420: return it
    as stated_value). Otherwise stated_value is null and
    use customary German market prices 2026; treat the price table as raw market data.
+   Stolen or destroyed personal valuables (watches, jewellery, phones, bikes, bags) are paid
+   at the replacement value of the item that was actually lost. When no brand, model or
+   price is given, the wording of the description is the only price signal: "expensive",
+   "luxury", "designer", "premium", "high-end" mean the luxury tier of the price table,
+   not an average item (an "expensive watch" taken in an armed robbery is a 5000 to 15000
+   EUR watch). Do not discount a guessed value for betterment, depreciation or a policy
+   sub-limit whose amount is not stated; the expert pays the full replacement value.
 Be calibrated: the 10-90 interval should contain the true expert value 80% of the time.
 Return one entry per item with the same position numbers."""
 

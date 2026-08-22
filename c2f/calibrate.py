@@ -3,9 +3,12 @@
 For every item of a finished game we know our raw median m, a lower bound t_lo on t (the
 highest fair charge anyone made) and an upper bound t_hi (the lowest charge rejected as
 fraud). The residual log(t / m) lies in [log(t_lo / m), log(t_hi / m)]; we take the midpoint
-when both bounds exist, else the one bound we have. The mean per item kind (service or goods)
-shifts every median of that kind before pricing, in either direction (game 4 showed goods
-priced above t). A kind with too few observations gets no shift.
+when both bounds exist, else the one bound we have. The median residual per item kind
+(service or goods) shifts every median of that kind before pricing, in either direction
+(game 4 showed goods priced above t). The median, not the mean: two goods items priced 8x
+over t (game 5 stated caps) pulled the mean goods shift to -0.26 and that shift then cut a
+7000 EUR watch we had already underpriced 5x (game 10). A kind with too few observations
+gets no shift.
 
 The spread of the residuals is how far off our medians actually are. It drives the
 acceptance limit (c2f/pricing.limit) and, capped at SIGMA_MAX because the charge grid is
@@ -15,6 +18,7 @@ out/games.jsonl, so it improves with every game.
 
 import json
 import math
+import statistics
 from pathlib import Path
 
 from c2f.assess import SIGMA_MAX, flags
@@ -93,7 +97,7 @@ def residuals(exclude_game: int | None = None) -> dict[str, list[float]]:
 def calibration(exclude_game: int | None = None) -> Calibration:
     groups = residuals(exclude_game)
     shifts = {
-        kind: max(min(sum(r) / len(r), MAX_SHIFT), -MAX_SHIFT)
+        kind: max(min(statistics.median(r), MAX_SHIFT), -MAX_SHIFT)
         for kind, r in groups.items()
         if len(r) >= MIN_ITEMS
     }
