@@ -42,7 +42,7 @@ class Item:
     position: int
     opponents: int
     description: str
-    unit: str  # the calibration keys its finest shifts on trade x unit, so replay needs it
+    unit: str
     quantity: float
     estimate: Estimate | None  # None when the pipeline produced nothing for this item
     t_lo: float

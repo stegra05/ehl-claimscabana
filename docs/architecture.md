@@ -151,7 +151,7 @@ flowchart TD
     LOG[(runs.jsonl: our median per item)] --> RV[review.py: verdict and t bounds per item]
     RV --> GM[(out/games.jsonl)]
     GM --> CAL[calibrate.py: median log residual<br/>per kind, trade, trade x unit]
-    CAL -->|shift and spread| PR[pricing.py]
+    CAL -->|spread| PR[pricing.py]
     GM -->|verdicts as prompt lessons| AS[assess.py]
 ```
 

@@ -441,3 +441,45 @@ matters as much as what changed.
     The bench settles without a calibration shift on purpose. The shift is fitted on the old
     prompt's residuals, so applying it to a new prompt's medians corrects an error that
     prompt no longer makes.
+
+59. **Stop shifting the median. The calibration keeps only the spread.** Decision 58 asked
+    what the per-kind, per-trade and per-trade-x-unit shifts should be now that the prompt
+    carries the expert's own earlier verdicts. Re-fitted retroactively on the retrieval
+    prompt's own medians, over the 35 games `c2f/bench.py` replays, they should be dropped
+    altogether. Settled against the real field, at the shipped charge multiple:
+
+    | calibration applied to the retrieval prompt's medians | net |
+    | --- | --- |
+    | none | 440393 |
+    | the shifts fitted on the previous prompt, as production applies them today | 314445 |
+    | re-fitted on the new medians, kind + trade + unit | 310994 |
+    | re-fitted on the new medians, kind only | 314958 |
+    | one flat +0.085, the whole error treated as a level | 322155 |
+    | re-fitted against `t_lo` instead of the bracket midpoint, per kind | 375817 |
+    | the same, per trade | 364706 |
+
+    The shift is not stale, it is over. It paid while the voices had structural blind spots a
+    bucket could name: drying flat rates sat at +0.55 and valuables at +0.8 (decision 24).
+    With the retrieved verdicts in the prompt the bucket biases collapse into the band -0.00
+    to +0.15 while the spread of the residuals stays at 0.68, so the shift moves an item by
+    less than the noise it adds. Fitting it against `t_lo` rather than the midpoint fixes the
+    target and still loses 64577, which is the same argument in a second form.
+
+    Splitting `Calibration.apply` shows the two halves separately: the median shift is worth
+    -78502 and the trade renaming -50856, the second because normalising a description into
+    `wertsachen_kunst` hands 20 more items to the 4x valuables limit. That branch is the one
+    PR #40 replaces with a policy ceiling; this decision does not touch it.
+
+    What remains in `c2f/calibrate.py` is the spread and the trade normalisation the
+    submission log and the reviewer feedback key on. Gone: `MAX_SHIFT`, `MIN_ITEMS`,
+    `MIN_TRADE_ITEMS`, `SHRINKAGE_K`, `shrink`, the three shift dictionaries and the unit
+    classifier that only the finest of them used. A second effect is that `review.py` now
+    logs the medians the voices actually produced, so the next residual measures the
+    assessment rather than the assessment plus yesterday's correction.
+
+    Not done here, and both measured: the covered charge multiple wants 0.95 rather than 1.00
+    on the new medians (+31198, and leave-one-game-out picks 0.95 in 34 of 35 folds), and
+    `tests/test_backtest.py` reports that `UNCOVERED_CHARGE_MULT` leaves 17244 EUR on the
+    table. Both are charge constants, both are selected by a sweep that still reads the old
+    prompt's logged medians, and both belong in one retune of their own once games have been
+    played with the retrieval prompt.

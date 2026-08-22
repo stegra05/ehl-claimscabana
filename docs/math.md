@@ -89,7 +89,7 @@ as worthless. And it is why an item we believe is uncovered is charged at all: r
 costs the issuer nothing, so the expected income is `a r(a) > 0` for any plausible `a`.
 
 What it does not do is set the charge directly. Feeding `r(a)` into a per-item optimiser was
-tried and reverted: scaling `a` to `m` stacks the calibration shift on top of the fraud
+tried and reverted: scaling `a` to `m` stacked the calibration shift (removed in decision 59) on top of the fraud
 incentive and pushes fair items over `t`, which on game 8 turned 11 fraud charges into 19 and
 cost about 5700 net (decision 24).
 
