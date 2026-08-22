@@ -1,0 +1,26 @@
+{
+  "cli_version": "0.10.2",
+  "checkpoint_id": "01M0MSW35JVARJ0CTTSRHBEWQS",
+  "strategy": "manual-commit",
+  "branch": "steffen/game-eval",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "tests/test_pipeline.py"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": ""
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 303,
+    "cache_creation_tokens": 5468,
+    "cache_read_tokens": 377491,
+    "output_tokens": 1442,
+    "api_call_count": 3
+  }
+}
