@@ -1,0 +1,17 @@
+https://github.com/stegra05/ehl-hackathon/pull/7 how does the math work to determine a and b
+
+---
+
+will this result in a < t < b
+
+---
+
+can you decrypt other cases in /cases they should be released now
+
+---
+
+f853ec1e-b309-4fac-9fab-bbfd6d79d506 is the key
+
+---
+
+write a local script that encrypts all the available cases in the folders

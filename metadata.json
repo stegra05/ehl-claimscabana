@@ -1,0 +1,26 @@
+{
+  "cli_version": "0.10.2",
+  "checkpoint_id": "01M0MY2J6G121C961JWZ4K3GEF",
+  "strategy": "manual-commit",
+  "branch": "louis/pitch-frontend",
+  "checkpoints_count": 5,
+  "files_touched": [
+    "scripts/decrypt_cases.py"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 62,
+    "cache_creation_tokens": 58104,
+    "cache_read_tokens": 2146850,
+    "output_tokens": 15606,
+    "api_call_count": 31
+  }
+}
