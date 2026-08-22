@@ -406,8 +406,9 @@ matters as much as what changed.
     `t = min(fair value, ceiling)`, so the assessment now reports `cap_kind` (per-item
     sub-limit, agreed value, sum insured, other, none) and `cap_amount` beside the value, and
     the pricing reads them: a stated amount bounds charge and limit like a stated value; a
-    per-item sub-limit with an unknown amount caps only the limit at 3000 EUR, the one
-    sub-limit observed so far; an agreed value caps nothing. Three rules go: the `4 x median`
+    ceiling without a number changes nothing, whatever its kind. `cap_kind` is logged all the
+    same, as the evidence to read the first time a schedule amount is visible, and
+    `agreed_value` documents the game-41 reading. Three rules go: the `4 x median`
     valuables limit (decisions 38 and 46), measured at -13.1k of reviewer cost over games 7
     to 42, all of it wrong accepts on lines that were not valuables (game 42 pos 15 painting
     restoration -2.5k, game 32 pos 4 TV set -2.2k, game 40 pos 13 painting return transport
@@ -422,19 +423,22 @@ matters as much as what changed.
     our `b` of 65052 (4 x median) paid 48k of fraud. Game 41 declared the watch on a
     valuables schedule with a valuation certificate (`t` in [11131, 13417)); the voices said
     7500 to 9500, a stale calibration shift made it 13417 (fraud, 0 income), and the 3000 cap
-    then rejected seven fair charges (26.7k of penalties). Game 44, reviewed after the rule
-    was designed, is a fourth instance with no schedule mentioned and paid the value in full
-    (`t >= 8942`); the flat cap cost 21.7k of penalties there. Across games 10, 27 and 44 a
-    charge between the sub-limit and the value was fair 15 times of 21, about the 2/3 the
-    reject rule needs, and the 24.3k the 3000 EUR limit keeps in game 27 against the 21.7k it
-    costs in game 44 is a wash on three cases: the prior stays at the one observed sub-limit,
-    with the charge at the value, and the first stated sub-limit replaces it.
+    then rejected seven fair charges (26.7k of penalties). Game 44 is a fourth instance with
+    no schedule mentioned and paid the value in full (`t >= 9361`); the flat cap cost 21.7k of
+    penalties there. A 3000 EUR prior for an unstated per-item sub-limit was tried on this
+    branch and dropped: the amounts live in the hidden schedule and differ per case (3000 in
+    game 27, at least 7225 in game 10, at least 9361 in game 44), all four voices label the
+    watch `per_item_sublimit` in games 10, 27 and 44 alike, so the prior would keep 24.3k in
+    game 27 and cost 17.9k and 21.7k of penalties in games 10 and 44, and 71% of the charges
+    between the sub-limit and the value were fair (15 of 21), above the 2/3 the reject rule
+    needs. Only a stated amount binds.
 
     Backtest over the 46 reviewed games, walked forward: the shipped policy moves from net
     223110 to 291069, income unchanged (the old logs carry no cap fields, so only the two
     removed limit rules act): +62.6k in game 44 and +26.7k in game 41 from fair charges above
     3000 no longer rejected, -24.3k in game 27 and -9.4k in game 12 from the fraud the 4x
-    limit and the flat cap had contained there, the rest under 5k. Dry runs on the game 41 and
-    27 files: all four voices say `agreed_value` with no amount on game 41 (charge and limit
-    7746) and `per_item_sublimit` with no amount on game 27 (charge 8000, limit 3000).
+    limit and the flat cap had contained there, the rest under 5k. Dry runs on the case files:
+    all four voices say `agreed_value` with no amount on game 41 (charge and limit 7746) and
+    `per_item_sublimit` with no amount on games 10, 27 and 44 (game 27: charge and limit
+    8500).
 

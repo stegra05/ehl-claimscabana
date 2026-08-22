@@ -40,17 +40,6 @@ COVERED_CHARGE_MULT = 1.00
 # charge exactly t, accept up to t plus a small margin so a fair charge of exactly t is never
 # rejected.
 STATED_LIMIT_MARGIN = 0.01
-# An item in a class with a per-item sub-limit whose amount the documents leave as a placeholder.
-# Game 27 settled the template (an expensive watch taken in a robbery abroad, no schedule
-# mentioned) at t in [3,000, 3,022): the sub-limit bound, "whatever the actual value of the
-# item". Games 10 and 44, same template, paid the value in full (t >= 7,225 and t >= 8,942).
-# Across the three, a charge between the sub-limit and the value was fair 15 times of 21, about
-# the 2/3 the reject rule needs (docs/math.md section 3), and in money the 24.3k the cap keeps
-# in game 27 against the 21.7k of penalties it costs in game 44 is a wash. So the limit stops
-# at the observed sub-limit while the charge stays at the value (the asymmetry of docs/math.md
-# section 7: doubt makes a strict insurer and a normal issuer). One observation of the amount,
-# so a prior rather than a fit; the first stated sub-limit replaces it.
-VALUABLES_SUBLIMIT_PRIOR = 3000.0
 # The bid c2f/run.py sends the moment the invoice is parsed, before anything is assessed, and
 # which stands if the assessment never lands. Charging is free upside for the issuer and the
 # limit stays 0, because with no belief at all rejecting everything is the cheaper blind policy
@@ -135,11 +124,12 @@ def limit(
     some 1.5x rejection penalties into plain payments and is worth 1458 EUR of cost over the
     reviewed games. Rejecting a charge we would have sent ourselves was never defensible.
 
-    The policy ceiling comes last. A stated amount bounds b like a stated value. A per-item
-    sub-limit whose amount is unknown stops b at VALUABLES_SUBLIMIT_PRIOR, below our own
-    charge if need be: the charge bets on the value, the limit on the sub-limit (see the
-    constant). An agreed value or a valuables schedule replaces the sub-limit, so it changes
-    nothing here; neither does any other ceiling without a number.
+    The policy ceiling comes last, and only a stated amount binds, like a stated value. A
+    ceiling without a number changes nothing, whatever its kind: the sub-limit amounts live in
+    the hidden schedule and differ per case (3,000 in game 27, at least 7,225 in game 10, at
+    least 9,361 in game 44, the same watch template with no schedule mentioned), so no prior
+    on the amount is defensible, and 71% of the field's charges between the sub-limit and the
+    value were fair, above the 2/3 this rule needs.
 
     `reject_below` and `spread_cap` exist so c2f/scoreboard.py can retune the rule against
     played games without copying it. Production never passes them: leave them alone unless
@@ -156,8 +146,6 @@ def limit(
     base_limit = round(float(est.median * np.exp(-effective_spread * norm.ppf(quantile))), 2)
     if own_charge is not None and est.p_covered >= 0.5:
         base_limit = max(base_limit, own_charge)
-    if est.cap_kind == "per_item_sublimit" and not est.cap:
-        base_limit = min(base_limit, VALUABLES_SUBLIMIT_PRIOR)
     return min(base_limit, known_ceiling(est))
 
 

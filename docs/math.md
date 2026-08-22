@@ -147,15 +147,16 @@ reapplied after every optional post-processor. An unknown amount never lowers th
 value is the right bet (game 10 paid it in full), and a charge above an unknown sub-limit is
 still paid by the share of the field `r(a)` measures.
 
-A per-item sub-limit whose amount is a placeholder stops `b` at EUR 3,000, the one sub-limit
-observed so far: game 27 settled the watch template at `t` in [3,000, 3,022), games 10 and 44
-at the full value (`t >= 7,225` and `t >= 8,942`). Across the three, a charge between the
-sub-limit and the value was fair 15 times of 21, about the 2/3 the reject rule needs, and the
-24.3k the cap keeps in game 27 against the 21.7k of penalties it costs in game 44 is a wash, so
-the limit stays at the sub-limit while the charge stays at the value (section 7: doubt makes a
-strict insurer and a normal issuer). An agreed value or valuables schedule replaces the
-sub-limit and leaves `b` at the quantile rule (game 41). `b` remains a threshold for each
-incoming charge, not an aggregate spend cap.
+A ceiling whose amount is a placeholder changes neither the charge nor the limit, whatever its
+kind. The sub-limit amounts live in the hidden schedule and differ per case: the watch template
+with no schedule mentioned settled at `t` in [3,000, 3,022) in game 27 and at the full value in
+games 10 and 44 (`t >= 7,225` and `t >= 9,361`), so no prior on the amount is defensible, and
+across the three 71% of the field's charges between the sub-limit and the value were fair (15 of
+21), above the 2/3 the reject rule needs. A 3,000 limit on those lines would keep 24.3k in game
+27 and cost 17.9k and 21.7k of penalties in games 10 and 44. An agreed value or valuables
+schedule replaces the sub-limit (game 41); `cap_kind` is logged either way, so the first visible
+schedule amount can be read against it. `b` remains a threshold for each incoming charge, not
+an aggregate spend cap.
 
 Backtest over games 1 to 8, leave-one-game-out, our `b` settled against every charge the
 field actually sent us: 25693 EUR of review losses against 28243 for the shipped conjugate

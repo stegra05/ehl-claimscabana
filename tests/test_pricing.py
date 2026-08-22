@@ -6,7 +6,6 @@ from c2f.pricing import (
     STATED_LIMIT_MARGIN,
     UNCOVERED_CHARGE,
     UNCOVERED_CHARGE_MULT,
-    VALUABLES_SUBLIMIT_PRIOR,
     charge,
     decide,
     guard_limits,
@@ -104,14 +103,12 @@ def test_a_stated_cap_binds_charge_and_limit():
     assert charge(stated) == 3000.0 and 3000.0 < limit(stated) <= ceiling
 
 
-def test_an_unknown_per_item_sublimit_caps_only_the_limit():
-    """Game 27 settled the template at the sub-limit, game 10 at the value: the charge bets on
-    the value, the limit stops at the one sub-limit observed so far."""
+def test_an_unknown_per_item_sublimit_changes_nothing():
+    """The amount lives in the hidden schedule and differs per case (games 10, 27 and 44), so an
+    unknown ceiling leaves both the charge and the limit at the value."""
     unknown = watch(cap_kind="per_item_sublimit")
     assert charge(unknown) == 7500.0
-    assert limit(unknown, own_charge=7500.0) == VALUABLES_SUBLIMIT_PRIOR
-    cheap = unknown.model_copy(update={"median": 1400.0})
-    assert limit(cheap, own_charge=1400.0) == 1400.0  # below the prior nothing changes
+    assert limit(unknown, own_charge=7500.0) == 7500.0
 
 
 def test_an_agreed_value_leaves_charge_and_limit_uncapped():
