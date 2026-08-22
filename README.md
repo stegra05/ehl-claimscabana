@@ -12,7 +12,12 @@ https://tum-ai.notion.site/Welcome-to-the-Munich-EHL-Hackathon-3b47306bfd6280d2b
 
 ## Challenge
 
-QuantCo **Claim to Fame**: price insurance invoice line items sharp and detect fraud, in rounds against every other team. Rules in [docs/challenge.md](docs/challenge.md), research notes in [docs/research.md](docs/research.md), slides in `docs/`.
+QuantCo **Claim to Fame**: set a charge price `a` and an acceptance limit `b` per invoice line item, one minute per case, matched against every other team in both roles.
+
+- [docs/challenge.md](docs/challenge.md): rules condensed, what follows from the payoff table, open questions
+- [docs/research.md](docs/research.md): strategy notes (coverage, `t` estimation, `a`/`b` rules, opponent modelling)
+- [docs/GAME_DESCRIPTION.md](docs/GAME_DESCRIPTION.md): official rules
+- Leaderboard: https://c2f.public.quantco.cloud/leaderboard/
 
 ## Key times
 
@@ -34,7 +39,25 @@ On the next commit, link the agent session context to the commit. Expected confi
 
 ## Running the project
 
-TBD once the stack is picked. Hard constraint: the tool must produce `a` and `b` for a new case in well under 60 seconds.
+Python 3.12+, managed with [uv](https://docs.astral.sh/uv/). Frontend comes later.
+
+```bash
+uv sync                                  # install deps incl. dev tools
+cp .env.example .env                     # fill in TEAM_API_KEY and OPENAI_KEY
+git config core.hooksPath .githooks      # once: secret scan + ruff on commit, no push to main
+uv run pytest -q
+uv run ruff check . && uv run ruff format .
+```
+
+Hard constraint: proposal for `a` and `b` within 20 seconds of case release, submit before 60.
+
+Code lives in `c2f/`: `models.py` (case, estimate, submission), `pricing.py` (turns a posterior over `t` into `a` and `b`). Decrypt, PDF parsing, LLM estimate and submit follow once we have the API handbook.
+
+## Coding agents
+
+- Rules for all agents live in `AGENTS.md`. Claude Code reads it via `CLAUDE.md`, Codex reads it directly. Both work after `uv sync` and the hooks command above.
+- Git hooks in `.githooks/` (secret scan, ruff, no push to main) apply to humans and every agent.
+- Agent hooks in `scripts/hooks/`: Claude Code (`.claude/settings.json`) runs auto-format on edit, force-push block and a lint check on stop; Codex (`.codex/hooks.json`) runs the force-push block and the lint check. Restart the agent session after changing hook config.
 
 ## Workflow
 
