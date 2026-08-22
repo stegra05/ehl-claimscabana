@@ -3,6 +3,8 @@
 Derivations and numbers in docs/math.md.
 """
 
+import math
+
 import numpy as np
 from scipy.stats import norm
 
@@ -34,18 +36,10 @@ UNCOVERED_CHARGE = 175.0
 # Through game 31 the shallow optimum moves among 0.90, 0.95 and 1.05, but none gains the
 # 5,000 EUR required to retune a live constant (docs/decisions.md decision 55).
 COVERED_CHARGE_MULT = 1.00
-# Known t (value stated in policy or description): charge exactly t, accept up to t plus a
-# small margin so a fair charge of exactly t is never rejected.
+# Known t (a value stated in policy or description, or a stated policy ceiling that binds):
+# charge exactly t, accept up to t plus a small margin so a fair charge of exactly t is never
+# rejected.
 STATED_LIMIT_MARGIN = 0.01
-# Model error dominates the far tail. A non-stated reviewer limit may not automatically accept
-# one incoming charge above this threshold. It is not a spend cap: several opponents can each
-# charge less than this. Retrospective replay through game 31 removes the game-27 tail loss.
-# Exact document values are exempt because their threshold is known rather than estimated.
-MAX_UNSTATED_LIMIT = 3000.0
-# Valuables need a wide limit because their descriptions often under-specify the tier. The
-# portfolio tail guard still bounds the maximum exposure from that wide estimate.
-VALUABLES_TRADE = "wertsachen_kunst"
-VALUABLES_LIMIT_MULT = 4.0
 # The bid c2f/run.py sends the moment the invoice is parsed, before anything is assessed, and
 # which stands if the assessment never lands. Charging is free upside for the issuer and the
 # limit stays 0, because with no belief at all rejecting everything is the cheaper blind policy
@@ -71,6 +65,10 @@ def charge(est: Estimate, uninsured_case: bool = False) -> float:
 
     The gate is read first, so a stated value only sets the charge above it. No reviewed item
     carries both a stated value and coverage doubt, so this branch is reasoned, not measured.
+    A stated policy ceiling bounds the charge the same way, since t = min(value, ceiling). A
+    ceiling whose amount is unknown never lowers it: the value is the right bet (game 10 paid
+    it in full), and a charge above an unknown sub-limit is still paid by the share of the
+    field that c2f/accept.py measures.
 
     Both multiples were selected from settled net money (`uv run python -m c2f.backtest`),
     not a model, and are retained until another value wins by a material margin. The Myerson
@@ -92,9 +90,17 @@ def charge(est: Estimate, uninsured_case: bool = False) -> float:
     # say, and the fraud bet belongs at our own price level, not at a figure nine times it.
     if est.p_covered < CHARGE_MIN_P_COVERED:
         return round(UNCOVERED_CHARGE_MULT * est.median, 2)
-    if est.stated_value:
-        return round(est.stated_value, 2)
-    return round(COVERED_CHARGE_MULT * est.median, 2)
+    a = est.stated_value or COVERED_CHARGE_MULT * est.median
+    if est.cap:
+        a = min(a, est.cap)
+    return round(a, 2)
+
+
+def known_ceiling(est: Estimate) -> float:
+    """A stated value or a stated policy ceiling is a known t: no limit may exceed the smaller
+    of the two by more than the margin. Unbounded when the documents state neither."""
+    known = [x for x in (est.stated_value, est.cap) if x]
+    return round(min(known) * (1 + STATED_LIMIT_MARGIN), 2) if known else math.inf
 
 
 def limit(
@@ -118,6 +124,13 @@ def limit(
     some 1.5x rejection penalties into plain payments and is worth 1458 EUR of cost over the
     reviewed games. Rejecting a charge we would have sent ourselves was never defensible.
 
+    The policy ceiling comes last, and only a stated amount binds, like a stated value. A
+    ceiling without a number changes nothing, whatever its kind: the sub-limit amounts live in
+    the hidden schedule and differ per case (3,000 in game 27, at least 7,225 in game 10, at
+    least 9,361 in game 44, the same watch template with no schedule mentioned), so no prior
+    on the amount is defensible, and 71% of the field's charges between the sub-limit and the
+    value were fair, above the 2/3 this rule needs.
+
     `reject_below` and `spread_cap` exist so c2f/scoreboard.py can retune the rule against
     played games without copying it. Production never passes them: leave them alone unless
     you are sweeping, and change the module constants instead.
@@ -125,36 +138,29 @@ def limit(
     if est.median <= 0:
         return 0.0
     if est.stated_value:
-        return round(est.stated_value * (1 + STATED_LIMIT_MARGIN), 2)
+        return known_ceiling(est)
     if est.p_covered <= reject_below:
         return 0.0
-    if est.trade == VALUABLES_TRADE:
-        base_limit = round(est.median * VALUABLES_LIMIT_MULT, 2)
-    else:
-        effective_spread = min(spread, spread_cap)
-        quantile = reject_below / est.p_covered
-        base_limit = round(float(est.median * np.exp(-effective_spread * norm.ppf(quantile))), 2)
+    effective_spread = min(spread, spread_cap)
+    quantile = reject_below / est.p_covered
+    base_limit = round(float(est.median * np.exp(-effective_spread * norm.ppf(quantile))), 2)
     if own_charge is not None and est.p_covered >= 0.5:
         base_limit = max(base_limit, own_charge)
-    return min(base_limit, MAX_UNSTATED_LIMIT)
+    return min(base_limit, known_ceiling(est))
 
 
 def guard_limits(submissions: list[Submission], estimates: list[Estimate]) -> list[Submission]:
-    """Reapply the tail invariant after any optional submission post-processor.
+    """Reapply the known ceilings after any optional submission post-processor.
 
-    Missing estimates are treated as unstated. An explicit positive document value is exempt
-    from the flat cap but remains bounded to that known value plus its margin. This bounds the
+    A stated value or a stated policy ceiling is a known t, so no post-processor may accept
+    above it plus the margin. Items without an estimate are left alone. This bounds the
     accepted charge threshold, not aggregate spend across opponents.
     """
     by_position = {estimate.position: estimate for estimate in estimates}
     out = []
     for submission in submissions:
         estimate = by_position.get(submission.position)
-        ceiling = (
-            round(estimate.stated_value * (1 + STATED_LIMIT_MARGIN), 2)
-            if estimate and estimate.stated_value
-            else MAX_UNSTATED_LIMIT
-        )
+        ceiling = known_ceiling(estimate) if estimate else math.inf
         out.append(submission.model_copy(update={"limit": min(submission.limit, ceiling)}))
     return out
 
