@@ -81,6 +81,17 @@ C2F_PRICING=monte-carlo C2F_OPPONENT_MODEL=hmm uv run python -m c2f.run sample s
 uv run python -m c2f.fit "$C2F_TEAM" --hmm
 ```
 
+Optional post-processors leave the production pricing rule unchanged unless explicitly enabled:
+
+```bash
+C2F_PLUGINS=adaptive-review uv run python -m c2f.run play
+```
+
+`adaptive-review` changes only `b`. It waits for two consecutive reviewed games in which
+wrongful-rejection penalties dominate wrongful accepts, leaves coverage at or below `2/3`
+untouched, and caps the limit uplift at `2.5x`. Every activation and no-op gate decision is
+written to `out/runs.jsonl` under `plugins`.
+
 Strategies and benchmarks in `strategies.py`, tournament simulator in `simulate.py`. `llm.py` races `gemini-3.7-flash` against `gemini-3.6-flash` and takes the first answer (3.7 returns 503 under load). `fit.py` refits the opponent model from leaderboard transactions before each game when `C2F_TEAM` (our leaderboard team name) is set; `uv run python -m c2f.fit <team>` prints the current fit. Decrypt, PDF parsing, LLM estimate and submit follow once we have the API handbook.
 
 ## Coding agents

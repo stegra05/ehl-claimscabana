@@ -1,0 +1,50 @@
+from c2f import plugins
+from c2f.models import Estimate, Submission
+
+
+def inputs():
+    return (
+        [Submission(position=1, charge=100, limit=80)],
+        [Estimate(position=1, p_covered=1, median=100, sigma=0.2)],
+    )
+
+
+def test_plugins_are_noop_by_default(monkeypatch):
+    monkeypatch.delenv(plugins.ENV, raising=False)
+    baseline, estimates = inputs()
+    result, report = plugins.apply(baseline, estimates)
+    assert result == baseline
+    assert not report["changed"]
+
+
+def test_adaptive_review_is_one_flag_and_keeps_gate(monkeypatch):
+    monkeypatch.setenv(plugins.ENV, plugins.ADAPTIVE_REVIEW)
+    monkeypatch.setattr(
+        plugins.reviewer_feedback,
+        "load_history",
+        lambda: [
+            {"game_id": 1, "items": [{"penalty_cost": 4000, "wrong_accept_cost": 1000}]},
+            {"game_id": 2, "items": [{"penalty_cost": 4000, "wrong_accept_cost": 1000}]},
+        ],
+    )
+    baseline, estimates = inputs()
+    result, report = plugins.apply(baseline, estimates)
+    assert result[0].limit == 160
+    assert report["changed"]
+    assert report["adaptive_review"]["reason"] == "rejections_dominate"
+
+
+def test_unknown_or_broken_plugin_never_interrupts_baseline(monkeypatch):
+    baseline, estimates = inputs()
+    monkeypatch.setenv(plugins.ENV, "typo")
+    assert plugins.apply(baseline, estimates)[0] == baseline
+
+    monkeypatch.setenv(plugins.ENV, plugins.ADAPTIVE_REVIEW)
+    monkeypatch.setattr(
+        plugins.reviewer_feedback,
+        "load_history",
+        lambda: (_ for _ in ()).throw(RuntimeError("broken")),
+    )
+    result, report = plugins.apply(baseline, estimates)
+    assert result == baseline
+    assert report["error"] == "RuntimeError"

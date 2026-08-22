@@ -15,17 +15,22 @@ from pathlib import Path
 import numpy as np
 from scipy.stats import t as student_t
 
-from c2f import calibrate, monte_carlo, pricing
+from c2f import calibrate, monte_carlo, pricing, reviewer_feedback
 from c2f.models import Estimate, LineItem, Submission
 from c2f.risk import RiskModel
 
-GAMES = Path("out/games.jsonl")
+LIVE_GAMES = Path("out/games.jsonl")
+REVIEWED_GAMES = Path("data/games.jsonl")
 MIN_TRAIN_GAMES = 3
 MIN_EVAL_GAMES = 4
 MIN_EVAL_ITEMS = 20
 MIN_WIN_RATE = 0.6
 CONFIDENCE = 0.8
 MAX_RELATIVE_DRAWDOWN = 0.25
+MAX_CHARGE_UPLIFT = 0.10
+MIN_CHARGE_RATIO = 0.70
+MAX_LIMIT_UPLIFT = 0.0
+MIN_LIMIT_RATIO = 0.80
 
 
 @dataclass(frozen=True)
@@ -40,7 +45,9 @@ class Gate:
     reason: str
 
 
-def load_history(path: Path = GAMES) -> list[dict]:
+def load_history(path: Path | None = None) -> list[dict]:
+    if path is None:
+        path = LIVE_GAMES if LIVE_GAMES.exists() else REVIEWED_GAMES
     if not path.exists():
         return []
     games = []
@@ -72,7 +79,7 @@ def _calibration(games: list[dict]) -> calibrate.Calibration:
         if centred
         else pricing.DEFAULT_SPREAD
     )
-    return calibrate.Calibration(shifts, spread)
+    return calibrate.Calibration(shifts=shifts, spread=spread)
 
 
 def _inputs(game: dict) -> tuple[list[Estimate], list[LineItem]]:
@@ -88,6 +95,8 @@ def _inputs(game: dict) -> tuple[list[Estimate], list[LineItem]]:
                 sigma=row["sigma"],
                 stated_value=row.get("stated_value"),
                 kind=row.get("kind") or "service",
+                trade=row.get("trade") or "",
+                reasoning=row.get("reasoning") or "",
             )
         )
         items.append(
@@ -104,30 +113,75 @@ def _inputs(game: dict) -> tuple[list[Estimate], list[LineItem]]:
 def candidates(
     raw: list[Estimate], items: list[LineItem], cal: calibrate.Calibration, history: list[dict]
 ) -> tuple[list[Submission], dict[str, list[Submission]]]:
-    baseline_estimates = [cal.apply(estimate) for estimate in raw]
-    baseline = pricing.decide(baseline_estimates, cal.spread)
-    risk = RiskModel.fit(history)
     by_item = {item.position: item for item in items}
-    contextual = [risk.adjust(estimate, by_item[estimate.position]).estimate for estimate in raw]
-    alternatives = {
+    baseline_estimates = [
+        cal.apply(estimate, by_item[estimate.position].description) for estimate in raw
+    ]
+    baseline = pricing.decide(baseline_estimates, cal.spread)
+    risk = RiskModel.fit(history, cal)
+    contextual = [
+        risk.adjust(estimate, by_item[estimate.position]).estimate
+        for estimate in baseline_estimates
+    ]
+    raw_alternatives = {
         "contextual": pricing.decide(contextual, cal.spread),
         "robust_mc": monte_carlo.decide_robust(baseline_estimates, spread=cal.spread),
         "contextual_robust": monte_carlo.decide_robust(contextual, spread=cal.spread),
     }
+    alternatives = {
+        name: safety_envelope(baseline, submissions)
+        for name, submissions in raw_alternatives.items()
+    }
+    alternatives["adaptive_review"] = reviewer_feedback.apply(baseline, baseline_estimates, history)
     return baseline, alternatives
 
 
+def safety_envelope(baseline: list[Submission], candidate: list[Submission]) -> list[Submission]:
+    """Bound a research policy around the production policy before scoring it.
+
+    A model with little history cannot create exposure where production chose zero, raise a
+    reviewer limit, or aggressively reprice an item. The gate still decides whether the
+    bounded candidate has earned promotion.
+    """
+    candidate_by_position = {submission.position: submission for submission in candidate}
+    out = []
+    for base in baseline:
+        proposed = candidate_by_position.get(base.position, base)
+        if base.charge > 0:
+            charge = float(
+                np.clip(
+                    proposed.charge,
+                    base.charge * MIN_CHARGE_RATIO,
+                    base.charge * (1 + MAX_CHARGE_UPLIFT),
+                )
+            )
+        else:
+            charge = 0.0
+        if base.limit > 0:
+            limit = float(
+                np.clip(
+                    proposed.limit,
+                    base.limit * MIN_LIMIT_RATIO,
+                    base.limit * (1 + MAX_LIMIT_UPLIFT),
+                )
+            )
+        else:
+            limit = 0.0
+        out.append(
+            Submission(position=base.position, charge=round(charge, 2), limit=round(limit, 2))
+        )
+    return out
+
+
 def _p_fair(item: dict, charge: float) -> float:
+    """Lower-bound probability used by the promotion gate.
+
+    The leaderboard identifies an interval for t, not a distribution inside that interval.
+    A charge no greater than t_lo is proven fair. Anything above it receives no issuer credit;
+    interpolating toward t_hi made aggressive prices look better without evidence.
+    """
     lo = item.get("t_lo") or 0.0
-    hi = item.get("t_hi")
-    if charge <= 0 or lo <= 0:
-        return 0.0
-    if charge <= lo:
-        return 1.0
-    upper = hi or lo * 2.0
-    if charge >= upper:
-        return 0.0
-    return 1 - math.log(charge / lo) / math.log(upper / lo)
+    return float(0 < charge <= lo)
 
 
 def score(game: dict, submissions: list[Submission]) -> float:
@@ -191,7 +245,7 @@ def evaluate(history: list[dict]) -> dict[str, Gate]:
             item_counts[name] = item_counts.get(name, 0) + len(raw)
     return {
         name: gate(gains.get(name, []), item_counts.get(name, 0), baseline_scores)
-        for name in ("contextual", "robust_mc", "contextual_robust")
+        for name in ("contextual", "robust_mc", "contextual_robust", "adaptive_review")
     }
 
 

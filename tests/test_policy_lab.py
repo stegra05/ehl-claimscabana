@@ -1,4 +1,5 @@
-from c2f.policy_lab import gate, load_history
+from c2f.models import Submission
+from c2f.policy_lab import _p_fair, gate, load_history, safety_envelope
 
 
 def test_gate_promotes_only_consistent_positive_out_of_sample_gain():
@@ -24,3 +25,24 @@ def test_history_loader_ignores_corrupt_and_empty_records(tmp_path):
         '{"game_id": 3, "items": []}\n'
     )
     assert [game["game_id"] for game in load_history(path)] == [1, 2]
+
+
+def test_interval_score_credits_only_proven_fair_charge():
+    item = {"t_lo": 100, "t_hi": 200}
+    assert _p_fair(item, 100) == 1
+    assert _p_fair(item, 101) == 0
+
+
+def test_safety_envelope_caps_inflation_and_new_exposure():
+    baseline = [
+        Submission(position=1, charge=100, limit=80),
+        Submission(position=2, charge=0, limit=0),
+    ]
+    candidate = [
+        Submission(position=1, charge=300, limit=300),
+        Submission(position=2, charge=50, limit=50),
+    ]
+
+    safe = safety_envelope(baseline, candidate)
+    assert safe[0] == Submission(position=1, charge=110, limit=80)
+    assert safe[1] == Submission(position=2, charge=0, limit=0)
