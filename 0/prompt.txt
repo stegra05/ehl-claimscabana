@@ -1,0 +1,1 @@
+Make the play script more user friendly (showing frequent updates, logging state etc.)
