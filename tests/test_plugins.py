@@ -5,7 +5,7 @@ from c2f.models import Estimate, Submission
 def inputs():
     return (
         [Submission(position=1, charge=100, limit=250)],
-        [Estimate(position=1, p_covered=1, median=100, sigma=0.2)],
+        [Estimate(position=1, p_covered=1, median=100, sigma=0.2, trade="trocknung")],
     )
 
 
@@ -23,8 +23,22 @@ def test_adaptive_review_is_one_flag_and_keeps_gate(monkeypatch):
         plugins.reviewer_feedback,
         "load_history",
         lambda: [
-            {"game_id": 1, "items": [{"penalty_cost": 4000, "wrong_accept_cost": 1000}]},
-            {"game_id": 2, "items": [{"penalty_cost": 4000, "wrong_accept_cost": 1000}]},
+            {
+                "game_id": 1,
+                "items": [
+                    {"trade": "trocknung", "penalty_cost": 4000, "wrong_accept_cost": 1000},
+                    {"trade": "trocknung", "penalty_cost": 0, "wrong_accept_cost": 0},
+                    {"trade": "trocknung", "penalty_cost": 0, "wrong_accept_cost": 0},
+                ],
+            },
+            {
+                "game_id": 2,
+                "items": [
+                    {"trade": "trocknung", "penalty_cost": 4000, "wrong_accept_cost": 1000},
+                    {"trade": "trocknung", "penalty_cost": 0, "wrong_accept_cost": 0},
+                    {"trade": "trocknung", "penalty_cost": 0, "wrong_accept_cost": 0},
+                ],
+            },
         ],
     )
     baseline, estimates = inputs()

@@ -90,8 +90,9 @@ C2F_PLUGINS=adaptive-review uv run python -m c2f.run play
 `adaptive-review` changes only `b`. It waits for two consecutive reviewed games in which
 wrongful-rejection penalties dominate wrongful accepts, leaves coverage at or below `2/3`
 untouched, changes only baseline limits from EUR 200 to EUR 500, caps the relative uplift at
-`2.5x`, and caps the absolute increase at EUR 500 per item. Every activation and no-op gate
-decision is written to `out/runs.jsonl` under `plugins`.
+`2.5x`, and caps the absolute increase at EUR 500 per item. The same trade must also have at
+least three recent observations with rejection losses above wrong accepts. Every activation
+and no-op gate decision is written to `out/runs.jsonl` under `plugins`.
 
 Strategies and benchmarks in `strategies.py`, tournament simulator in `simulate.py`. `llm.py` races `gemini-3.7-flash` against `gemini-3.6-flash` and takes the first answer (3.7 returns 503 under load). `fit.py` refits the opponent model from leaderboard transactions before each game when `C2F_TEAM` (our leaderboard team name) is set; `uv run python -m c2f.fit <team>` prints the current fit. Decrypt, PDF parsing, LLM estimate and submit follow once we have the API handbook.
 
