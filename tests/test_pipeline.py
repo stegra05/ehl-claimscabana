@@ -99,5 +99,5 @@ def test_sigma_from_quantiles_is_inflated_and_floored():
             reasoning="",
         )
     )
-    assert abs(wide.sigma - math.log(2) / (2 * 1.2816) * 1.5) < 1e-6
+    assert abs(wide.sigma - math.log(2) / (2 * 1.2816) * assess_mod.SIGMA_INFLATION) < 1e-6
     assert narrow.stated_value == 100.0

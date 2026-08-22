@@ -29,26 +29,57 @@ OUT = Path("out")
 RUNS = OUT / "runs.jsonl"
 
 
+def say(msg: str) -> None:
+    print(f"[{datetime.now().strftime('%H:%M:%S')}] {msg}", flush=True)
+
+
+class Clock:
+    """Tracks elapsed time since start and since the last step, for step-by-step logs."""
+
+    def __init__(self) -> None:
+        self.t0 = self.last = time.perf_counter()
+
+    def step(self, msg: str) -> None:
+        now = time.perf_counter()
+        say(f"{msg}  (+{now - self.last:.1f}s, {now - self.t0:.1f}s total)")
+        self.last = now
+
+
 def run_case(game_id: int, dry: bool, local_dir: Path | None = None) -> None:
-    t0 = time.perf_counter()
+    clock = Clock()
     case_id = local_dir.name if local_dir else f"case_{game_id:02d}"
+    say(f"=== game {game_id} ({case_id}){' DRY RUN' if dry else ''} ===")
     if local_dir is None:
         key = wait_for_key(game_id)
+        clock.step("got decryption key")
         local_dir = case_io.decrypt(CASES / f"{case_id}.zip", key, OUT / case_id / "files")
+        clock.step(f"decrypted to {local_dir}")
     case = case_io.load(local_dir, case_id)
+    clock.step(f"loaded case: {len(case.image_paths)} images, {len(case.invoice_text)} chars")
     (OUT / case_id).mkdir(parents=True, exist_ok=True)
     items = extract(case)
+    clock.step(f"extracted {len(items)} line items")
+    say("assessing with LLM (racing models) ...")
     estimates = assess(case, items)
+    clock.step("assessed " + " ".join(f"{c['model']}" for c in llm.calls if c["label"] == "assess"))
     opp = opponents(game_id)
+    clock.step(f"opponent model: {opp.model_dump()}")
     subs = decide(estimates, opp)
     (OUT / case_id / "submission.json").write_text(json.dumps([s.model_dump() for s in subs]))
+    clock.step(f"priced, wrote {OUT / case_id / 'submission.json'}")
     print_table(items, estimates, subs)
-    response = None if dry else api.submit(game_id, subs)
+    if dry:
+        response = None
+        say("dry run: not submitting")
+    else:
+        say("submitting ...")
+        response = api.submit(game_id, subs)
+        clock.step(f"submitted: {response}")
     record = {
         "time": datetime.now(UTC).isoformat(timespec="seconds"),
         "game_id": game_id,
         "dry": dry,
-        "seconds_total": round(time.perf_counter() - t0, 2),
+        "seconds_total": round(time.perf_counter() - clock.t0, 2),
         "llm_calls": llm.drain_calls(),
         "opponents": opp.model_dump(),
         "items": [i.model_dump() for i in items],
@@ -58,7 +89,11 @@ def run_case(game_id: int, dry: bool, local_dir: Path | None = None) -> None:
     }
     log(record)
     tokens = sum((c["input_tokens"] or 0) + (c["output_tokens"] or 0) for c in record["llm_calls"])
-    print(f"game {game_id}: {record['seconds_total']}s, {tokens} tokens, submitted={not dry}")
+    total_a = sum(s.charge for s in subs)
+    say(
+        f"game {game_id} done: {record['seconds_total']}s, {tokens} tokens, "
+        f"{len(subs)} items, total charge {total_a:.2f} EUR, submitted={not dry}, logged to {RUNS}"
+    )
 
 
 def opponents(game_id: int) -> Opponents:
@@ -69,36 +104,75 @@ def opponents(game_id: int) -> Opponents:
     try:
         return fit.fit(team, list(range(1, game_id)))
     except Exception as e:
-        print(f"opponent fit failed: {e!r}")
+        say(f"opponent fit failed, using defaults: {e!r}")
         return Opponents()
 
 
 def wait_for_key(game_id: int) -> str:
     """The key endpoint answers 403 until start_time; poll it."""
+    say(f"polling key for game {game_id} ...")
+    attempts = 0
     while True:
         try:
             return api.decryption_key(game_id)
         except requests.HTTPError as e:
             if e.response.status_code != 403:
                 raise
+            attempts += 1
+            if attempts % 10 == 0:
+                say(f"still 403 after {attempts} polls, game not started yet")
             time.sleep(1)
 
 
+def countdown(seconds: float, label: str) -> None:
+    """Sleep until the deadline, printing the remaining time at sensible intervals."""
+    deadline = time.monotonic() + seconds
+    while (left := deadline - time.monotonic()) > 0:
+        if left > 600:
+            say(f"{label} in {left / 60:.0f} min")
+            nap = 300
+        elif left > 60:
+            say(f"{label} in {left / 60:.1f} min")
+            nap = 60
+        elif left > 10:
+            say(f"{label} in {left:.0f}s")
+            nap = 10
+        else:
+            say(f"{label} in {left:.0f}s")
+            nap = 1
+        time.sleep(min(nap, left))
+
+
 def play(start_from: int) -> None:
+    say("fetching game list ...")
     games = {g["id"]: datetime.fromisoformat(g["start_time"]) for g in api.games()}
-    for game_id in sorted(g for g in games if g >= start_from):
+    todo = [g for g in sorted(games) if g >= start_from]
+    say(f"{len(games)} games listed, {len(todo)} from game {start_from} on")
+    if os.environ.get("C2F_TEAM"):
+        say(f"opponent fit enabled for team {os.environ['C2F_TEAM']!r}")
+    else:
+        say("C2F_TEAM not set: using default opponent model")
+    done, failed, skipped = [], [], []
+    for game_id in todo:
         start = games[game_id]
         wait = (start - datetime.now(UTC)).total_seconds()
         if wait < -600:
+            skipped.append(game_id)
             continue  # long over
-        print(f"game {game_id} starts {start.isoformat()} (in {wait:.0f}s)")
+        at = start.astimezone().strftime("%H:%M:%S")
+        say(f"next: game {game_id} starts {at} (in {wait:.0f}s)")
         if wait > 0:
-            time.sleep(wait)
+            countdown(wait, f"game {game_id}")
         try:
             run_case(game_id, dry=False)
+            done.append(game_id)
         except Exception as e:  # keep the loop alive for the next game
-            print(f"game {game_id} failed: {e!r}")
+            failed.append(game_id)
+            say(f"game {game_id} FAILED: {e!r}")
+            say(f"fix manually: uv run python -m c2f.run case {game_id}")
             log({"time": datetime.now(UTC).isoformat(), "game_id": game_id, "error": repr(e)})
+        say(f"session so far: done {done}, failed {failed}, skipped {skipped}")
+    say(f"no more games. done {done}, failed {failed}, skipped {skipped}")
 
 
 def print_table(items, estimates, subs) -> None:
@@ -131,7 +205,7 @@ def override(game_id: int, position: int, charge: float, limit: float) -> None:
             "submit_response": response,
         }
     )
-    print("submit:", response)
+    say(f"override game {game_id} pos {position} -> a={charge} b={limit}: {response}")
 
 
 def log(record: dict) -> None:
