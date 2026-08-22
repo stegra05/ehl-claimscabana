@@ -15,6 +15,7 @@ https://tum-ai.notion.site/Welcome-to-the-Munich-EHL-Hackathon-3b47306bfd6280d2b
 QuantCo **Claim to Fame**: set a charge price `a` and an acceptance limit `b` per invoice line item, one minute per case, matched against every other team in both roles.
 
 - [docs/challenge.md](docs/challenge.md): rules condensed, what follows from the payoff table, open questions
+- [docs/architecture.md](docs/architecture.md): pipeline architecture with diagrams per step
 - [docs/math.md](docs/math.md): derivation of the `a`/`b` rules, tables, simulation, calibration plan
 - [docs/research.md](docs/research.md): leaderboard API, price sources, domain rules, extraction and LLM calibration references
 - [docs/GAME_DESCRIPTION.md](docs/GAME_DESCRIPTION.md): official rules
