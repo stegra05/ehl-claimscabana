@@ -1,0 +1,27 @@
+{
+  "cli_version": "0.10.2",
+  "checkpoint_id": "01M0N0F1H8H3RV64YKV4DVH7YB",
+  "strategy": "manual-commit",
+  "branch": "stef/invoice-position-gaps",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "c2f/calibrate.py",
+    "docs/decisions.md"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": ""
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 8,
+    "cache_creation_tokens": 831,
+    "cache_read_tokens": 203799,
+    "output_tokens": 639,
+    "api_call_count": 4
+  }
+}
