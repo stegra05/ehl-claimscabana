@@ -2,7 +2,7 @@
 
 Game-by-game record of what the leaderboard told us and what we changed. Numbers come from
 `uv run python -m c2f.review <game_id>` (appended to `out/games.jsonl`); the play loop runs
-it automatically after every scored game.
+it automatically while waiting for the next game (a game is scored when the next one starts).
 
 ## How we read the leaderboard
 

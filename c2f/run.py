@@ -131,19 +131,19 @@ def wait_for_key(game_id: int) -> str:
             time.sleep(1)
 
 
-def review_when_done(game_id: int, deadline: float) -> None:
-    """Poll until the game is scored, then evaluate it and append to out/games.jsonl."""
+def review_finished() -> None:
+    """Evaluate every scored game not yet in out/games.jsonl (a game is scored once the
+    next one starts, so this catches the previous game while we wait for the next)."""
     team = os.environ.get("C2F_TEAM")
     if not team:
         return
-    say(f"waiting for game {game_id} to be scored ...")
-    while time.monotonic() < deadline:
-        status = {g["id"]: g["status"] for g in api.leaderboard_games()}.get(game_id)
-        if status == "completed":
-            review.log_review(game_id, team)
-            return
-        time.sleep(15)
-    say(f"game {game_id} not scored in time, evaluate later: uv run python -m c2f.review")
+    done = review.reviewed_games()
+    for g in api.leaderboard_games():
+        if g["status"] == "completed" and g["id"] not in done:
+            try:
+                review.log_review(g["id"], team)
+            except Exception as e:
+                say(f"review of game {g['id']} failed: {e!r}")
 
 
 def countdown(seconds: float, label: str) -> None:
@@ -175,18 +175,14 @@ def play(start_from: int) -> None:
     else:
         say("C2F_TEAM not set: using default opponent model")
     done, failed, skipped = [], [], []
-    last = None
     for game_id in todo:
         start = games[game_id]
         wait = (start - datetime.now(UTC)).total_seconds()
         if wait < -600:
             skipped.append(game_id)
             continue  # long over
-        if last is not None and wait > 120:
-            try:
-                review_when_done(last, time.monotonic() + wait - 90)
-            except Exception as e:
-                say(f"review of game {last} failed: {e!r}")
+        if wait > 120:
+            review_finished()
         at = start.astimezone().strftime("%H:%M:%S")
         say(f"next: game {game_id} starts {at} (in {wait:.0f}s)")
         if wait > 0:
@@ -194,7 +190,6 @@ def play(start_from: int) -> None:
         try:
             run_case(game_id, dry=False)
             done.append(game_id)
-            last = game_id
         except Exception as e:  # keep the loop alive for the next game
             failed.append(game_id)
             say(f"game {game_id} FAILED: {e!r}")
