@@ -44,3 +44,61 @@ kfz,Aussenspiegel ersetzen,Stk,150,300,600
 kfz,Verbringungskosten,Stk,80,120,150
 kfz,UPE-Aufschlag,pct,0,10,15
 kfz,Kleinteile-Pauschale,pct,0,2,3
+wertsachen,Wristwatch standard,pcs,150,250,400
+wertsachen,Wristwatch premium,pcs,1000,1800,3500
+wertsachen,Wristwatch luxury,pcs,4000,7000,15000
+wertsachen,Jewellery ring standard,pcs,80,150,300
+wertsachen,Jewellery ring premium,pcs,500,1000,1500
+wertsachen,Jewellery ring luxury,pcs,3000,5000,8000
+wertsachen,Necklace/bracelet standard,pcs,40,100,200
+wertsachen,Necklace/bracelet premium,pcs,400,800,1200
+wertsachen,Necklace/bracelet luxury,pcs,2000,3500,5000
+wertsachen,Smartphone standard,pcs,250,450,600
+wertsachen,Smartphone premium,pcs,800,1000,1200
+wertsachen,Smartphone luxury,pcs,1200,1400,1600
+wertsachen,Laptop standard,pcs,300,500,600
+wertsachen,Laptop premium,pcs,750,1200,1500
+wertsachen,Laptop luxury,pcs,1800,2200,2500
+wertsachen,Tablet standard,pcs,150,250,300
+wertsachen,Tablet premium,pcs,400,600,800
+wertsachen,Tablet luxury,pcs,1000,1200,1500
+wertsachen,Camera standard,pcs,600,800,1000
+wertsachen,Camera premium,pcs,1200,1500,2000
+wertsachen,Camera luxury,pcs,3000,4000,5500
+wertsachen,Bicycle standard,pcs,250,400,600
+wertsachen,Bicycle premium,pcs,800,1200,1500
+wertsachen,Bicycle luxury,pcs,2000,3000,4000
+wertsachen,E-bike standard,pcs,800,1000,1200
+wertsachen,E-bike premium,pcs,1200,1800,2500
+wertsachen,E-bike luxury,pcs,3000,4000,5000
+wertsachen,Designer sunglasses standard,pcs,70,120,150
+wertsachen,Designer sunglasses premium,pcs,300,500,700
+wertsachen,Designer sunglasses luxury,pcs,1000,1200,1500
+wertsachen,Handbag standard,pcs,80,150,250
+wertsachen,Handbag premium,pcs,800,1200,1600
+wertsachen,Handbag luxury,pcs,2500,3500,5000
+wertsachen,Designer wallet standard,pcs,25,60,80
+wertsachen,Designer wallet premium,pcs,300,500,650
+wertsachen,Designer wallet luxury,pcs,800,1200,1500
+wertsachen,Headphones standard,pcs,50,100,150
+wertsachen,Headphones premium,pcs,300,400,500
+wertsachen,Headphones luxury,pcs,500,700,1000
+wertsachen,Gaming console standard,pcs,280,350,400
+wertsachen,Gaming console premium,pcs,450,550,600
+wertsachen,Gaming console luxury,pcs,700,850,1000
+wertsachen,TV standard,pcs,400,550,700
+wertsachen,TV premium,pcs,1000,1500,2000
+wertsachen,TV luxury,pcs,3000,4500,6000
+wertsachen,Suitcase standard,pcs,50,100,150
+wertsachen,Suitcase premium,pcs,300,500,800
+wertsachen,Suitcase luxury,pcs,2000,3000,5000
+wertsachen,Winter coat/jacket standard,pcs,70,120,150
+wertsachen,Winter coat/jacket premium,pcs,200,300,400
+wertsachen,Winter coat/jacket luxury,pcs,600,1000,1500
+wertsachen,Wedding ring standard,pcs,300,450,600
+wertsachen,Wedding ring premium,pcs,1000,1500,2000
+wertsachen,Wedding ring luxury,pcs,3000,5000,8000
+wertsachen,Engagement ring standard,pcs,500,750,1000
+wertsachen,Engagement ring premium,pcs,1500,2000,2500
+wertsachen,Engagement ring luxury,pcs,3500,5000,8000
+wertsachen,Cash taken in robbery,pcs,100,300,800

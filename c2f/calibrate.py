@@ -5,10 +5,10 @@ highest fair charge anyone made) and an upper bound t_hi (the lowest charge reje
 fraud). The residual log(t / m) lies in [log(t_lo / m), log(t_hi / m)]; we take the midpoint
 when both bounds exist, else the one bound we have. The median residual per item kind
 (service or goods) shifts every median of that kind before pricing, in either direction
-(game 4 showed goods priced above t). The median, not the mean: two goods items priced 8x
-over t (game 5 stated caps) pulled the mean goods shift to -0.26 and that shift then cut a
-7000 EUR watch we had already underpriced 5x (game 10). A kind with too few observations
-gets no shift.
+(game 4 showed goods priced above t). The median, not the mean: two goods items the field
+settled near zero (games 7 and 8, effectively coverage misses) pulled the mean goods shift
+to -0.26 and that shift then cut a 7000 EUR watch we had already underpriced 5x (game 10).
+A kind with too few observations gets no shift.
 
 The spread of the residuals is how far off our medians actually are. It drives the
 acceptance limit (c2f/pricing.limit) and, capped at SIGMA_MAX because the charge grid is
