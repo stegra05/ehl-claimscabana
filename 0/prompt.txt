@@ -1,0 +1,11 @@
+remove the choose button in the policy, loss report, invoice, and loss photo node of the pipeline overview page
+
+---
+
+also remove the not set from those nodes when not selected
+
+---
+
+move "Load a case folder
+Run the pipeline
+Still missing: policy, loss report, invoice." next to Pipeline Overview heading
