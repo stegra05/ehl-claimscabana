@@ -5,7 +5,13 @@ from c2f.reviewer_feedback import MAX_LIMIT_UPLIFT, apply, fit
 def game(penalty: float, wrong: float) -> dict:
     return {
         "items": [
-            {"penalty_cost": penalty, "wrong_accept_cost": wrong},
+            {
+                "trade": "trocknung",
+                "penalty_cost": penalty,
+                "wrong_accept_cost": wrong,
+            },
+            {"trade": "trocknung", "penalty_cost": 0, "wrong_accept_cost": 0},
+            {"trade": "trocknung", "penalty_cost": 0, "wrong_accept_cost": 0},
         ]
     }
 
@@ -26,7 +32,7 @@ def test_plugin_changes_only_limits_with_strong_coverage():
         Submission(position=3, charge=100, limit=80),
     ]
     estimates = [
-        Estimate(position=1, p_covered=1, median=100, sigma=0.2),
+        Estimate(position=1, p_covered=1, median=100, sigma=0.2, trade="trocknung"),
         Estimate(position=2, p_covered=0, median=100, sigma=0.2),
         Estimate(position=3, p_covered=2 / 3, median=100, sigma=0.2),
     ]
@@ -44,8 +50,15 @@ def test_plugin_does_not_expand_tiny_or_large_exposure():
         Submission(position=2, charge=1000, limit=1000),
     ]
     estimates = [
-        Estimate(position=1, p_covered=1, median=20, sigma=0.2),
-        Estimate(position=2, p_covered=1, median=1000, sigma=0.2),
+        Estimate(position=1, p_covered=1, median=20, sigma=0.2, trade="trocknung"),
+        Estimate(position=2, p_covered=1, median=1000, sigma=0.2, trade="trocknung"),
     ]
     history = [game(4000, 1000), game(4000, 1000)]
     assert apply(baseline, estimates, history) == baseline
+
+
+def test_plugin_requires_recent_signal_in_the_same_trade():
+    baseline = [Submission(position=1, charge=100, limit=250)]
+    estimate = [Estimate(position=1, p_covered=1, median=100, sigma=0.2, trade="bodenleger")]
+    history = [game(4000, 1000), game(4000, 1000)]
+    assert apply(baseline, estimate, history) == baseline

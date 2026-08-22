@@ -12,6 +12,7 @@ import math
 from dataclasses import dataclass
 from pathlib import Path
 
+from c2f import calibrate
 from c2f.models import Estimate, Submission
 
 MIN_REVIEW_LOSS = 500.0
@@ -22,6 +23,8 @@ MAX_BASE_LIMIT = 500.0
 MAX_LIMIT_INCREMENT = 500.0
 REJECT_BELOW = 2 / 3
 MIN_CONSECUTIVE_SIGNALS = 2
+TRADE_WINDOW = 2
+MIN_TRADE_OBSERVATIONS = 3
 LIVE_HISTORY = Path("out/games.jsonl")
 REVIEWED_HISTORY = Path("data/games.jsonl")
 
@@ -75,6 +78,29 @@ def load_history(path: Path | None = None) -> list[dict]:
     return sorted(games, key=lambda game: game["game_id"])
 
 
+def trade_signal(history: list[dict], trade: str) -> bool:
+    """Require recent rejection evidence in the current item's own trade."""
+    if not trade:
+        return False
+    penalty = wrong = 0.0
+    observations = 0
+    for game in [game for game in history if game.get("items")][-TRADE_WINDOW:]:
+        for item in game["items"]:
+            item_trade = calibrate.infer_trade(
+                item.get("description") or "", item.get("trade") or ""
+            )
+            if item_trade != trade:
+                continue
+            observations += 1
+            penalty += float(item.get("penalty_cost") or 0.0)
+            wrong += float(item.get("wrong_accept_cost") or 0.0)
+    return (
+        observations >= MIN_TRADE_OBSERVATIONS
+        and penalty + wrong >= MIN_REVIEW_LOSS
+        and penalty > wrong
+    )
+
+
 def apply(
     baseline: list[Submission], estimates: list[Estimate], history: list[dict]
 ) -> list[Submission]:
@@ -89,6 +115,7 @@ def apply(
             or submission.limit < MIN_BASE_LIMIT
             or submission.limit > MAX_BASE_LIMIT
             or estimate.p_covered <= REJECT_BELOW
+            or not trade_signal(history, estimate.trade)
         ):
             out.append(submission)
             continue

@@ -65,24 +65,46 @@ def load_history(path: Path | None = None) -> list[dict]:
 
 
 def _calibration(games: list[dict]) -> calibrate.Calibration:
-    groups: dict[str, list[float]] = {}
+    kind_groups: dict[str, list[float]] = {}
+    trade_groups: dict[str, list[float]] = {}
+    unit_groups: dict[tuple[str, str], list[float]] = {}
     for game in games:
         for item in game.get("items", []):
             residual = calibrate.residual(item)
             if residual is not None:
-                groups.setdefault(item.get("kind") or "service", []).append(residual)
+                kind = item.get("kind") or "service"
+                kind_groups.setdefault(kind, []).append(residual)
+                trade = calibrate.infer_trade(
+                    item.get("description") or "", item.get("trade") or ""
+                )
+                if trade:
+                    trade_groups.setdefault(trade, []).append(residual)
+                    key = (trade, calibrate.unit_class(item.get("unit") or ""))
+                    unit_groups.setdefault(key, []).append(residual)
     shifts = {
         kind: float(np.clip(statistics.median(values), -calibrate.MAX_SHIFT, calibrate.MAX_SHIFT))
-        for kind, values in groups.items()
+        for kind, values in kind_groups.items()
         if len(values) >= calibrate.MIN_ITEMS
     }
-    centred = [value - shifts.get(kind, 0.0) for kind, values in groups.items() for value in values]
+    trade_shifts = {}
+    for trade, values in trade_groups.items():
+        if len(values) >= calibrate.MIN_TRADE_ITEMS:
+            base_kind = "goods" if trade in ("elektronik", "wertsachen_kunst") else "service"
+            trade_shifts[trade] = calibrate.shrink(values, shifts.get(base_kind, 0.0))
+    unit_shifts = {
+        key: calibrate.shrink(values, trade_shifts[key[0]])
+        for key, values in unit_groups.items()
+        if len(values) >= calibrate.MIN_TRADE_ITEMS and key[0] in trade_shifts
+    }
+    centred = [
+        value - shifts.get(kind, 0.0) for kind, values in kind_groups.items() for value in values
+    ]
     spread = (
         math.sqrt(sum(value * value for value in centred) / len(centred))
         if centred
         else pricing.DEFAULT_SPREAD
     )
-    return calibrate.Calibration(shifts=shifts, spread=spread)
+    return calibrate.Calibration(shifts, trade_shifts, unit_shifts, spread)
 
 
 def _inputs(game: dict) -> tuple[list[Estimate], list[LineItem]]:
@@ -106,8 +128,8 @@ def _inputs(game: dict) -> tuple[list[Estimate], list[LineItem]]:
             LineItem(
                 position=row["position"],
                 description=row.get("description") or "",
-                quantity=1,
-                unit="",
+                quantity=row.get("quantity") or 1,
+                unit=row.get("unit") or "",
             )
         )
     return estimates, items
@@ -117,9 +139,7 @@ def candidates(
     raw: list[Estimate], items: list[LineItem], cal: calibrate.Calibration, history: list[dict]
 ) -> tuple[list[Submission], dict[str, list[Submission]]]:
     by_item = {item.position: item for item in items}
-    baseline_estimates = [
-        cal.apply(estimate, by_item[estimate.position].description) for estimate in raw
-    ]
+    baseline_estimates = [cal.apply(estimate, by_item[estimate.position]) for estimate in raw]
     baseline = pricing.decide(baseline_estimates, cal.spread)
     risk = RiskModel.fit(history, cal)
     contextual = [

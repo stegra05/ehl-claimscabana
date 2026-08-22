@@ -88,6 +88,7 @@ class RiskModel:
                         kind,
                         item.get("trade") or "",
                         description,
+                        item.get("unit") or "",
                     )
                 keys = ("global", f"kind:{kind}", context_key(kind, median, description))
                 for key in keys:
