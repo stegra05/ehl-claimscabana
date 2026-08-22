@@ -1,0 +1,1 @@
+/goal New branch, werte game 1 aus (via api) und baue automatisches game logging für die games, logge das in play function. optimiere Strategie. Schreibe Evaluation Timeline
