@@ -19,7 +19,7 @@ from pathlib import Path
 
 import requests
 
-from c2f import api, calibrate, eval_ingest, llm, review, ui
+from c2f import api, calibrate, eval_ingest, llm, plugins, review, ui
 from c2f import assess as assess_mod
 from c2f import case as case_io
 from c2f.assess import assess
@@ -84,6 +84,9 @@ def run_case(game_id: int, dry: bool, local_dir: Path | None = None) -> None:
     clock.step("calibrated")
     ui.kv(cal.as_dict())
     subs = decide(priced, cal.spread)
+    subs, plugin_report = plugins.apply(subs, priced)
+    if plugin_report["enabled"]:
+        ui.kv({"plugins": plugin_report})
     submission_path.write_text(json.dumps([s.model_dump() for s in subs]))
     clock.step(f"priced, wrote {submission_path}")
     ui.rule("PRICING", ui.BOLD)
@@ -123,6 +126,7 @@ def run_case(game_id: int, dry: bool, local_dir: Path | None = None) -> None:
         "estimates": [e.model_dump() for e in estimates],
         "priced": [e.model_dump() for e in priced],
         "submission": [s.model_dump() for s in subs],
+        "plugins": plugin_report,
         "provisional_submission": [s.model_dump() for s in provisional],
         "provisional_response": provisional_response,
         "submit_response": response,

@@ -1,0 +1,51 @@
+from c2f.models import Estimate, Submission
+from c2f.reviewer_feedback import MAX_LIMIT_UPLIFT, apply, fit
+
+
+def game(penalty: float, wrong: float) -> dict:
+    return {
+        "items": [
+            {"penalty_cost": penalty, "wrong_accept_cost": wrong},
+        ]
+    }
+
+
+def test_feedback_activates_only_when_rejections_dominate():
+    assert fit([]).uplift == 1
+    assert fit([game(200, 0), game(200, 0)]).uplift == 1
+    assert fit([game(2000, 500), game(1000, 2000)]).uplift == 1
+    assert fit([game(2000, 500)]).reason == "awaiting_confirmation"
+    assert 1 < fit([game(2000, 500), game(3000, 500)]).uplift <= MAX_LIMIT_UPLIFT
+    assert fit([game(100000, 0), game(100000, 0)]).uplift == MAX_LIMIT_UPLIFT
+
+
+def test_plugin_changes_only_limits_with_strong_coverage():
+    baseline = [
+        Submission(position=1, charge=100, limit=250),
+        Submission(position=2, charge=175, limit=0),
+        Submission(position=3, charge=100, limit=80),
+    ]
+    estimates = [
+        Estimate(position=1, p_covered=1, median=100, sigma=0.2),
+        Estimate(position=2, p_covered=0, median=100, sigma=0.2),
+        Estimate(position=3, p_covered=2 / 3, median=100, sigma=0.2),
+    ]
+    changed = apply(baseline, estimates, [game(4000, 1000), game(4000, 1000)])
+
+    assert changed[0].charge == baseline[0].charge
+    assert changed[0].limit == 500
+    assert changed[1] == baseline[1]
+    assert changed[2] == baseline[2]
+
+
+def test_plugin_does_not_expand_tiny_or_large_exposure():
+    baseline = [
+        Submission(position=1, charge=20, limit=20),
+        Submission(position=2, charge=1000, limit=1000),
+    ]
+    estimates = [
+        Estimate(position=1, p_covered=1, median=20, sigma=0.2),
+        Estimate(position=2, p_covered=1, median=1000, sigma=0.2),
+    ]
+    history = [game(4000, 1000), game(4000, 1000)]
+    assert apply(baseline, estimates, history) == baseline

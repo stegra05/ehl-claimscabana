@@ -1,0 +1,102 @@
+"""Optional feedback controller for wrongful rejection losses.
+
+This module does not modify or replace :mod:`c2f.pricing`. It takes the production
+submissions as an immutable baseline and returns an alternative candidate for offline replay.
+Only the promotion gate in :mod:`c2f.policy_lab` decides whether the candidate is reliable.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+from dataclasses import dataclass
+from pathlib import Path
+
+from c2f.models import Estimate, Submission
+
+MIN_REVIEW_LOSS = 500.0
+WRONG_ACCEPT_FLOOR = 100.0
+MAX_LIMIT_UPLIFT = 2.5
+MIN_BASE_LIMIT = 200.0
+MAX_BASE_LIMIT = 500.0
+MAX_LIMIT_INCREMENT = 500.0
+REJECT_BELOW = 2 / 3
+MIN_CONSECUTIVE_SIGNALS = 2
+LIVE_HISTORY = Path("out/games.jsonl")
+REVIEWED_HISTORY = Path("data/games.jsonl")
+
+
+@dataclass(frozen=True)
+class Feedback:
+    uplift: float
+    penalty_cost: float
+    wrong_accept_cost: float
+    reason: str
+
+
+def fit(history: list[dict]) -> Feedback:
+    """Require repeated evidence, then size the response from the latest game only."""
+    informative = [game for game in history if game.get("items")]
+    if not informative:
+        return Feedback(1.0, 0.0, 0.0, "no_history")
+    latest = informative[-1]
+    penalty = sum(float(item.get("penalty_cost") or 0.0) for item in latest["items"])
+    wrong = sum(float(item.get("wrong_accept_cost") or 0.0) for item in latest["items"])
+    if penalty + wrong < MIN_REVIEW_LOSS:
+        return Feedback(1.0, penalty, wrong, "loss_below_gate")
+    if penalty <= wrong:
+        return Feedback(1.0, penalty, wrong, "fraud_risk_dominates")
+    signals = 0
+    for game in reversed(informative):
+        game_penalty = sum(float(item.get("penalty_cost") or 0.0) for item in game["items"])
+        game_wrong = sum(float(item.get("wrong_accept_cost") or 0.0) for item in game["items"])
+        if game_penalty + game_wrong < MIN_REVIEW_LOSS or game_penalty <= game_wrong:
+            break
+        signals += 1
+    if signals < MIN_CONSECUTIVE_SIGNALS:
+        return Feedback(1.0, penalty, wrong, "awaiting_confirmation")
+    # The square root responds to a severe imbalance without copying a noisy loss ratio.
+    uplift = min(MAX_LIMIT_UPLIFT, math.sqrt(penalty / max(wrong, WRONG_ACCEPT_FLOOR)))
+    return Feedback(uplift, penalty, wrong, "rejections_dominate")
+
+
+def load_history(path: Path | None = None) -> list[dict]:
+    source = path or (LIVE_HISTORY if LIVE_HISTORY.exists() else REVIEWED_HISTORY)
+    if not source.exists():
+        return []
+    games = []
+    for line in source.read_text().splitlines():
+        try:
+            game = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if game.get("items"):
+            games.append(game)
+    return sorted(games, key=lambda game: game["game_id"])
+
+
+def apply(
+    baseline: list[Submission], estimates: list[Estimate], history: list[dict]
+) -> list[Submission]:
+    """Return a bounded reviewer-only candidate; charges and zero limits never change."""
+    feedback = fit(history)
+    estimates_by_position = {estimate.position: estimate for estimate in estimates}
+    out = []
+    for submission in baseline:
+        estimate = estimates_by_position.get(submission.position)
+        if (
+            estimate is None
+            or submission.limit < MIN_BASE_LIMIT
+            or submission.limit > MAX_BASE_LIMIT
+            or estimate.p_covered <= REJECT_BELOW
+        ):
+            out.append(submission)
+            continue
+        # Fade the response to zero as coverage approaches the rejection threshold.
+        coverage_weight = min(1.0, max(0.0, 3 * estimate.p_covered - 2))
+        limit = min(
+            submission.limit * feedback.uplift**coverage_weight,
+            submission.limit + MAX_LIMIT_INCREMENT,
+        )
+        out.append(submission.model_copy(update={"limit": round(limit, 2)}))
+    return out

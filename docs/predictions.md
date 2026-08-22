@@ -111,6 +111,21 @@ Seven quiet games at `charge_bias = 0.1` plus one at 5.0 forecast 2.55. `forecas
 returns None unless both states hold at least `MIN_OCCUPANCY = 2` expected games, and
 `fit_hmm` keeps the pooled fit in that case.
 
+## Optional rejection-feedback plugin
+
+`c2f/reviewer_feedback.py` is a bounded post-processor for regimes where low price estimates
+cause large wrongful-rejection penalties. It never changes the production charge `a`, never
+turns a zero limit into exposure, and fades its limit uplift to zero as coverage approaches
+the `2/3` rejection threshold. Two consecutive rejection-dominated games are required before
+it acts, and the latest penalty-to-wrong-accept ratio sets a square-root response capped at
+`2.5x`. It acts only on baseline limits between EUR 200 and EUR 500 and may add no more than
+EUR 500 per item, preventing a transient signal from expanding already-large exposures.
+
+The committed games 1 to 15 provide only two walk-forward activations. Both improve the
+conservative replay, by EUR 3,203 and EUR 529, with no negative activation, but that is not
+enough history for automatic promotion. It therefore remains opt-in through
+`C2F_PLUGINS=adaptive-review` and logs whether its internal gate changed a submission.
+
 ## Activation criteria
 
 Enable either experiment in live play only when all of these hold:
