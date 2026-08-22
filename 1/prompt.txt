@@ -1,0 +1,17 @@
+now if one selects one node all others that are not reachable direclty from that node, should be darkened. if a node is selected and then clicked again it should be deselected and the whole diagram should be undarkened.
+
+---
+
+we can reduce the width of the nodes and rearrange them to minimize the crossing of lines
+
+---
+
+in what file is the layout of the nodes defined?
+
+---
+
+remove the "sub" from the graph
+
+---
+
+the text should be centered within the node vertically
