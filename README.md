@@ -44,7 +44,7 @@ Python 3.12+, managed with [uv](https://docs.astral.sh/uv/). Frontend comes late
 
 ```bash
 uv sync                                  # install deps incl. dev tools
-cp .env.example .env                     # fill in TEAM_API_KEY and OPENAI_KEY
+cp .env.example .env                     # fill in TEAM_API_KEY and GEMINI_API_KEY
 brew install p7zip                       # 7z for the encrypted case zips
 # unzip the shared "[PUBLIC] EHL Cases" folder into cases/ (gitignored)
 git config core.hooksPath .githooks      # once: secret scan + ruff on commit, no push to main
@@ -54,7 +54,7 @@ uv run ruff check . && uv run ruff format .
 
 Hard constraint: proposal for `a` and `b` within 20 seconds of case release, submit before 60.
 
-Pipeline (`c2f/`): `case.py` decrypt and load, `extract.py` LLM call 1 (line items), `assess.py` LLM call 2 (coverage and price quantiles, combined with `data/prices.csv`), `pricing.py` turns the belief into `a` and `b`, `api.py` key and submit (`docs/API_HANDBOOK.md`), `run.py` CLI. Every LLM call is metered; each run appends to `out/runs.jsonl`, summarized by `uv run python -m c2f.insights`. Model via `C2F_MODEL` (default `gpt-5.6-luna`).
+Pipeline (`c2f/`): `case.py` decrypt and load, `extract.py` LLM call 1 (line items), `assess.py` LLM call 2 (coverage and price quantiles, combined with `data/prices.csv`), `pricing.py` turns the belief into `a` and `b`, `api.py` key and submit (`docs/API_HANDBOOK.md`), `run.py` CLI. Every LLM call is metered; each run appends to `out/runs.jsonl`, summarized by `uv run python -m c2f.insights`. Model via `C2F_MODEL` (default `gemini-3.7-flash`, thinking level high, key `GEMINI_API_KEY`).
 
 ```bash
 uv run python -m c2f.run case 0 --dry        # test game: key, decrypt, extract, assess, price, no submit
@@ -64,7 +64,7 @@ uv run python -m c2f.run override 7 3 120 150   # human override for game 7, POS
 uv run python -m c2f.simulate                            # strategy benchmarks
 ```
 
-Strategies and benchmarks in `strategies.py`, tournament simulator in `simulate.py`. `fit.py` refits the opponent model from leaderboard transactions before each game when `C2F_TEAM` (our leaderboard team name) is set; `uv run python -m c2f.fit <team>` prints the current fit. Decrypt, PDF parsing, LLM estimate and submit follow once we have the API handbook.
+Strategies and benchmarks in `strategies.py`, tournament simulator in `simulate.py`. `llm.py` races `gemini-3.7-flash` against `gemini-3.6-flash` and takes the first answer (3.7 returns 503 under load). `fit.py` refits the opponent model from leaderboard transactions before each game when `C2F_TEAM` (our leaderboard team name) is set; `uv run python -m c2f.fit <team>` prints the current fit. Decrypt, PDF parsing, LLM estimate and submit follow once we have the API handbook.
 
 ## Coding agents
 
