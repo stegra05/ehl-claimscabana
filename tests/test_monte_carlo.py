@@ -29,3 +29,9 @@ def test_stated_value_keeps_the_live_safety_rule():
     sub = decide([estimate(1.0, stated_value=100.0)])[0]
     assert sub.charge == 100.0
     assert sub.limit == 101.0
+
+
+def test_stated_value_below_the_coverage_cutoff_prices_the_known_value():
+    """Under coverage doubt the sampler decides, using the stated value as the covered-case t."""
+    sub = decide([estimate(0.55, stated_value=100.0)])[0]
+    assert 0 < sub.limit < 101.0

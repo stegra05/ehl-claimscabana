@@ -119,21 +119,24 @@ def fit(team: str, games: list[int], default: Opponents = DEFAULT_OPPONENTS) -> 
 
 
 def fit_hmm(team: str, games: list[int], default: Opponents = DEFAULT_OPPONENTS) -> Opponents:
-    """Forecast the next hidden field regime, falling back until six games are usable."""
+    """Forecast the next hidden field regime, falling back to the pooled fit when unsupported."""
     game_evidence = evidence(team, games)
     models = []
     for game in game_evidence:
+        if len(game.charge_residuals) < MIN_OBS:
+            continue
         limit = [(r, accepted, 1.0) for r, accepted in game.limit_observations]
-        model = _model(
-            game.charge_residuals,
-            [1.0] * len(game.charge_residuals),
-            limit,
-            default,
-            MIN_OBS,
+        models.append(
+            _model(
+                game.charge_residuals,
+                [1.0] * len(game.charge_residuals),
+                limit,
+                default,
+                MIN_OBS,
+            )
         )
-        if len(game.charge_residuals) >= MIN_OBS:
-            models.append(model)
-    return hmm.forecast(models) if len(models) >= hmm.MIN_GAMES else _pooled(game_evidence, default)
+    predicted = hmm.forecast(models) if len(models) >= hmm.MIN_GAMES else None
+    return predicted or _pooled(game_evidence, default)
 
 
 def _fit_limit_bias(obs: list[tuple[float, bool, float]], sigma: float) -> float:
@@ -151,7 +154,9 @@ if __name__ == "__main__":
     import sys
 
     use_hmm = "--hmm" in sys.argv
-    team = next(arg for arg in sys.argv[1:] if arg != "--hmm")
+    team = next((arg for arg in sys.argv[1:] if arg != "--hmm"), None)
+    if not team:
+        sys.exit("usage: python -m c2f.fit <team> [--hmm]")
     done = [g["id"] for g in api.games() if g["id"] > 0]
     model = fit_hmm(team, done) if use_hmm else fit(team, done)
     print(model.model_dump())

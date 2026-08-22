@@ -44,6 +44,8 @@ class Opponents(BaseModel):
     charge_sigma: float = 0.15
     limit_bias: float = -0.05
     limit_sigma: float = 0.3
+    # Prior, not fitted: nothing in fit.py estimates it. c2f.monte_carlo treats a positive
+    # opponent charge as coverage evidence, and how strong depends entirely on this number.
     coverage_error: float = Field(
         default=0.1,
         ge=0,

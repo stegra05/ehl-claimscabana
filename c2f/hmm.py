@@ -3,6 +3,11 @@
 Each observation is one game's fitted field model. Hidden states capture persistent market
 regimes such as conservative and aggressive play. The forecast mixes the state-conditional
 opponent models using the next-game state probability.
+
+A two-state fit on six observations is easy to over-read: one anomalous game becomes its own
+state whose transition row is still the symmetric prior, and the forecast then lands halfway
+between normal and anomalous. `forecast` returns None unless both states carry real posterior
+mass, so the caller keeps the pooled fit instead.
 """
 
 from dataclasses import dataclass
@@ -15,6 +20,8 @@ from c2f.models import Opponents
 STATES = 2
 MIN_GAMES = 6
 ITERATIONS = 40
+# Expected games per state below which the regime is a single outlier, not a regime.
+MIN_OCCUPANCY = 2.0
 
 
 @dataclass
@@ -104,10 +111,12 @@ def _state_model(models: list[Opponents], weights: np.ndarray) -> Opponents:
     )
 
 
-def forecast(models: list[Opponents]) -> Opponents:
-    """Forecast the next game's field model from per-game opponent models."""
+def forecast(models: list[Opponents]) -> Opponents | None:
+    """Forecast the next game's field model, or None if no two regimes are supported."""
     features = np.array([[m.charge_bias, m.limit_bias] for m in models])
     hidden = infer(features)
+    if hidden.probabilities.sum(axis=0).min() < MIN_OCCUPANCY:
+        return None
     state_models = [_state_model(models, hidden.probabilities[:, state]) for state in range(STATES)]
     next_state = hidden.probabilities[-1] @ hidden.transition
 

@@ -71,8 +71,10 @@ uv run python -m c2f.simulate                            # strategy benchmarks
 
 Experimental prediction modes stay opt-in until they beat the current policy on reviewed
 games. `monte-carlo` samples coverage, fair value and opponent behavior with deterministic
-Sobol draws. `hmm` forecasts the next conservative/aggressive opponent regime and falls back
-to the pooled fit until six games contain enough observations.
+Sobol draws; it matches the analytic policy when coverage is certain and only pulls ahead when
+coverage is doubtful (`docs/predictions.md`). `hmm` forecasts the next conservative/aggressive
+opponent regime, and falls back to the pooled fit until six games contain enough observations
+and both regimes are actually supported.
 
 ```bash
 C2F_PRICING=monte-carlo C2F_OPPONENT_MODEL=hmm uv run python -m c2f.run sample samples/car_glass

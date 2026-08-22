@@ -14,7 +14,7 @@ import numpy as np
 from scipy.stats import norm, qmc
 
 from c2f.models import Estimate, Opponents, Submission
-from c2f.pricing import CHARGE_MIN_P_COVERED, STATED_LIMIT_MARGIN
+from c2f.pricing import CHARGE_MIN_P_COVERED, LIMIT_MIN_P_COVERED, STATED_LIMIT_MARGIN
 
 SAMPLES = 4096
 CHARGE_GRID = 320
@@ -28,7 +28,12 @@ def _draws(est: Estimate, opp: Opponents, samples: int, seed: int) -> tuple[np.n
     u = qmc.Sobol(d=6, scramble=True, seed=seed).random_base2(int(math.log2(samples)))
     u = np.clip(u, _EPS, 1 - _EPS)
     covered = u[:, 0] < est.p_covered
-    conditional_t = est.median * np.exp(est.sigma * norm.ppf(u[:, 1]))
+    # A stated value is t itself when the item is covered, so only coverage stays uncertain.
+    conditional_t = (
+        np.full(len(u), float(est.stated_value))
+        if est.stated_value
+        else est.median * np.exp(est.sigma * norm.ppf(u[:, 1]))
+    )
     true_t = np.where(covered, conditional_t, 0.0)
 
     charge_covered = np.logical_xor(covered, u[:, 2] < opp.coverage_error)
@@ -58,7 +63,9 @@ def _charge(est: Estimate, true_t: np.ndarray, opponent_limit: np.ndarray) -> fl
 def _limit(est: Estimate, true_t: np.ndarray, opponent_charge: np.ndarray) -> float:
     if est.median <= 0:
         return 0.0
-    if est.stated_value and est.p_covered >= 0.5:
+    # Same safety rule as the analytic policy: a fair charge of exactly t is never rejected.
+    # Below the cutoff the sampler decides, with the stated value as the covered-case t.
+    if est.stated_value and est.p_covered >= LIMIT_MIN_P_COVERED:
         return round(est.stated_value * (1 + STATED_LIMIT_MARGIN), 2)
 
     positive = opponent_charge > 0
