@@ -2,7 +2,7 @@ from pydantic import BaseModel, Field
 
 
 class LineItem(BaseModel):
-    position: int = Field(description="the POS. number printed on the invoice, 1-based")
+    position: int = Field(ge=1, description="the positive POS. number printed on the invoice")
     description: str
     quantity: float
     unit: str
@@ -57,6 +57,6 @@ class Opponents(BaseModel):
 
 
 class Submission(BaseModel):
-    position: int
-    charge: float  # a, gross total
-    limit: float  # b, gross total
+    position: int = Field(ge=1)
+    charge: float = Field(ge=0)  # a, gross total
+    limit: float = Field(ge=0)  # b, gross total

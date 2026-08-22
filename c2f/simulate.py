@@ -52,7 +52,7 @@ class Team:
         median = np.where(covered, t_true, 300.0) * noise
         return [
             Estimate(
-                position=i,
+                position=i + 1,
                 p_covered=float(p_covered[i]),
                 median=float(median[i]),
                 sigma=self.sigma_claimed or self.sigma,

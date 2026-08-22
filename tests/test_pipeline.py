@@ -3,13 +3,16 @@
 import math
 
 import pymupdf
+import pytest
+from pydantic import ValidationError
 
 from c2f import assess as assess_mod
 from c2f import case as case_io
 from c2f import extract as extract_mod
-from c2f.assess import ItemAssessment, to_estimate
-from c2f.models import LineItem
+from c2f.assess import ItemAssessment, apply_caps, to_estimate
+from c2f.models import Estimate, LineItem
 from c2f.pricing import decide
+from c2f.run import provisional_submission
 
 
 def make_case(tmp_path):
@@ -79,7 +82,7 @@ def test_extract_and_assess_with_mocked_llm(tmp_path, monkeypatch):
 def test_sigma_from_quantiles_is_inflated_and_floored():
     wide = to_estimate(
         ItemAssessment(
-            position=0,
+            position=1,
             p_covered=1,
             price_p10=70,
             price_median=100,
@@ -92,7 +95,7 @@ def test_sigma_from_quantiles_is_inflated_and_floored():
     )
     narrow = to_estimate(
         ItemAssessment(
-            position=0,
+            position=1,
             p_covered=1,
             price_p10=98,
             price_median=100,
@@ -105,3 +108,62 @@ def test_sigma_from_quantiles_is_inflated_and_floored():
     )
     assert abs(wide.sigma - math.log(2) / (2 * 1.2816) * assess_mod.SIGMA_INFLATION) < 1e-6
     assert narrow.stated_value == 100.0
+
+
+def test_line_item_rejects_non_positive_position():
+    with pytest.raises(ValidationError):
+        LineItem(position=0, description="invalid", quantity=1, unit="pcs")
+
+
+def test_provisional_submission_preserves_gapped_positions():
+    items = [
+        LineItem(position=11, description="before gap", quantity=1, unit="pcs"),
+        LineItem(position=13, description="after gap", quantity=1, unit="pcs"),
+    ]
+    subs = provisional_submission(items)
+    assert [(s.position, s.charge, s.limit) for s in subs] == [
+        (11, 130.0, 0.0),
+        (13, 130.0, 0.0),
+    ]
+
+
+def test_assessment_survives_one_failed_run(monkeypatch, tmp_path):
+    item = LineItem(position=1, description="floor cleaning", quantity=1, unit="pcs")
+    result = ItemAssessment(
+        position=1,
+        p_covered=0.9,
+        price_p10=80,
+        price_median=100,
+        price_p90=120,
+        stated_value=None,
+        trade="cleaning",
+        kind="service",
+        reasoning="covered",
+    )
+    calls = 0
+
+    def sometimes_fails(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise TimeoutError("model timeout")
+        return [result]
+
+    monkeypatch.setattr(assess_mod, "assess_once", sometimes_fails)
+    case = case_io.load(make_case(tmp_path))
+    estimates = assess_mod.assess(case, [item])
+    assert len(estimates) == 1
+    assert estimates[0].position == 1
+    assert estimates[0].median == 100
+
+
+def test_semantic_keywords_do_not_override_policy_assessment():
+    items = [
+        LineItem(position=1, description="Drying of floor area", quantity=1, unit="pcs"),
+        LineItem(position=2, description="Drying unit rental", quantity=1, unit="pcs"),
+        LineItem(position=3, description="Travel and transport", quantity=1, unit="pcs"),
+        LineItem(position=4, description="Unclaimed work", quantity=0, unit="pcs"),
+    ]
+    estimates = [Estimate(position=i.position, p_covered=0.9, median=100, sigma=0.2) for i in items]
+    capped = apply_caps(items, estimates)
+    assert [e.p_covered for e in capped] == [0.9, 0.9, 0.9, assess_mod.CAP]

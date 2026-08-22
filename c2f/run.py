@@ -24,12 +24,13 @@ from c2f import assess as assess_mod
 from c2f import case as case_io
 from c2f.assess import assess
 from c2f.extract import extract
-from c2f.models import Submission
-from c2f.pricing import decide
+from c2f.models import LineItem, Submission
+from c2f.pricing import UNCOVERED_CHARGE, decide
 
 CASES = Path("cases/[PUBLIC] EHL Cases/cases")
 OUT = Path("out")
 RUNS = OUT / "runs.jsonl"
+KEY_TIMEOUT_SECONDS = 45
 
 
 say = ui.say
@@ -47,7 +48,13 @@ class Clock:
         self.last = now
 
 
+def provisional_submission(items: list[LineItem]) -> list[Submission]:
+    """A free-upside issuer baseline that preserves exact invoice position identifiers."""
+    return [Submission(position=i.position, charge=UNCOVERED_CHARGE, limit=0.0) for i in items]
+
+
 def run_case(game_id: int, dry: bool, local_dir: Path | None = None) -> None:
+    llm.drain_calls()  # failed runs must not leak call records into the next game
     clock = Clock()
     case_id = local_dir.name if local_dir else f"case_{game_id:02d}"
     ui.rule(f"GAME {game_id}  {case_id}" + ("  DRY RUN" if dry else ""), ui.BOLD + ui.BLUE)
@@ -59,8 +66,15 @@ def run_case(game_id: int, dry: bool, local_dir: Path | None = None) -> None:
     case = case_io.load(local_dir, case_id)
     clock.step(f"loaded case: {len(case.image_paths)} images, {len(case.invoice_text)} chars")
     (OUT / case_id).mkdir(parents=True, exist_ok=True)
+    submission_path = OUT / case_id / "submission.json"
+    receipt_path = OUT / case_id / "submission-receipt.json"
     items = extract(case)
     clock.step(f"extracted {len(items)} line items")
+    provisional = provisional_submission(items)
+    provisional_response = None
+    if not dry and not receipt_path.exists():
+        provisional_response = api.submit(game_id, provisional)
+        clock.step("submitted provisional baseline")
     say("assessing with LLM (racing models) ...")
     estimates = assess(case, items)
     clock.step("assessed " + " ".join(f"{c['model']}" for c in llm.calls if c["label"] == "assess"))
@@ -69,8 +83,8 @@ def run_case(game_id: int, dry: bool, local_dir: Path | None = None) -> None:
     clock.step("calibrated")
     ui.kv(cal.as_dict())
     subs = decide(priced, cal.spread)
-    (OUT / case_id / "submission.json").write_text(json.dumps([s.model_dump() for s in subs]))
-    clock.step(f"priced, wrote {OUT / case_id / 'submission.json'}")
+    submission_path.write_text(json.dumps([s.model_dump() for s in subs]))
+    clock.step(f"priced, wrote {submission_path}")
     ui.rule("PRICING", ui.BOLD)
     ui.pricing_table(items, priced, subs)
     ui.rule("REASONING", ui.DIM)
@@ -82,6 +96,7 @@ def run_case(game_id: int, dry: bool, local_dir: Path | None = None) -> None:
     else:
         say("submitting ...")
         response = api.submit(game_id, subs)
+        receipt_path.write_text(json.dumps(response))
         clock.step(f"submitted: {response}")
         try:
             eval_ingest.record_submission(game_id, items, priced, subs)
@@ -107,6 +122,8 @@ def run_case(game_id: int, dry: bool, local_dir: Path | None = None) -> None:
         "estimates": [e.model_dump() for e in estimates],
         "priced": [e.model_dump() for e in priced],
         "submission": [s.model_dump() for s in subs],
+        "provisional_submission": [s.model_dump() for s in provisional],
+        "provisional_response": provisional_response,
         "submit_response": response,
     }
     log(record)
@@ -129,12 +146,17 @@ def wait_for_key(game_id: int) -> str:
     """The key endpoint answers 403 until start_time; poll it."""
     say(f"polling key for game {game_id} ...")
     attempts = 0
+    deadline = time.monotonic() + KEY_TIMEOUT_SECONDS
     while True:
         try:
             return api.decryption_key(game_id)
         except requests.HTTPError as e:
             if e.response.status_code != 403:
                 raise
+            if time.monotonic() >= deadline:
+                raise TimeoutError(
+                    f"game {game_id} key unavailable after {KEY_TIMEOUT_SECONDS}s"
+                ) from e
             attempts += 1
             if attempts % 10 == 0:
                 say(f"still 403 after {attempts} polls, game not started yet")
@@ -208,7 +230,14 @@ def play(start_from: int) -> None:
             failed.append(game_id)
             say(f"game {game_id} FAILED: {e!r}", ui.BOLD + ui.RED)
             say(f"fix manually: uv run python -m c2f.run case {game_id}", ui.YELLOW)
-            log({"time": datetime.now(UTC).isoformat(), "game_id": game_id, "error": repr(e)})
+            log(
+                {
+                    "time": datetime.now(UTC).isoformat(),
+                    "game_id": game_id,
+                    "error": repr(e),
+                    "llm_calls": llm.drain_calls(),
+                }
+            )
         session(done, failed, skipped, "session so far")
     session(done, failed, skipped, "no more games")
 
