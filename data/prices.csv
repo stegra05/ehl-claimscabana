@@ -6,16 +6,25 @@ maler,Spachteln Q2-Q3,m2,14,24,34
 maler,Tuer lackieren,Stk,140,180,215
 maler,Stundensatz Geselle,h,50,65,90
 bodenleger,Laminat verlegen schwimmend (Arbeit),m2,18,28,42
-bodenleger,Sockelleiste montieren,lfm,6,8,12
+bodenleger,Sockelleiste montieren,lfm,4,6,9
+bodenleger,Sockelleiste demontieren und entsorgen,lfm,3,5,8
+bodenleger,Parkett abschleifen und versiegeln,m2,30,45,65
 bodenleger,Altbelag entfernen,m2,5,9,15
 fliesen,Fliesen verlegen Standard,m2,54,70,100
 trockenbau,Trockenbauwand 2x beplankt inkl. Daemmung,m2,60,85,125
 trockenbau,Stundensatz,h,50,65,85
 sanitaer,Stundensatz Geselle,h,65,85,130
 sanitaer,Stundensatz Notdienst,h,110,160,220
+sanitaer,Servicetechniker Meister/Spezialist,h,85,125,165
+sanitaer,Fachhelfer / Montagehelfer,h,45,60,80
 sanitaer,Rohrbruch reparieren Pauschale,Stk,180,400,700
 sanitaer,Wasserhahn tauschen (Arbeit),Stk,100,150,220
 sanitaer,WC tauschen (Arbeit),Stk,180,240,300
+sanitaer,Kupferrohr Pressfitting 15-28mm Montage,Stk,15,35,65
+sanitaer,Kupferrohr Stangenware 15-28mm inkl. Montage,m,20,35,60
+sanitaer,Rohrdaemmung Steinwolle/Kautschuk,m,12,25,45
+sanitaer,Dichtigkeitspruefung / Druckpruefung,Stk,120,200,350
+sanitaer,Spuelkasten Pruefung und Reparatur,Stk,80,120,180
 elektro,Stundensatz Geselle,h,55,80,115
 elektro,Steckdose UP setzen,Stk,80,120,250
 dachdecker,Stundensatz,h,55,75,105
@@ -27,7 +36,22 @@ schluesseldienst,Tueroeffnung einfach tagsueber,Stk,70,110,150
 schluesseldienst,Tueroeffnung nachts/WE,Stk,120,180,250
 schluesseldienst,Schliesszylinder tauschen inkl. Zylinder,Stk,80,150,300
 trocknung,Bautrockner Miete,Tag,20,40,95
+trocknung,Seitenkanalverdichter Miete,Tag,30,60,100
+trocknung,Luefter / Geblaese Miete,Tag,15,30,50
+trocknung,Daemmschichttrocknung / Estrichdaemmschicht,m2,25,45,80
+trocknung,Raumtrocknung Pauschale klein (<20m2),Stk,150,250,400
+trocknung,Raumtrocknung Pauschale gross (>20m2),Stk,350,550,850
+trocknung,Feuchtigkeitsmessung CM / Protokoll,Stk,80,140,220
+trocknung,Zwischenmessung / Kontrollmessung Trocknung,Stk,60,100,150
 trocknung,Leckortung Pauschale,Stk,150,300,450
+reinigung,Spezialreinigung nach Wasserschaden,m2,8,15,25
+reinigung,Bauendreinigung / Endreinigung,h,35,50,70
+reinigung,Teppichreinigung Spezialbetrieb,Stk,80,180,300
+restaurierung,Gemaelderestaurierung Oel/Leinwand Fachbetrieb,Stk,1200,2200,3500
+restaurierung,Gemaeldekonservierung und Trocknung,Stk,400,650,900
+restaurierung,Kunstsachverstaendiger Schadensgutachten,Stk,250,400,600
+restaurierung,Spezialtransport Kunstgut / Gemaelde,Stk,90,150,250
+restaurierung,Restaurierung Moebel / Antiquitaeten,Stk,500,1200,2500
 allgemein,Anfahrtspauschale,Stk,20,35,60
 allgemein,Entsorgung Container 3 m3,Stk,150,220,300
 allgemein,Entsorgung Mischabfall,t,150,200,250
@@ -86,9 +110,13 @@ wertsachen,Headphones luxury,pcs,500,700,1000
 wertsachen,Gaming console standard,pcs,280,350,400
 wertsachen,Gaming console premium,pcs,450,550,600
 wertsachen,Gaming console luxury,pcs,700,850,1000
-wertsachen,TV standard,pcs,400,550,700
-wertsachen,TV premium,pcs,1000,1500,2000
-wertsachen,TV luxury,pcs,3000,4500,6000
+wertsachen,TV standard,pcs,300,450,600
+wertsachen,TV premium,pcs,800,1200,1800
+wertsachen,TV luxury,pcs,2500,4000,6000
+elektronik,Diagnose / Fehlerpruefung Ueberspannung,Stk,50,85,140
+elektronik,Lautsprechersystem / Soundbar Standard,Stk,150,250,400
+elektronik,Klimageraet Split-Geraet Ersatz Standard,Stk,800,1200,1600
+elektronik,Klimageraet Montage und Anschluss,Stk,350,500,750
 wertsachen,Suitcase standard,pcs,50,100,150
 wertsachen,Suitcase premium,pcs,300,500,800
 wertsachen,Suitcase luxury,pcs,2000,3000,5000

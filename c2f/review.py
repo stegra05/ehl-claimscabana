@@ -129,6 +129,7 @@ def review(game_id: int, team: str) -> dict:
                 "sigma": e.get("sigma"),
                 "p_covered": e.get("p_covered"),
                 "kind": e.get("kind"),
+                "trade": e.get("trade", ""),
                 "stated_value": e.get("stated_value"),
                 "incoming": incoming,
                 "penalty_cost": round(penalty, 2),

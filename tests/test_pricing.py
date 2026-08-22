@@ -30,13 +30,15 @@ def test_limit_is_the_third_quantile_of_the_measured_spread():
 
 
 def test_limit_falls_as_our_medians_prove_less_accurate():
-    assert limit(est(), 0.8) < limit(est(), 0.4) < limit(est(), 0.2) < 100
+    assert limit(est(), 0.22) < limit(est(), 0.15) < limit(est(), 0.05) < 100
+    assert limit(est(), 0.8) == limit(est(), 0.22)  # capped at SPREAD_CAP
+    assert limit(est()) >= 90.0  # target >= 0.90 of median
 
 
 def test_limit_tightens_with_coverage_doubt_and_dies_at_two_thirds():
     doubtful = Estimate(position=1, p_covered=0.8, median=100.0, sigma=0.2)
-    assert 0 < limit(doubtful, 0.4) < limit(est(), 0.4)
-    assert limit(Estimate(position=1, p_covered=2 / 3, median=100.0, sigma=0.2), 0.4) == 0.0
+    assert 0 < limit(doubtful, 0.2) < limit(est(), 0.2)
+    assert limit(Estimate(position=1, p_covered=2 / 3, median=100.0, sigma=0.2), 0.2) == 0.0
 
 
 def test_charge_below_median_and_tighter_posterior_moves_closer():
