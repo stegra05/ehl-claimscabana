@@ -121,24 +121,45 @@ The correct fractile is `0.5/(0.5+1) = 1/3`.
 | quantile | 10% quantile   | 90% quantile   | low/high column of a price table      |
 | greedy   | 1.3 median     | median         | overcharge, reject above own estimate |
 
-`uv run python -m c2f.simulate`: 10 teams, 200 rounds, 8 items, 25% uncovered, true `t`
+`uv run python -m c2f.simulate`: 13 teams, 200 rounds, 8 items, 25% uncovered, true `t`
 lognormal around 300, 5% coverage errors unless noted. Net per matchup-item:
 
-| team                       | net   |
-| -------------------------- | ----- |
-| model, `s = 0.10`          | +101  |
-| model, `s = 0.20`          | +50   |
-| model, tight opp. model    | +45   |
-| margin                     | +29   |
-| quantile                   | +20   |
-| median                     | -3    |
-| median, `s = 0.30`         | -41   |
-| median, `s = 0.40`, sloppy | -81   |
-| greedy                     | -112  |
-| default                    | -236  |
+| team                                   | net  |
+| -------------------------------------- | ---- |
+| model, `s = 0.10`                      | +71  |
+| model, `s = 0.20`                      | +28  |
+| model, fair only (no fraud term)       | +28  |
+| model, tight opponent model            | +24  |
+| model, true 0.20 but claims 0.30       | +22  |
+| model, true 0.20 but claims 0.10       | +17  |
+| margin                                 | +13  |
+| quantile                               | -1   |
+| median                                 | -20  |
+| model, `s = 0.30`, 10% coverage errors | -36  |
+| median, `s = 0.40`, sloppy             | -100 |
+| greedy                                 | -129 |
+| default                                | -245 |
 
-The model rule beats the best naive rule by 70%, halving estimation noise doubles the net
-again. Greedy is punished by every careful insurer; default pays `1.5a` to everyone.
+Isolating the two error sources (same field):
+
+| true `s` | coverage error | net  |
+| -------- | -------------- | ---- |
+| 0.15     | 2%             | +43  |
+| 0.20     | 0%             | +32  |
+| 0.20     | 10%            | +5   |
+| 0.30     | 0%             | -14  |
+| 0.30     | 5%             | -26  |
+
+Conclusions for the pipeline:
+
+- Profitability needs `s <= 0.2` and coverage errors around 5% or less. `s = 0.3` loses
+  money against a competent field even with perfect coverage. The estimator, not the rule,
+  decides whether we are profitable.
+- Overconfidence costs more than over-caution (claiming 0.10 at true 0.20: -40%; claiming
+  0.30: -22%). Hence `SIGMA_INFLATION = 1.5` on the LLM interval in `c2f/assess.py`.
+- The fraud term adds nothing against this field; the fair-only variant is equal. Exploit
+  only with evidence from transactions.
+- A wrong tight opponent model costs 15%. Keep the cautious default until fitted.
 
 ## 5. Learning from rounds
 

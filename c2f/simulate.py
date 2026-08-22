@@ -20,6 +20,7 @@ class Team:
     sigma: float  # actual estimation noise in log space
     coverage_error: float  # probability of flipping the covered flag
     strategy: Strategy
+    sigma_claimed: float | None = None  # what the team believes its noise is; None = calibrated
 
     def submit(self, est: Estimate) -> tuple[float, float]:
         return self.strategy(est)
@@ -46,10 +47,10 @@ def run(teams: list[Team], rounds: int = 200, items: int = 8, seed: int = 0) -> 
             ests = [
                 Estimate(
                     position=i,
-                    covered=bool(covered[i] ^ flip[i]),
+                    p_covered=float(covered[i] ^ flip[i]),
                     median=float(max(t_true[i], 300.0 * (not covered[i])))
                     * np.exp(rng.normal(0, tm.sigma)),
-                    sigma=tm.sigma,
+                    sigma=tm.sigma_claimed or tm.sigma,
                 )
                 for i in range(items)
             ]
@@ -68,12 +69,17 @@ def run(teams: list[Team], rounds: int = 200, items: int = 8, seed: int = 0) -> 
 
 TIGHT = Opponents(charge_bias=-0.1, charge_sigma=0.15, limit_bias=-0.1, limit_sigma=0.15)
 
+FAIR_ONLY = Opponents(limit_bias=-1.0, limit_sigma=0.05)  # assume nobody accepts fraud
+
 FIELD = [
     Team("model s=0.10", 0.10, 0.05, uncovered_to_zero(model())),
     Team("model s=0.20", 0.20, 0.05, uncovered_to_zero(model())),
-    Team("model s=0.20 tightopp", 0.20, 0.05, uncovered_to_zero(model(TIGHT))),
+    Team("model s=0.20 tight opp", 0.20, 0.05, uncovered_to_zero(model(TIGHT))),
+    Team("model s=0.20 fair only", 0.20, 0.05, uncovered_to_zero(model(FAIR_ONLY))),
+    Team("model s=0.20 claims 0.30", 0.20, 0.05, uncovered_to_zero(model()), sigma_claimed=0.30),
+    Team("model s=0.20 claims 0.10", 0.20, 0.05, uncovered_to_zero(model()), sigma_claimed=0.10),
+    Team("model s=0.30", 0.30, 0.10, uncovered_to_zero(model())),
     *[Team(f"{name} s=0.20", 0.20, 0.05, fn) for name, fn in BENCHMARKS.items()],
-    Team("median s=0.30", 0.30, 0.10, BENCHMARKS["median"]),
     Team("median s=0.40 sloppy", 0.40, 0.20, BENCHMARKS["median"]),
 ]
 

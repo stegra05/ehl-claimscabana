@@ -8,11 +8,11 @@ BLIND = Opponents(charge_sigma=100.0, limit_sigma=100.0)
 
 
 def est(sigma: float = 0.2):
-    return Estimate(position=1, covered=True, median=100.0, sigma=sigma)
+    return Estimate(position=1, p_covered=1.0, median=100.0, sigma=sigma)
 
 
 def test_uncovered_is_zero():
-    e = Estimate(position=1, covered=False, median=100.0, sigma=0.2)
+    e = Estimate(position=1, p_covered=0.0, median=100.0, sigma=0.2)
     assert charge(e) == 0.0 and limit(e) == 0.0
 
 
@@ -43,7 +43,7 @@ def test_sloppy_opponents_raise_charge():
 def test_benchmarks_zero_when_uncovered_and_ordered_when_covered():
     from c2f.strategies import BENCHMARKS
 
-    uncovered = Estimate(position=1, covered=False, median=100.0, sigma=0.2)
+    uncovered = Estimate(position=1, p_covered=0.0, median=100.0, sigma=0.2)
     for fn in BENCHMARKS.values():
         assert fn(uncovered) == (0.0, 0.0)
     for name in ("margin", "quantile"):
