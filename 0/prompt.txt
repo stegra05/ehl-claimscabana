@@ -1,0 +1,13 @@
+What could we do? Change how the pricing works (e.g. One agents that determines prices, 3 verification agents instead of parallel agents? Utilize luna in verification maybe?) Other ideas? Leave out pricing table?
+
+---
+
+Sounds good. We are executing in <10s. What about we add verification agent anyway? Luna is cheap?
+
+---
+
+Yes, build the entire pipeline
+
+---
+
+merge
