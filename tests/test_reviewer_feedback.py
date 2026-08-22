@@ -1,5 +1,5 @@
 from c2f.models import Estimate, Submission
-from c2f.reviewer_feedback import MAX_LIMIT_UPLIFT, apply, fit, scout_signal
+from c2f.reviewer_feedback import MAX_LIMIT_UPLIFT, apply, fit, signalling_trades
 
 
 def game(penalty: float, wrong: float) -> dict:
@@ -65,10 +65,32 @@ def test_plugin_uses_only_tiny_scout_uplift_without_same_trade_signal():
 
 
 def test_scout_responds_after_one_rejection_dominated_game_but_not_fraud():
-    assert scout_signal([game(2000, 500)])
-    assert not scout_signal([game(500, 2000)])
+    assert fit([game(2000, 500)]).scout
+    assert not fit([game(500, 2000)]).scout
 
     baseline = [Submission(position=1, charge=100, limit=250)]
     estimate = [Estimate(position=1, p_covered=1, median=100, sigma=0.2)]
     assert apply(baseline, estimate, [game(2000, 500)])[0].limit == 257.5
     assert apply(baseline, estimate, [game(500, 2000)]) == baseline
+
+
+def test_trade_gate_matches_a_raw_label_against_the_normalised_history():
+    """`wertsachen` buckets as `wertsachen_kunst`; an unbucketed label earns no signal."""
+    history = [
+        {
+            "items": [
+                {"trade": "wertsachen", "penalty_cost": 4000, "wrong_accept_cost": 1000},
+                {"trade": "wertsachen", "penalty_cost": 0, "wrong_accept_cost": 0},
+                {"trade": "wertsachen", "penalty_cost": 0, "wrong_accept_cost": 0},
+            ]
+        }
+    ] * 2
+    assert signalling_trades(history) == {"wertsachen_kunst"}
+
+    baseline = [Submission(position=1, charge=100, limit=250)]
+    raw = [Estimate(position=1, p_covered=1, median=100, sigma=0.2, trade="wertsachen")]
+    assert apply(baseline, raw, history)[0].limit == 500.0
+
+    # `elektro` is outside the trade vocabulary, so it drops to the 3% scout, not the response.
+    unbucketed = [Estimate(position=1, p_covered=1, median=100, sigma=0.2, trade="elektro")]
+    assert apply(baseline, unbucketed, history)[0].limit == 257.5

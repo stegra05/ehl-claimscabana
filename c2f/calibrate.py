@@ -195,21 +195,27 @@ Medians = dict[tuple[int, int], Estimate]  # (game, position) -> another assessm
 
 
 def residuals(
-    exclude_game: int | None = None, medians: Medians | None = None
+    exclude_game: int | None = None,
+    medians: Medians | None = None,
+    games: list[dict] | None = None,
 ) -> tuple[dict[str, list[float]], dict[str, list[float]], dict[tuple[str, str], list[float]]]:
     """Residuals per kind, trade and trade x unit over every reviewed game but exclude_game.
 
     `medians` replaces the live run's estimates with another assessment's (the bench
     calibrates every variant on its own errors: residuals of the live prompt applied to a
     different prompt double count whatever that prompt already fixed).
+
+    `games` replaces the reviewed history on disk with an explicit prefix, so the walk-forward
+    lab (c2f/policy_lab.py) fits game g on games before g through this same rule.
     """
     kind_out: dict[str, list[float]] = {}
     trade_out: dict[str, list[float]] = {}
     unit_out: dict[tuple[str, str], list[float]] = {}
-    if not GAMES.exists():
-        return kind_out, trade_out, unit_out
-    for line in GAMES.read_text().splitlines():
-        g = json.loads(line)
+    if games is None:
+        if not GAMES.exists():
+            return kind_out, trade_out, unit_out
+        games = [json.loads(line) for line in GAMES.read_text().splitlines()]
+    for g in games:
         if g["game_id"] == exclude_game:
             continue
         for it in g["items"]:
@@ -241,8 +247,12 @@ def shrink(local: list[float], prior: float) -> float:
     return max(min(s, MAX_SHIFT), -MAX_SHIFT)
 
 
-def calibration(exclude_game: int | None = None, medians: Medians | None = None) -> Calibration:
-    kind_groups, trade_groups, unit_groups = residuals(exclude_game, medians)
+def calibration(
+    exclude_game: int | None = None,
+    medians: Medians | None = None,
+    games: list[dict] | None = None,
+) -> Calibration:
+    kind_groups, trade_groups, unit_groups = residuals(exclude_game, medians, games)
     kind_shifts = {
         kind: max(min(statistics.median(r), MAX_SHIFT), -MAX_SHIFT)
         for kind, r in kind_groups.items()

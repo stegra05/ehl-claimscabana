@@ -85,20 +85,16 @@ Optional post-processors leave the production pricing rule unchanged unless expl
 
 ```bash
 C2F_PLUGINS=adaptive-review uv run python -m c2f.run play
-C2F_PLUGINS=adaptive-review,fraud-shock-brake uv run python -m c2f.run play
 ```
 
 `adaptive-review` changes only `b`. A 3% scout may act after one rejection-dominated game;
-the full response waits for two consecutive games and at least three recent same-trade
-observations. It leaves coverage at or below `2/3` untouched, changes only baseline limits
-from EUR 200 to EUR 500, caps the full relative uplift at `2.5x`, and caps the full absolute
-increase at EUR 500 per item. Every activation and no-op decision is written to
-`out/runs.jsonl` under `plugins`.
-
-`fraud-shock-brake` also changes only `b`. It keeps an EUR 5,000 exposure envelope and,
-after a completed game with at least EUR 3,000 of wrongful accepts and a `5x`
-fraud-to-rejection-loss ratio, tightens the cap to EUR 3,000 for the next game. It never
-changes charges and fails closed to the original submission if the optional controller fails.
+the full response waits for two consecutive games and at least three recent observations in
+the item's own trade, keyed on the `c2f.calibrate` trade buckets. It leaves coverage at or
+below `2/3` untouched, changes only baseline limits from EUR 200 to EUR 500, caps the full
+relative uplift at `2.5x`, and caps the full absolute increase at EUR 500 per item. Every
+activation and no-op decision is written to `out/runs.jsonl` under `plugins`. It never changes
+charges, and if the controller raises, the submission is left exactly as it stood before it ran,
+with the exception type recorded under `plugins.errors`.
 
 Strategies and benchmarks in `strategies.py`, tournament simulator in `simulate.py`. `llm.py` races `gemini-3.7-flash` against `gemini-3.6-flash` and takes the first answer (3.7 returns 503 under load). `fit.py` refits the opponent model from leaderboard transactions before each game when `C2F_TEAM` (our leaderboard team name) is set; `uv run python -m c2f.fit <team>` prints the current fit. Decrypt, PDF parsing, LLM estimate and submit follow once we have the API handbook.
 

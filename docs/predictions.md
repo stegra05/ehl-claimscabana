@@ -123,33 +123,27 @@ EUR 500 per item. The same trade must have at least three observations in the la
 with rejection penalties above wrong accepts. This blocks a global signal from expanding an
 unobserved or fraud-dominated item category.
 
+The trade gate compares `c2f.calibrate` buckets, and both sides are normalised through
+`infer_trade` so a raw label never fails to match a bucketed one. Only about half the reviewed
+items bucket at all: `elektro`, `trockenbau` and `allgemein` are outside the vocabulary, so
+items carrying them can never reach the full response and fall through to the scout. Widening
+`KNOWN_TRADES` would also move those items into new calibration buckets and reprice them, so
+it is a pricing change, not a plugin change, and is deliberately left out of this controller.
+
 The committed games 1 to 19 provide one financially active walk-forward replay after all
 gates. It improves the conservative score by EUR 1,038 with no negative activation. Games 20
 to 26 were then inspected as an external block: the controller switches off after a
 fraud-dominated game, and the EUR 200 to EUR 500 exposure window excludes their large wrong
-accepts. One activation is not enough for automatic promotion, so the plugin remains opt-in
-through `C2F_PLUGINS=adaptive-review` and logs every changed position and limit.
+accepts. That block lives only in an untracked `out/games.jsonl` and cannot be replayed from
+the repository; every other number in this section comes from the committed `data/games.jsonl`
+and is reproduced by `uv run python -m c2f.policy_lab`. One activation is not enough for
+automatic promotion, so the plugin remains opt-in through `C2F_PLUGINS=adaptive-review` and
+logs every changed position and limit.
 
 The controller also has a small global scout. After one rejection-dominated game it may raise
 eligible limits by only 3%, capped at EUR 50, while waiting for the stronger same-trade gate.
 Combined walk-forward replay on games 1 to 19 activates in five games, improves games 18 and
 19 by EUR 207 and EUR 1,038, and has no negative game, for EUR 1,245 total gain.
-
-## Optional fraud-shock brake
-
-`c2f/fraud_shock.py` addresses the opposite failure mode: one very large acceptance limit can
-dominate an otherwise stable round. A permanent EUR 3,000 cap was rejected because replaying
-the current model would add EUR 8,373 of penalties on game 10. The guard instead keeps a
-steady EUR 5,000 envelope, which has no negative game in current-model replay, and tightens it
-to EUR 3,000 for one round after at least EUR 3,000 of wrongful accepts and a fraud-to-rejection
-loss ratio of at least `5x`.
-
-Game 26 supplied that shock signal with EUR 4,517 of wrongful accepts versus EUR 358 of
-penalties. On game 27, the tightened cap would have rejected EUR 48,274.57 of observed
-fraudulent charges and rejected no observed fair charge. After the larger game 27 shock the
-brake remains armed for game 28, but the production model already used `b = 0` for every item,
-so the plugin makes no change. It remains opt-in through
-`C2F_PLUGINS=fraud-shock-brake`.
 
 ## Activation criteria
 
@@ -166,14 +160,15 @@ Enable either experiment in live play only when all of these hold:
 
 ## Mathematical policy laboratory
 
-`python -m c2f.policy_lab` now replays three candidates without importing them into the live
+`python -m c2f.policy_lab` now replays four candidates without importing them into the live
 submission path:
 
 - `contextual`: hierarchical residual correction by kind, value scale and high-value flag,
   with a conformal uncertainty radius and an OOD score;
 - `robust_mc`: Sobol Monte Carlo with coverage-probability and median-bias uncertainty, plus
   a lower-tail income and upper-tail cost penalty;
-- `contextual_robust`: both layers together.
+- `contextual_robust`: both layers together;
+- `adaptive_review`: the reviewer-limit controller described above.
 
 Replay is strictly walk-forward. The candidate for game `g` is fitted only on reviewed games
 before `g`. Issuer scoring gives no credit to speculative fraud income, while reviewer cost is

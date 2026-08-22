@@ -38,6 +38,7 @@ class Feedback:
     uplift: float
     penalty_cost: float
     wrong_accept_cost: float
+    scout: bool  # the weak global probe allowed after a single rejection-dominated game
     reason: str
 
 
@@ -45,14 +46,20 @@ def fit(history: list[dict]) -> Feedback:
     """Require repeated evidence, then size the response from the latest game only."""
     informative = [game for game in history if game.get("items")]
     if not informative:
-        return Feedback(1.0, 0.0, 0.0, "no_history")
+        return Feedback(1.0, 0.0, 0.0, False, "no_history")
     latest = informative[-1]
     penalty = sum(float(item.get("penalty_cost") or 0.0) for item in latest["items"])
     wrong = sum(float(item.get("wrong_accept_cost") or 0.0) for item in latest["items"])
+    # A tiny global probe is allowed after one clearly rejection-dominated game. Its gates are
+    # strictly weaker than the full response below, so it never fires when fraud dominates.
+    scout = (
+        penalty + wrong >= SCOUT_MIN_REVIEW_LOSS
+        and penalty / max(wrong, WRONG_ACCEPT_FLOOR) >= SCOUT_MIN_PENALTY_RATIO
+    )
     if penalty + wrong < MIN_REVIEW_LOSS:
-        return Feedback(1.0, penalty, wrong, "loss_below_gate")
+        return Feedback(1.0, penalty, wrong, scout, "loss_below_gate")
     if penalty <= wrong:
-        return Feedback(1.0, penalty, wrong, "fraud_risk_dominates")
+        return Feedback(1.0, penalty, wrong, scout, "fraud_risk_dominates")
     signals = 0
     for game in reversed(informative):
         game_penalty = sum(float(item.get("penalty_cost") or 0.0) for item in game["items"])
@@ -61,10 +68,10 @@ def fit(history: list[dict]) -> Feedback:
             break
         signals += 1
     if signals < MIN_CONSECUTIVE_SIGNALS:
-        return Feedback(1.0, penalty, wrong, "awaiting_confirmation")
+        return Feedback(1.0, penalty, wrong, scout, "awaiting_confirmation")
     # The square root responds to a severe imbalance without copying a noisy loss ratio.
     uplift = min(MAX_LIMIT_UPLIFT, math.sqrt(penalty / max(wrong, WRONG_ACCEPT_FLOOR)))
-    return Feedback(uplift, penalty, wrong, "rejections_dominate")
+    return Feedback(uplift, penalty, wrong, scout, "rejections_dominate")
 
 
 def load_history(path: Path | None = None) -> list[dict]:
@@ -82,41 +89,30 @@ def load_history(path: Path | None = None) -> list[dict]:
     return sorted(games, key=lambda game: game["game_id"])
 
 
-def trade_signal(history: list[dict], trade: str) -> bool:
-    """Require recent rejection evidence in the current item's own trade."""
-    if not trade:
-        return False
-    penalty = wrong = 0.0
-    observations = 0
+def signalling_trades(history: list[dict]) -> set[str]:
+    """Trades whose own recent evidence is rejection-dominated, over the last games.
+
+    Trades are the normalised buckets of :func:`c2f.calibrate.infer_trade`, so callers must
+    normalise their side of the comparison too: a raw label the vocabulary does not know
+    (``elektro``, ``trockenbau``, ``allgemein``) belongs to no bucket and earns no signal.
+    """
+    tallies: dict[str, list[float]] = {}  # trade -> [observations, penalty, wrong accept]
     for game in [game for game in history if game.get("items")][-TRADE_WINDOW:]:
         for item in game["items"]:
-            item_trade = calibrate.infer_trade(
-                item.get("description") or "", item.get("trade") or ""
-            )
-            if item_trade != trade:
+            trade = calibrate.infer_trade(item.get("description") or "", item.get("trade") or "")
+            if not trade:
                 continue
-            observations += 1
-            penalty += float(item.get("penalty_cost") or 0.0)
-            wrong += float(item.get("wrong_accept_cost") or 0.0)
-    return (
-        observations >= MIN_TRADE_OBSERVATIONS
+            tally = tallies.setdefault(trade, [0.0, 0.0, 0.0])
+            tally[0] += 1
+            tally[1] += float(item.get("penalty_cost") or 0.0)
+            tally[2] += float(item.get("wrong_accept_cost") or 0.0)
+    return {
+        trade
+        for trade, (observations, penalty, wrong) in tallies.items()
+        if observations >= MIN_TRADE_OBSERVATIONS
         and penalty + wrong >= MIN_REVIEW_LOSS
         and penalty > wrong
-    )
-
-
-def scout_signal(history: list[dict]) -> bool:
-    """Allow a tiny global probe after one clearly rejection-dominated game."""
-    informative = [game for game in history if game.get("items")]
-    if not informative:
-        return False
-    latest = informative[-1]
-    penalty = sum(float(item.get("penalty_cost") or 0.0) for item in latest["items"])
-    wrong = sum(float(item.get("wrong_accept_cost") or 0.0) for item in latest["items"])
-    return (
-        penalty + wrong >= SCOUT_MIN_REVIEW_LOSS
-        and penalty / max(wrong, WRONG_ACCEPT_FLOOR) >= SCOUT_MIN_PENALTY_RATIO
-    )
+    }
 
 
 def apply(
@@ -124,7 +120,7 @@ def apply(
 ) -> list[Submission]:
     """Return a bounded reviewer-only candidate; charges and zero limits never change."""
     feedback = fit(history)
-    scout = scout_signal(history)
+    signalling = signalling_trades(history) if feedback.uplift > 1 else set()
     estimates_by_position = {estimate.position: estimate for estimate in estimates}
     out = []
     for submission in baseline:
@@ -139,10 +135,10 @@ def apply(
             continue
         # Fade the response to zero as coverage approaches the rejection threshold.
         coverage_weight = min(1.0, max(0.0, 3 * estimate.p_covered - 2))
-        if feedback.uplift > 1 and trade_signal(history, estimate.trade):
+        if calibrate.infer_trade("", estimate.trade) in signalling:
             uplift = feedback.uplift
             max_increment = MAX_LIMIT_INCREMENT
-        elif scout:
+        elif feedback.scout:
             uplift = SCOUT_UPLIFT
             max_increment = SCOUT_MAX_INCREMENT
         else:

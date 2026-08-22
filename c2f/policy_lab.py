@@ -15,7 +15,7 @@ from pathlib import Path
 import numpy as np
 from scipy.stats import t as student_t
 
-from c2f import calibrate, fraud_shock, monte_carlo, pricing, reviewer_feedback
+from c2f import calibrate, monte_carlo, pricing, reviewer_feedback
 from c2f.models import Estimate, LineItem, Submission
 from c2f.risk import RiskModel
 
@@ -62,49 +62,6 @@ def load_history(path: Path | None = None) -> list[dict]:
         except (json.JSONDecodeError, TypeError):
             continue
     return sorted(games, key=lambda game: game["game_id"])
-
-
-def _calibration(games: list[dict]) -> calibrate.Calibration:
-    kind_groups: dict[str, list[float]] = {}
-    trade_groups: dict[str, list[float]] = {}
-    unit_groups: dict[tuple[str, str], list[float]] = {}
-    for game in games:
-        for item in game.get("items", []):
-            residual = calibrate.residual(item)
-            if residual is not None:
-                kind = item.get("kind") or "service"
-                kind_groups.setdefault(kind, []).append(residual)
-                trade = calibrate.infer_trade(
-                    item.get("description") or "", item.get("trade") or ""
-                )
-                if trade:
-                    trade_groups.setdefault(trade, []).append(residual)
-                    key = (trade, calibrate.unit_class(item.get("unit") or ""))
-                    unit_groups.setdefault(key, []).append(residual)
-    shifts = {
-        kind: float(np.clip(statistics.median(values), -calibrate.MAX_SHIFT, calibrate.MAX_SHIFT))
-        for kind, values in kind_groups.items()
-        if len(values) >= calibrate.MIN_ITEMS
-    }
-    trade_shifts = {}
-    for trade, values in trade_groups.items():
-        if len(values) >= calibrate.MIN_TRADE_ITEMS:
-            base_kind = "goods" if trade in ("elektronik", "wertsachen_kunst") else "service"
-            trade_shifts[trade] = calibrate.shrink(values, shifts.get(base_kind, 0.0))
-    unit_shifts = {
-        key: calibrate.shrink(values, trade_shifts[key[0]])
-        for key, values in unit_groups.items()
-        if len(values) >= calibrate.MIN_TRADE_ITEMS and key[0] in trade_shifts
-    }
-    centred = [
-        value - shifts.get(kind, 0.0) for kind, values in kind_groups.items() for value in values
-    ]
-    spread = (
-        math.sqrt(sum(value * value for value in centred) / len(centred))
-        if centred
-        else pricing.DEFAULT_SPREAD
-    )
-    return calibrate.Calibration(shifts, trade_shifts, unit_shifts, spread)
 
 
 def _inputs(game: dict) -> tuple[list[Estimate], list[LineItem]]:
@@ -156,7 +113,6 @@ def candidates(
         for name, submissions in raw_alternatives.items()
     }
     alternatives["adaptive_review"] = reviewer_feedback.apply(baseline, baseline_estimates, history)
-    alternatives["fraud_shock"] = fraud_shock.apply(baseline, history)
     return baseline, alternatives
 
 
@@ -291,7 +247,7 @@ def evaluate(history: list[dict]) -> dict[str, Gate]:
         raw, items = _inputs(game)
         if not raw:
             continue
-        baseline, alternatives = candidates(raw, items, _calibration(train), train)
+        baseline, alternatives = candidates(raw, items, calibrate.calibration(games=train), train)
         baseline_score = score(game, baseline)
         baseline_scores.append(baseline_score)
         for name, submissions in alternatives.items():
@@ -305,13 +261,7 @@ def evaluate(history: list[dict]) -> dict[str, Gate]:
             baseline_scores,
             active.get(name, []),
         )
-        for name in (
-            "contextual",
-            "robust_mc",
-            "contextual_robust",
-            "adaptive_review",
-            "fraud_shock",
-        )
+        for name in ("contextual", "robust_mc", "contextual_robust", "adaptive_review")
     }
 
 
