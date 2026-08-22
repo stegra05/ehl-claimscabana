@@ -98,17 +98,77 @@ Append-only log of decisions and why. Date, decision, reason, alternative reject
 21. **Items with a dash as quantity parse as quantity 0** instead of failing into the LLM
     extraction, which dropped a position once. Every such item so far was unpaid; the cap
     treats them as not claimed.
+22. **Uncovered items are charged, not zeroed.** `t = 0`, so the charge is fraud, but
+    rejected fraud costs the issuer nothing, and a fifth of the field pays. First shipped as
+    a flat 130 EUR; replaced by decision 24, which scales the charge with the item.
+23. **The benchmark settles fraud income instead of scoring it 0.** Scoring every charge
+    above `t` as worthless made the benchmark blind to the channel the leader lives on
+    (error404 earned 8746 from fraud in game 4 against 6880 from fair charges) and it was
+    the reason the live rule submitted 0 on every uncovered item. Two further leaks closed
+    at the same time: 12 of 61 reviewed items were never charged high enough to be rejected,
+    so they had no upper bound and credited half the income for any charge, however large
+    (now `t_hi = t_lo * 1.775`, the geometric mean of the observed ratios, with log-linear
+    interpolation between the bounds instead of a flat one half); and items nobody was ever
+    paid for now count as uncovered rather than unknown. Before the fix every parameter that
+    raised the charge scored better, which is how a broken objective looks.
+24. **The fitted field model informs the charge, it does not scale it** (`c2f/accept.py`).
+    A share `q` of reviewers has a limit that clears the item's plausible value:
+    `P(a fraud charge a is paid) = q * Phi((bias - log(a / m)) / sd)`, `m` the field's own
+    price level for the item, fitted by maximum likelihood over all 199 fraud charges of all
+    teams. Games 1 to 6 give `q = 0.32, bias = +0.40, sd = 0.96`: 21% of reviewers pay a
+    charge at the price level, 5% pay four times it. A constant rate fits 48 log likelihood
+    units worse and would reward arbitrarily large charges. It is what justifies charging an
+    uncovered item at all, and it is what the benchmark settles fraud income with.
+
+    A gate-free mixture rule (`income(a) = a [S(a) + (1 - S(a)) r(a)]`, no constant, the
+    charge scaled to our own median) scored +35% on the raw estimates and was shipped for
+    game 8. It is worse in production and was rolled back the same hour: the calibration
+    shift has already moved the median, so scaling the charge to it stacks two aggressive
+    adjustments. Counterfactual on game 8's own estimates, settled against game 8's truth:
+    flat 130 nets 17814, the mixture 7754, because 19 of 39 charges crossed `t` instead of
+    11 and the fair total fell from 2280 to 2036. Live it cost about 5700 net in game 8
+    (rank 6 of 17). Shipped rule: unchanged gate at `p_covered` 0.5, flat 130 below it,
+    fair-only Myerson pricing above it.
+25. **Benchmark variants under production conditions, not raw.** The sweep that produced the
+    mixture ran on raw estimates while `run.py` prices calibrated ones. Under calibration the
+    ranking of the covered branch inverts. Every pricing sweep from now on applies
+    `calibrate.calibration(exclude_game=gid)` first, the way `--calibrated` already does.
+
+26. **Coverage recalibration was measured and dropped.** `p_covered = 0` is right 90% of the
+    time and `p_covered = 1` is right 92%, so the model is overconfident at both ends, but
+    mapping the raw value onto the observed rate changes net by -0.5%: the charge rule is
+    flat in `p_covered` near 0 and the limit gate at 2/3 is far from both ends. Left out.
+27. **The acceptance limit is the 1/3 quantile of our measured accuracy, not a Bayes update on
+    the opponent's charge.** Review losses over games 1 to 8 were 28243 EUR, against 30696 for
+    submitting `b = 0` on everything: the reviewing was worth less than blanket rejection. Two
+    causes, both in the old `limit`. The opponent charge model was fitted on our own paid
+    transactions only (`fit.py` skipped `amount <= 0`, which is exactly every fraud charge that
+    got rejected), so `charge_bias` came out at -0.86 where the uncensored mean over all 322
+    incoming charges is +0.07; and the conjugate form divides that bias by `1 - w`, so `b` rose
+    to 1.0 to 1.16x the calibrated median and rose further as sigma grew. With the service shift
+    of +0.51 on top, `b` sat near twice the raw median (game 5 item 7: median 400, `b` 772,
+    `t < 180`, five fraud charges paid).
+
+    Now `log b = log median - spread * Phi^-1((2/3) / p_covered)`, where `spread` is the rms of
+    `log(t / median)` over every reviewed item: 0.76 over games 1 to 8, against a reported sigma
+    of 0.4 to 0.5. Leave-one-game-out that is 25693 EUR of losses, 2550 better than what we
+    submitted and 5000 better than rejecting everything. `c2f/fit.py` and the opponent charge
+    model are deleted; `Opponents` survives only for the charge rule's limit mixture.
+
+    The spread is capped at `SIGMA_MAX` before it floors the estimate's own sigma, because the
+    charge grid is fragile at wide sigma: raising the floor from 0.5 to 0.76 costs about 18k of
+    income over eight games while saving 2.7k of cost. The limit gets the uncapped value.
 
 ## 2026-08-22, prediction experiments
 
-22. **Monte Carlo pricing and a two-state HMM are opt-in until benchmarked on reviewed
+28. **Monte Carlo pricing and a two-state HMM are opt-in until benchmarked on reviewed
     games.** The Monte Carlo policy directly optimizes the game payoff over deterministic
     Sobol draws of coverage, fair value and opponent behavior, including the uncovered
     point mass that the analytic limit rule omits. The HMM forecasts persistent conservative
     and aggressive field regimes from per-game opponent fits. The live defaults remain the
     proven analytic and pooled policies; both experiments fall back safely with sparse data.
 
-23. **The simulator gives every team its own RNG stream and a graded coverage belief.** With
+29. **The simulator gives every team its own RNG stream and a graded coverage belief.** With
     one shared stream in field order, a team's slot was worth several net points, so the first
     Monte Carlo comparison measured position rather than policy. And `p_covered` was only ever
     0 or 1, which is the one case in which the two pricing policies agree, so the harness could
@@ -116,15 +176,18 @@ Append-only log of decisions and why. Date, decision, reason, alternative reject
     coverage beliefs are calibrated posteriors. Rejected: keeping the old harness and adding a
     separate coverage experiment, which would leave two benchmarks disagreeing.
 
-24. **The HMM forecast declines rather than extrapolating from one game.** Six observations
+30. **The HMM forecast declines rather than extrapolating from one game.** Six observations
     cannot support two states; an outlier game became a regime whose transition row was still
     the symmetric prior, so the forecast averaged towards it (2.55 from seven games at 0.1 and
     one at 5.0). `forecast` returns None below two expected games per state and `fit_hmm` keeps
     the pooled fit. Rejected: clamping the forecast to the observed range, which hides that the
     two-regime story was never supported.
 
-25. **Experiment switches are validated before the case starts.** `C2F_PRICING` was read after
+31. **Experiment switches are validated before the case starts.** `C2F_PRICING` was read after
     the LLM assessment, so a typo aborted the run mid-window with the budget already spent, and
     `C2F_OPPONENT_MODEL` was validated inside the opponent-fit `try`, where a typo silently fell
     back to default opponents instead of the working pooled fit. Both are now checked at the top
     of `run_case`, and the run record logs the model actually used rather than the request.
+    Superseded in part by decision 27: the live run no longer fits opponents at all, so
+    `C2F_OPPONENT_MODEL` and `fit.py` are offline research tooling, exercised by the simulator
+    and the tests but not by the case pipeline.

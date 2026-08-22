@@ -2,6 +2,7 @@
 
 import base64
 import os
+import threading
 import time
 from pathlib import Path
 
@@ -18,8 +19,30 @@ MIME = {"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "webp": "
 GEMINI_TRIES = 4  # paid tier now; retry 503s briefly before falling back to Luna
 
 calls: list[dict] = []  # one record per LLM call: model, label, tokens, seconds
+# The assessment fires three calls at once. Building the client lazily without a lock let all
+# three build one, and the two that lost the race were garbage collected mid-flight, closing
+# their transport: "Cannot send a request, as the client has been closed". Two of the three
+# calls then fell back to Luna, which triples the latency (game 8: 25.9 s against 8.8 s for
+# the call that survived) and prices goods about twice the expert (docs/bench.md).
+_lock = threading.Lock()
 _gemini: genai.Client | None = None
 _openai: OpenAI | None = None
+
+
+def gemini_client() -> genai.Client:
+    global _gemini
+    with _lock:
+        if _gemini is None:
+            _gemini = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
+        return _gemini
+
+
+def openai_client() -> OpenAI:
+    global _openai
+    with _lock:
+        if _openai is None:
+            _openai = OpenAI(api_key=os.environ["OPENAI_KEY"])
+        return _openai
 
 
 def structured[T: BaseModel](
@@ -57,9 +80,7 @@ def structured[T: BaseModel](
 
 
 def _gemini_call(instructions, text, schema, image_paths, effort, model=MODEL):
-    global _gemini
-    if _gemini is None:
-        _gemini = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
+    client = gemini_client()
     parts: list = [text]
     for path in image_paths:
         suffix = Path(path).suffix.lstrip(".").lower()
@@ -73,7 +94,7 @@ def _gemini_call(instructions, text, schema, image_paths, effort, model=MODEL):
     )
     for i in range(GEMINI_TRIES):
         try:
-            r = _gemini.models.generate_content(model=model, contents=parts, config=config)
+            r = client.models.generate_content(model=model, contents=parts, config=config)
             break
         except errors.APIError as e:
             if e.code not in (429, 503) or i == GEMINI_TRIES - 1:
@@ -94,15 +115,13 @@ def _gemini_call(instructions, text, schema, image_paths, effort, model=MODEL):
 
 
 def _openai_call(instructions, text, schema, image_paths, effort, model=FALLBACK):
-    global _openai
-    if _openai is None:
-        _openai = OpenAI(api_key=os.environ["OPENAI_KEY"])
+    client = openai_client()
     content: list[dict] = [{"type": "input_text", "text": text}]
     for path in image_paths:
         data = base64.b64encode(Path(path).read_bytes()).decode()
         suffix = Path(path).suffix.lstrip(".").lower()
         content.append({"type": "input_image", "image_url": f"data:{MIME[suffix]};base64,{data}"})
-    r = _openai.responses.parse(
+    r = client.responses.parse(
         model=model,
         instructions=instructions,
         input=[{"role": "user", "content": content}],

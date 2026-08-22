@@ -20,7 +20,7 @@ from zlib import crc32
 import numpy as np
 from scipy.stats import norm
 
-from c2f.models import Estimate, Opponents
+from c2f.models import Estimate
 from c2f.strategies import BENCHMARKS, Strategy, model, monte_carlo, uncovered_to_zero
 
 CAP_FACTOR = 4.0
@@ -92,16 +92,12 @@ def run(teams: list[Team], rounds: int = 200, items: int = 8, seed: int = 0) -> 
     return {k: v / n_pairs for k, v in net.items()}
 
 
-TIGHT = Opponents(charge_bias=-0.1, charge_sigma=0.15, limit_bias=-0.1, limit_sigma=0.15)
-
-FAIR_ONLY = Opponents(limit_bias=-1.0, limit_sigma=0.05)  # assume nobody accepts fraud
-
 FIELD = [
     Team("model s=0.10", 0.10, 0.05, uncovered_to_zero(model())),
     Team("model s=0.20", 0.20, 0.05, uncovered_to_zero(model())),
+    Team("model s=0.20 accurate", 0.20, 0.05, uncovered_to_zero(model(0.2))),
+    Team("model s=0.20 humble", 0.20, 0.05, uncovered_to_zero(model(0.8))),
     Team("MC model s=0.20", 0.20, 0.05, uncovered_to_zero(monte_carlo())),
-    Team("model s=0.20 tight opp", 0.20, 0.05, uncovered_to_zero(model(TIGHT))),
-    Team("model s=0.20 fair only", 0.20, 0.05, uncovered_to_zero(model(FAIR_ONLY))),
     Team("model s=0.20 claims 0.30", 0.20, 0.05, uncovered_to_zero(model()), sigma_claimed=0.30),
     Team("model s=0.20 claims 0.10", 0.20, 0.05, uncovered_to_zero(model()), sigma_claimed=0.10),
     Team("model s=0.30", 0.30, 0.10, uncovered_to_zero(model())),

@@ -14,7 +14,7 @@ import numpy as np
 from scipy.stats import norm, qmc
 
 from c2f.models import Estimate, Opponents, Submission
-from c2f.pricing import CHARGE_MIN_P_COVERED, LIMIT_MIN_P_COVERED, STATED_LIMIT_MARGIN
+from c2f.pricing import CHARGE_MIN_P_COVERED, REJECT_BELOW, STATED_LIMIT_MARGIN
 
 SAMPLES = 4096
 CHARGE_GRID = 320
@@ -65,7 +65,7 @@ def _limit(est: Estimate, true_t: np.ndarray, opponent_charge: np.ndarray) -> fl
         return 0.0
     # Same safety rule as the analytic policy: a fair charge of exactly t is never rejected.
     # Below the cutoff the sampler decides, with the stated value as the covered-case t.
-    if est.stated_value and est.p_covered >= LIMIT_MIN_P_COVERED:
+    if est.stated_value and est.p_covered >= REJECT_BELOW:
         return round(est.stated_value * (1 + STATED_LIMIT_MARGIN), 2)
 
     positive = opponent_charge > 0

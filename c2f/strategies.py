@@ -10,7 +10,7 @@ from scipy.stats import lognorm
 
 from c2f.models import Estimate, Opponents
 from c2f.monte_carlo import decide as decide_monte_carlo
-from c2f.pricing import charge, limit
+from c2f.pricing import DEFAULT_SPREAD, charge, limit
 
 Strategy = Callable[[Estimate], tuple[float, float]]
 
@@ -41,10 +41,9 @@ def greedy(est: Estimate) -> tuple[float, float]:
     return 1.3 * est.median, est.median
 
 
-def model(opp: Opponents | None = None) -> Strategy:
-    """Expected-value rules from docs/math.md with an opponent model."""
-    o = opp or Opponents()
-    return lambda est: (charge(est, o), limit(est, o))
+def model(spread: float = DEFAULT_SPREAD) -> Strategy:
+    """Expected-value rules from docs/math.md, with our measured price accuracy."""
+    return lambda est: (charge(est), limit(est, spread))
 
 
 def monte_carlo(opp: Opponents | None = None) -> Strategy:

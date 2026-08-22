@@ -5,7 +5,9 @@ t bounds (t_lo = highest fair charge by anyone, t_hi = lowest fraud charge) and 
 incoming charge with its verdict. A strategy maps (case, items) to Estimates; we price them
 with the live pricing rule and settle against the real field:
 
-  income  16 a if a <= t_lo (fair, everyone pays), 0 if a >= t_hi (fraud), 8 a in between
+  income  16 a P_fair + 16 a r(a) (1 - P_fair), where P_fair is 1 if a <= t_lo, 0 if
+          a >= t_hi and 0.5 in between, and r(a) is the share of reviewers that pay a fraud
+          charge of that size on that item, fitted on the other games (c2f.accept)
   cost    per incoming charge x: x if x <= b (accepted), 1.5 x if fair and rejected, else 0
 
 No calibration shift is applied, so the numbers measure the raw assessment. Raw LLM outputs
@@ -22,9 +24,11 @@ import math
 import time
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
+from functools import lru_cache
 from pathlib import Path
+from statistics import median
 
-from c2f import calibrate, llm, variants
+from c2f import accept, calibrate, llm, variants
 from c2f import case as case_io
 from c2f.extract import extract
 from c2f.models import Estimate
@@ -55,16 +59,61 @@ def covered_truth(it: dict) -> bool | None:
     return None
 
 
-def settle(it: dict, a: float, b: float) -> tuple[float, float, str]:
-    t_lo, t_hi = it["t_lo"], it["t_hi"]
-    if a <= 0:
-        income, tag = 0.0, "zero"
-    elif a <= t_lo:
-        income, tag = N_OPP * a, "fair"
-    elif t_hi is not None and a >= t_hi:
-        income, tag = 0.0, "FRAUD"
-    else:
-        income, tag = N_OPP * a / 2, "unknown"
+def price_level(it: dict) -> float:
+    """What the field thought the item was worth: median of the other teams' charges.
+
+    The anchor for how plausible a charge looks to a reviewer. Falls back to the t bounds
+    when nobody charged anything on the item.
+    """
+    charges = [x["a"] for x in it["incoming"] if x["a"]]
+    if charges:
+        return float(median(charges))
+    return it["t_hi"] or it["t_lo"] or 0.0
+
+
+@lru_cache(maxsize=1)
+def bound_ratio() -> float:
+    """Geometric mean of t_hi / t_lo over items where both bounds are known.
+
+    Twelve of 61 reviewed items were never charged high enough to be rejected, so they have
+    no upper bound. Crediting half the income for any charge above t_lo there would reward
+    arbitrarily large charges, so the missing bound is filled with t_lo times this ratio.
+    """
+    ratios = [
+        math.log(it["t_hi"] / it["t_lo"])
+        for g in truth().values()
+        for it in g["items"]
+        if it["t_lo"] > 0 and it["t_hi"]
+    ]
+    return math.exp(sum(ratios) / len(ratios)) if ratios else 2.0
+
+
+def p_fair(it: dict, a: float) -> float:
+    """Probability that a charge a is at or below t, from the bounds the field revealed.
+
+    Certain below t_lo, impossible at or above t_hi, log-linear in between. An item nobody
+    was ever paid for (t_lo = 0) counts as uncovered: no charge on it can be fair.
+    """
+    t_lo = it["t_lo"]
+    if a <= 0 or t_lo <= 0:
+        return 0.0
+    if a <= t_lo:
+        return 1.0
+    t_hi = it["t_hi"] or t_lo * bound_ratio()
+    if a >= t_hi:
+        return 0.0
+    return 1.0 - math.log(a / t_lo) / math.log(t_hi / t_lo)
+
+
+def settle(it: dict, a: float, b: float, field: accept.Field) -> tuple[float, float, str]:
+    """Income and cost of charging a and accepting up to b on one reviewed item.
+
+    A fair charge is paid by every reviewer. A fraud charge is paid by the share of the
+    field whose limit clears it, which falls as the charge leaves the item's price level.
+    """
+    p = p_fair(it, a)
+    tag = "zero" if a <= 0 else "fair" if p >= 0.999 else "FRAUD" if p <= 0.001 else "unknown"
+    income = N_OPP * a * (p + field.rate(a, price_level(it)) * (1 - p))
     cost = 0.0
     for x in it["incoming"]:
         if x["a"] is None:
@@ -76,7 +125,7 @@ def settle(it: dict, a: float, b: float) -> tuple[float, float, str]:
     return income, cost, tag
 
 
-def score(game: dict, ests: list[Estimate]) -> dict:
+def score(game: dict, ests: list[Estimate], field: accept.Field) -> dict:
     subs = {s.position: s for s in decide(ests)}
     by_pos = {e.position: e for e in ests}
     rows, income, cost, pay = [], 0.0, 0.0, 0.0
@@ -84,7 +133,7 @@ def score(game: dict, ests: list[Estimate]) -> dict:
     log_err = []
     for it in game["items"]:
         e, s = by_pos[it["position"]], subs[it["position"]]
-        inc, c, tag = settle(it, s.charge, s.limit)
+        inc, c, tag = settle(it, s.charge, s.limit, field)
         # cost that any reviewer pays: accepted fair charges; subtract to isolate mistakes
         base = sum(x["a"] for x in it["incoming"] if x["a"] and x["verdict"] == "fair")
         income += inc
@@ -163,7 +212,7 @@ def run(strategy: str, game: dict, rep: int) -> dict:
         "seconds": seconds,
         "llm_calls": llm.drain_calls(),
         "estimates": [e.model_dump() for e in ests],
-        "score": score(game, ests),
+        "score": score(game, ests, accept.fit(exclude_game=game["game_id"])),
     }
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(rec, indent=1))
@@ -184,7 +233,8 @@ def report(strats: list[str], games: dict[int, dict], calibrated: bool = False) 
                 if calibrated:
                     cal = calibrate.calibration(exclude_game=gid)
                     ests = [cal.apply(e) for e in ests]
-                sc = score(games[gid], ests)  # rescore, cached score may be stale
+                # rescore: the cached score may be stale
+                sc = score(games[gid], ests, accept.fit(exclude_game=gid))
                 bias = sum(sc["log_err"]) / len(sc["log_err"]) if sc["log_err"] else float("nan")
                 fraud = sum(row["tag"] == "FRAUD" for row in sc["rows"])
                 print(
