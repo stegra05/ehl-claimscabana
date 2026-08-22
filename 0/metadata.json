@@ -1,0 +1,79 @@
+{
+  "cli_version": "0.10.2",
+  "checkpoint_id": "01M0MFW688CXG633DYK7XPFBXZ",
+  "session_id": "42187fb0-255d-4b29-ada5-8f7226996b80",
+  "strategy": "manual-commit",
+  "created_at": "2026-08-22T10:22:23.221574Z",
+  "branch": "steffen/challenge-setup",
+  "checkpoints_count": 2,
+  "files_touched": [
+    ".env.example",
+    ".github/workflows/ci.yml",
+    "AGENTS.md",
+    "README.md",
+    "c2f/__init__.py",
+    "c2f/models.py",
+    "c2f/pricing.py",
+    "pyproject.toml",
+    "tests/test_pricing.py",
+    "uv.lock"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-fable-5",
+  "turn_id": "396c238cd9f7",
+  "checkpoint_transcript_start": 76,
+  "transcript_lines_at_start": 76,
+  "compact_transcript_start": 11,
+  "token_usage": {
+    "input_tokens": 901,
+    "cache_creation_tokens": 13334,
+    "cache_read_tokens": 351163,
+    "output_tokens": 8138,
+    "api_call_count": 5
+  },
+  "session_metrics": {
+    "turn_count": 2
+  },
+  "initial_attribution": {
+    "calculated_at": "2026-08-22T10:22:23.164153Z",
+    "agent_lines": 0,
+    "agent_removed": 0,
+    "human_added": 0,
+    "human_modified": 0,
+    "human_removed": 5,
+    "total_committed": 0,
+    "total_lines_changed": 5,
+    "agent_percentage": 0,
+    "metric_version": 2
+  },
+  "prompt_attributions": [
+    {
+      "checkpoint_number": 1,
+      "user_lines_added": 996,
+      "user_lines_removed": 5,
+      "agent_lines_added": 0,
+      "agent_lines_removed": 0,
+      "user_added_per_file": {
+        ".claude/hooks/format.sh": 10,
+        ".claude/hooks/git-guard.sh": 28,
+        ".claude/hooks/lint-on-stop.sh": 14,
+        ".claude/settings.json": 27,
+        ".claude/settings.local.json": 13,
+        ".env.example": 2,
+        ".github/workflows/ci.yml": 6,
+        "AGENTS.md": 15,
+        "README.md": 15,
+        "c2f/models.py": 32,
+        "c2f/pricing.py": 33,
+        "leak.txt": 1,
+        "pyproject.toml": 33,
+        "tests/test_pricing.py": 24,
+        "uv.lock": 743
+      },
+      "user_removed_per_file": {
+        ".github/workflows/ci.yml": 3,
+        "README.md": 2
+      }
+    }
+  ]
+}
