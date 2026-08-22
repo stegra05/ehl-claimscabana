@@ -14,7 +14,7 @@ PRICES = Path(__file__).resolve().parent.parent / "data" / "prices.csv"
 # LLM intervals are overconfident (docs/research.md); widen them and never go below a floor.
 SIGMA_INFLATION = 1.5
 SIGMA_MIN = 0.2
-SIGMA_MAX = 0.8
+SIGMA_MAX = 0.5
 Z90 = 1.2816  # 10% / 90% quantiles of a normal
 
 INSTRUCTIONS = """You are a senior insurance claims expert (property, motor, theft, liability)
@@ -65,7 +65,7 @@ def assess(case: Case, items: list[LineItem]) -> list[Estimate]:
         f"LINE ITEMS:\n{chr(10).join(i.model_dump_json() for i in items)}\n\n"
         f"MARKET PRICES (gross EUR, trade,item,unit,low,median,high):\n{price_table()}"
     )
-    result = structured(INSTRUCTIONS, text, Assessment, photos, effort="high", label="assess")
+    result = structured(INSTRUCTIONS, text, Assessment, photos, effort="low", label="assess")
     by_pos = {a.position: a for a in result.items}
     return [to_estimate(by_pos[i.position]) for i in items]
 

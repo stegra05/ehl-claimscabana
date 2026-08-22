@@ -59,3 +59,13 @@ Append-only log of decisions and why. Date, decision, reason, alternative reject
     `1.5a`. Now `a = 420`, `b = 424.20`. The 1% margin means accepting a fraud of up to 4.20
     over `t`, which is cheap next to the penalty. Replaces the earlier `value_stated` sigma
     floor of 0.05 (decision 6).
+15. **Thinking level low for the live assessment, three Gemini models raced (3.7, 3.6, 3.5).**
+    On three synthetic samples low took 3 to 12 s, medium and high 10 to 38 s, with the same
+    coverage decisions and similar prices. 3.7 and 3.6 both returned 503 at the same time
+    once; with three models and five retries each no sample failed. `SIGMA_MAX` lowered to
+    0.5: at 0.8 the lognormal tail pushed `a` above `b`.
+16. **Synthetic sample cases in `samples/`** (contents cap and deductible, German water damage
+    with an unaffected room, car glass with an unrelated item) exercise coverage, stated
+    caps and craftsman pricing without the API: `uv run python -m c2f.run sample samples/<dir>`.
+    Verified: balcony exclusion, unaffected room, 800 EUR device cap and stated 89 EUR value
+    all handled. Deductibles are not applied per item; unclear how the organizers treat them.

@@ -59,6 +59,7 @@ Hard constraint: proposal for `a` and `b` within 20 seconds of case release, sub
 Pipeline (`c2f/`): `case.py` decrypt and load, `extract.py` LLM call 1 (line items), `assess.py` LLM call 2 (coverage and price quantiles, combined with `data/prices.csv`), `pricing.py` turns the belief into `a` and `b`, `api.py` key and submit (`docs/API_HANDBOOK.md`), `run.py` CLI. Every LLM call is metered; each run appends to `out/runs.jsonl`, summarized by `uv run python -m c2f.insights`. Model via `C2F_MODEL` (default `gemini-3.7-flash`, thinking level high, key `GEMINI_API_KEY`).
 
 ```bash
+uv run python -m c2f.run sample samples/car_glass   # synthetic case, no API
 uv run python -m c2f.run case 0 --dry        # test game: key, decrypt, extract, assess, price, no submit
 uv run python -m c2f.run case 0              # same, then auto-submit
 uv run python -m c2f.run play                # live loop over all scheduled games, auto-submit

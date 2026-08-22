@@ -12,10 +12,10 @@ from pydantic import BaseModel
 
 load_dotenv()
 MODEL = os.environ.get("C2F_MODEL", "gemini-3.7-flash")
-FALLBACK_MODEL = os.environ.get("C2F_FALLBACK_MODEL", "gemini-3.6-flash")
-# Both models are called concurrently; the first successful answer wins. Gemini 3.7 returns
-# 503 under load, and the one-minute window leaves no room for sequential retries.
-RACE = [MODEL, FALLBACK_MODEL]
+# All models are called concurrently; the first successful answer wins. Gemini 3.7 and 3.6
+# return 503 under load, and the one-minute window leaves no room for sequential retries.
+RACE = [MODEL, "gemini-3.6-flash", "gemini-3.5-flash"]
+RETRIES = 5
 MIME = {"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "webp": "image/webp"}
 
 _client: genai.Client | None = None
@@ -72,7 +72,7 @@ def structured[T: BaseModel](
 
 def _race(parts: list, config: types.GenerateContentConfig) -> tuple[str, object]:
     def call(model: str):
-        for _ in range(2):
+        for _ in range(RETRIES):
             try:
                 return model, client().models.generate_content(
                     model=model, contents=parts, config=config
@@ -81,7 +81,7 @@ def _race(parts: list, config: types.GenerateContentConfig) -> tuple[str, object
                 if e.code not in (429, 503):
                     raise
                 print(f"{model}: {e.code}")
-                time.sleep(0.5)
+                time.sleep(1.0)
         raise RuntimeError(f"{model}: unavailable")
 
     with ThreadPoolExecutor(len(RACE)) as pool:

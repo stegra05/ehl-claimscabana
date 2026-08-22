@@ -1,6 +1,7 @@
 """CLI for the live game.
 
   uv run python -m c2f.run case <game_id> [--dry]       key, decrypt, extract, assess, price, submit
+  uv run python -m c2f.run sample <dir>                  local case directory, no API, no submit
   uv run python -m c2f.run play [--from <game_id>]      loop: wait for each game start, then run it
   uv run python -m c2f.run override <game_id> <pos> <a> <b>   resubmit one item, rest unchanged
 
@@ -28,12 +29,14 @@ OUT = Path("out")
 RUNS = OUT / "runs.jsonl"
 
 
-def run_case(game_id: int, dry: bool) -> None:
+def run_case(game_id: int, dry: bool, local_dir: Path | None = None) -> None:
     t0 = time.perf_counter()
-    case_id = f"case_{game_id:02d}"
-    key = wait_for_key(game_id)
-    files = case_io.decrypt(CASES / f"{case_id}.zip", key, OUT / case_id / "files")
-    case = case_io.load(files, case_id)
+    case_id = local_dir.name if local_dir else f"case_{game_id:02d}"
+    if local_dir is None:
+        key = wait_for_key(game_id)
+        local_dir = case_io.decrypt(CASES / f"{case_id}.zip", key, OUT / case_id / "files")
+    case = case_io.load(local_dir, case_id)
+    (OUT / case_id).mkdir(parents=True, exist_ok=True)
     items = extract(case)
     estimates = assess(case, items)
     opp = opponents(game_id)
@@ -143,6 +146,8 @@ def main() -> None:
     c = sub.add_parser("case")
     c.add_argument("game_id", type=int)
     c.add_argument("--dry", action="store_true")
+    sm = sub.add_parser("sample")
+    sm.add_argument("dir", type=Path)
     pl = sub.add_parser("play")
     pl.add_argument("--from", dest="start_from", type=int, default=1)
     o = sub.add_parser("override")
@@ -153,6 +158,8 @@ def main() -> None:
     args = p.parse_args()
     if args.cmd == "case":
         run_case(args.game_id, args.dry)
+    elif args.cmd == "sample":
+        run_case(0, dry=True, local_dir=args.dir)
     elif args.cmd == "play":
         play(args.start_from)
     else:
