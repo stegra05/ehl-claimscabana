@@ -85,3 +85,11 @@ def test_team_is_hardcoded_not_configurable():
 
     assert "team" not in inspect.signature(fetch_transactions).parameters
     assert eval_client.TEAM == "Codacabana"
+
+
+def test_dry_run_is_off_by_default():
+    """Fixture replay must be opt-in: any caller that forgets the flag talks to the live
+    endpoint rather than silently folding canned rows into the estimator."""
+    import inspect
+
+    assert inspect.signature(fetch_transactions).parameters["dry_run"].default is False

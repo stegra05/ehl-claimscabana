@@ -432,3 +432,30 @@ def test_open_stores_uses_given_paths(tmp_path):
     assert item_store.path == tmp_path / "items.csv"
     assert bucket_store.path == tmp_path / "buckets.csv"
     assert txn_log.path == tmp_path / "transactions.csv"
+
+
+def test_production_ingest_hits_the_live_endpoint(tmp_path, monkeypatch):
+    """The hardcoded rows in c2f/bucket_estimator.py's demo block and tests/fixtures are
+    replay material only. With dry_run left at its default, ingest_game must reach the
+    leaderboard endpoint for the real game id, our team, page 1."""
+    seen = []
+
+    class FakeResponse:
+        status_code = 200
+
+        def json(self):
+            return {"items": [], "page": 1, "page_size": 100, "total": 0, "total_pages": 1}
+
+    def spy(url, **kwargs):
+        seen.append((url, kwargs.get("params")))
+        return FakeResponse()
+
+    monkeypatch.setattr(eval_ingest.eval_client.requests, "get", spy)
+    item_store, bucket_store, txn_log = make_stores(tmp_path)
+
+    ingest_game(2, item_store, bucket_store, txn_log, ingested_path=tmp_path / "ingested.json")
+
+    assert len(seen) == 1
+    url, params = seen[0]
+    assert url.endswith("/leaderboard/api/transactions")
+    assert params == {"game_id": 2, "team": "Codacabana", "page": 1, "page_size": 100}
