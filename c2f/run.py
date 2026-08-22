@@ -40,14 +40,18 @@ class Clock:
 
     def __init__(self) -> None:
         self.t0 = self.last = time.perf_counter()
+        self.stages: list[dict] = []
 
     def step(self, msg: str) -> None:
         now = time.perf_counter()
         say(f"{msg}  (+{now - self.last:.1f}s, {now - self.t0:.1f}s total)")
+        self.stages.append(
+            {"label": msg, "delta": round(now - self.last, 2), "total": round(now - self.t0, 2)}
+        )
         self.last = now
 
 
-def run_case(game_id: int, dry: bool, local_dir: Path | None = None) -> None:
+def run_case(game_id: int, dry: bool, local_dir: Path | None = None) -> dict:
     clock = Clock()
     case_id = local_dir.name if local_dir else f"case_{game_id:02d}"
     say(f"=== game {game_id} ({case_id}){' DRY RUN' if dry else ''} ===")
@@ -85,6 +89,7 @@ def run_case(game_id: int, dry: bool, local_dir: Path | None = None) -> None:
         "game_id": game_id,
         "dry": dry,
         "seconds_total": round(time.perf_counter() - clock.t0, 2),
+        "stages": clock.stages,
         "llm_calls": llm.drain_calls(),
         "opponents": opp.model_dump(),
         "calibration": cal.as_dict(),
@@ -101,6 +106,7 @@ def run_case(game_id: int, dry: bool, local_dir: Path | None = None) -> None:
         f"game {game_id} done: {record['seconds_total']}s, {tokens} tokens, "
         f"{len(subs)} items, total charge {total_a:.2f} EUR, submitted={not dry}, logged to {RUNS}"
     )
+    return record
 
 
 def opponents(game_id: int) -> Opponents:

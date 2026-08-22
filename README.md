@@ -43,7 +43,7 @@ On the next commit, link the agent session context to the commit. Expected confi
 
 ## Running the project
 
-Python 3.12+, managed with [uv](https://docs.astral.sh/uv/). Frontend comes later.
+Python 3.12+, managed with [uv](https://docs.astral.sh/uv/). Pitch dashboard in `web/`.
 
 ```bash
 uv sync                                  # install deps incl. dev tools
@@ -90,3 +90,27 @@ Strategies and benchmarks in `strategies.py`, tournament simulator in `simulate.
 
 - Claude Code / Codex: repo rules live in `AGENTS.md` (`CLAUDE.md` points to it).
 - Discord is the central communication channel of the event.
+
+## Pitch dashboard
+
+`web/` is the demo frontend for the pitch. It serves no other purpose and nothing in the case
+pipeline depends on it.
+
+```bash
+uv run uvicorn c2f.web:app --port 8000
+```
+
+Three views: **Result** (live KPIs and the income/costs balance), **Case file** (a played case
+as an annotated invoice, with the clause behind every coverage call and the sixty second
+clock), **Decision engine** (sliders driving `pricing.charge` and `pricing.limit` live).
+
+Notes:
+
+- The leaderboard API sends no CORS headers, so the browser cannot call it directly. `c2f/web.py`
+  proxies it, caches for five seconds and keeps the last good response in `out/web_cache.json`.
+  If the network dies mid-pitch the page serves cached numbers with a staleness stamp.
+- Case documents are never committed. `web/fixtures/*.json` holds only our own outputs and
+  points at a folder under `cases/`; the policy text and invoice renders are read from disk at
+  request time and simply do not appear if that folder is absent.
+- "Run this case now" runs the real pipeline (parse, assess, calibrate, price, no submission).
+  It needs `GEMINI_API_KEY` in `.env` and disables itself with an explanation when there is none.

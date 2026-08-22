@@ -20,9 +20,29 @@ def decrypt(zip_path: Path, password: str, out_dir: Path) -> Path:
     return out_dir
 
 
+def render_pages(case_dir: Path, dpi: int = 110) -> list[Path]:
+    """Render every invoice page to _pages/pageN.png and return them in order.
+
+    Done once at decrypt time so nothing downstream has to rasterise the PDF again.
+    """
+    pdf = next(p for p in case_dir.rglob("*") if p.suffix.lower() == ".pdf")
+    renders = case_dir / "_pages"
+    renders.mkdir(exist_ok=True)
+    out = []
+    for i, page in enumerate(pymupdf.open(pdf)):
+        path = renders / f"page{i + 1}.png"
+        page.get_pixmap(dpi=dpi).save(path)
+        out.append(path)
+    return out
+
+
 def load(case_dir: Path, case_id: str | None = None) -> Case:
     """Read policy, description, invoice text, and render invoice pages plus photos to PNGs."""
-    files = {p.name.lower(): p for p in case_dir.rglob("*") if p.is_file()}
+    # Skip _pages: those are our own renders, and globbing them back in would send every
+    # page to the model twice on any second load of the same case.
+    files = {
+        p.name.lower(): p for p in case_dir.rglob("*") if p.is_file() and p.parent.name != "_pages"
+    }
     pdf = next(p for n, p in files.items() if n.endswith(".pdf"))
     doc = pymupdf.open(pdf)
     text = "\n\n".join(page.get_text() for page in doc)

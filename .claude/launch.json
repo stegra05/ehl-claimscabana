@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "pitch",
+      "runtimeExecutable": "uv",
+      "runtimeArgs": ["run", "uvicorn", "c2f.web:app", "--port", "8000"],
+      "port": 8000
+    }
+  ]
+}

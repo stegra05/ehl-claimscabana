@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Codacabana | Automated claims adjudication</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2316463c'/%3E%3Crect x='9' y='7' width='14' height='18' rx='2' fill='%23ffffff'/%3E%3Crect x='12' y='12' width='8' height='1.6' fill='%2316463c'/%3E%3Crect x='12' y='16' width='8' height='1.6' fill='%238adcab'/%3E%3Crect x='12' y='20' width='5' height='1.6' fill='%23c2564a'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="shell">
+
+  <aside class="rail">
+    <div class="wordmark"><i></i><div>Codacabana<span>Claims adjudication</span></div></div>
+    <nav>
+      <p class="navlabel">Overview</p>
+      <button data-view="result" aria-current="true">Result</button>
+      <p class="navlabel">Evidence</p>
+      <button data-view="case">Case file</button>
+      <button data-view="engine">Decision engine</button>
+    </nav>
+    <div class="railcard">
+      <b id="feed-state"><span class="dot"></span>Connecting</b>
+      <span id="feed-games"></span>
+    </div>
+  </aside>
+
+  <main class="main">
+
+    <!-- ============ RESULT ============ -->
+    <section class="view" id="view-result">
+      <header>
+        <p class="eyebrow">Live from the tournament</p>
+        <h1>Every claim priced twice, by machine, in under ten seconds.</h1>
+        <p class="lede">We issue the invoice and we review it. The same engine plays both sides
+          against sixteen other teams, on cases it has never seen, with no human in the loop.
+          This is the running balance.</p>
+      </header>
+
+      <div class="hero">
+        <p class="hero-label">Net result across every case scored so far</p>
+        <div class="hero-row">
+          <div class="hero-big num" id="net">&mdash;</div>
+          <span class="pill up" id="last-case"></span>
+          <div class="hero-side">
+            <p class="hero-label">Standing</p>
+            <div id="rank-strip"></div>
+          </div>
+        </div>
+        <p class="hero-sub"><span id="margin"></span> &middot; <span id="rank"></span></p>
+      </div>
+
+      <section class="card">
+        <div class="card-head">
+          <div>
+            <h2>Net result, game by game</h2>
+            <p class="card-note">Each case is scored against every other team in both roles.</p>
+          </div>
+        </div>
+        <div class="flow">
+          <div id="chart-games"></div>
+          <div id="money"></div>
+        </div>
+      </section>
+
+      <div class="cardgrid2">
+        <section class="card">
+          <h2>Every claim we reviewed</h2>
+          <p class="card-note">What the engine did when it was the insurer.</p>
+          <div id="chart-review"></div>
+        </section>
+
+        <section class="card">
+          <h2>Every invoice we issued</h2>
+          <p class="card-note">What the other side did when we were the contractor.</p>
+          <div id="chart-issue"></div>
+        </section>
+      </div>
+
+      <section class="card">
+        <h2>Time to decide a case</h2>
+        <p class="card-note">Against the sixty seconds between the case unlocking and the
+          submission deadline. No case has been touched by a person.</p>
+        <div id="chart-time"></div>
+      </section>
+    </section>
+
+    <!-- ============ CASE FILE ============ -->
+    <section class="view" id="view-case" hidden>
+      <header>
+        <p class="eyebrow">Case file</p>
+        <h1 id="case-title">Loading</h1>
+        <p class="lede" id="case-headline"></p>
+      </header>
+
+      <div class="case-bar">
+        <label class="search" for="case-search">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.4 10.4 14 14"/></svg>
+          <input id="case-search" type="search" placeholder="Find a case" autocomplete="off"
+                 aria-label="Find a case by number">
+        </label>
+        <button class="chip toggle" id="only-run" aria-pressed="false">Only with results</button>
+        <span class="case-count" id="case-count"></span>
+        <button class="chip run" id="run-now">Run this case now</button>
+      </div>
+
+      <div class="case-strip">
+        <button class="scroll-btn" id="scroll-back" aria-label="Scroll cases left">&lsaquo;</button>
+        <div class="case-track" id="case-track"></div>
+        <button class="scroll-btn" id="scroll-fwd" aria-label="Scroll cases right">&rsaquo;</button>
+      </div>
+
+      <section class="card docstrip">
+        <h2>What the engine read</h2>
+        <p class="card-note">Every document in the case. Click one to read it.</p>
+        <div id="doc-pages"></div>
+      </section>
+
+      <div class="card clock" id="clock">
+        <div class="clock-scale">
+          <div class="clock-budget"></div>
+          <div class="clock-used" id="clock-used"></div>
+          <div id="clock-stages"></div>
+        </div>
+        <div class="clock-legend">
+          <span>Key released</span>
+          <span class="clock-now" id="clock-now"></span>
+          <span>Submission deadline, 60 s</span>
+        </div>
+        <div class="stage-log" id="stage-log"></div>
+      </div>
+
+      <div class="sheet-wrap">
+        <div class="card sheet">
+          <div class="sheet-head">
+            <h2 id="sheet-title">Invoice</h2>
+            <span class="meta" id="sheet-meta"></span>
+          </div>
+          <div class="cols">
+            <span>Pos</span><span>Line item and coverage decision</span>
+            <span>Fair value</span><span class="r">Charge a</span><span class="r">Limit b</span>
+          </div>
+          <div id="lines"></div>
+        </div>
+
+        <div class="aside">
+          <div class="card">
+            <h3>What we submitted</h3>
+            <dl class="tally" id="tally"></dl>
+          </div>
+          <div class="card">
+            <h3>Loss description</h3>
+            <div class="scroller"><p id="doc-desc">Not on this machine.</p></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ DECISION ENGINE ============ -->
+    <section class="view" id="view-engine" hidden>
+      <header>
+        <p class="eyebrow">Decision engine</p>
+        <h1>The model reads the policy. The maths sets the price.</h1>
+        <p class="lede">The assessment returns a belief about the fair value of a line, never a
+          single number. Two rules turn that belief into money: charge where expected income
+          peaks, and accept only while the line is more likely fair than not by two to one.
+          Move the belief and watch both move.</p>
+      </header>
+
+      <div class="grid2">
+        <div class="card">
+          <svg id="engine-plot" viewBox="0 0 620 300" width="100%" role="img"
+               aria-label="Belief about fair value with charge and limit marked"></svg>
+          <div class="outs">
+            <div class="a"><span>Charge a</span><b id="out-a">&mdash;</b></div>
+            <div class="b"><span>Limit b</span><b id="out-b">&mdash;</b></div>
+            <div><span>80% interval</span><b class="num" id="out-i" style="font-size:19px">&mdash;</b></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="controls">
+            <div class="ctl">
+              <label for="s-median">Median fair value<b><span id="v-median"></span> EUR</b></label>
+              <input type="range" id="s-median" min="20" max="1500" step="10" value="300">
+            </div>
+            <div class="ctl">
+              <label for="s-sigma">Uncertainty sigma<b id="v-sigma"></b></label>
+              <input type="range" id="s-sigma" min="0.1" max="0.8" step="0.01" value="0.35">
+            </div>
+            <div class="ctl">
+              <label for="s-cov">Probability the line is covered<b id="v-cov"></b></label>
+              <input type="range" id="s-cov" min="0" max="1" step="0.01" value="1">
+            </div>
+            <div class="ctl">
+              <label for="s-lim">How loosely counterparties accept<b id="v-lim"></b></label>
+              <input type="range" id="s-lim" min="0.1" max="0.9" step="0.01" value="0.3">
+            </div>
+          </div>
+
+          <p class="eyebrow" style="margin:30px 0 10px">Why the threshold is two thirds</p>
+          <table class="quad">
+            <thead><tr><th></th><th>Line is fair</th><th>Line is inflated</th></tr></thead>
+            <tbody>
+              <tr><th>Accept</th>
+                <td><b>Pay a</b>The correct outcome.</td>
+                <td class="bad"><b>Pay a</b>The whole charge leaks out.</td></tr>
+              <tr><th>Reject</th>
+                <td class="bad"><b>Pay 1.5 a</b>A wrongful rejection costs half again.</td>
+                <td><b>Pay nothing</b>The correct outcome.</td></tr>
+            </tbody>
+          </table>
+          <p class="lede" style="font-size:13px;margin-top:12px">Being wrong about a fair line
+            costs 0.5 a. Being wrong about an inflated one costs a. Rejecting is only worth it
+            below one chance in three, not one in two.</p>
+        </div>
+      </div>
+    </section>
+
+  </main>
+</div>
+<div class="lightbox" id="lightbox" hidden>
+  <button class="lightbox-close" id="lightbox-close" aria-label="Close">Close</button>
+  <img id="lightbox-img" alt="">
+</div>
+<script src="/app.js"></script>
+</body>
+</html>

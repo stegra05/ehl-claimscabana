@@ -1,0 +1,214 @@
+{
+ "name": "game2",
+ "title": "Surge damage to TV and speakers",
+ "case_dir": "cases/cases/case_02",
+ "source": "played",
+ "headline": "Every coverage call matched the ground truth the tournament revealed afterwards.",
+ "seconds_total": 4.11,
+ "tokens": 12204,
+ "stages": [
+  {
+   "label": "decryption key received",
+   "total": 0.1
+  },
+  {
+   "label": "case decrypted",
+   "total": 0.1
+  },
+  {
+   "label": "documents loaded, 3 images",
+   "total": 0.1
+  },
+  {
+   "label": "7 line items extracted",
+   "total": 0.1
+  },
+  {
+   "label": "coverage and price assessed",
+   "total": 4.0
+  },
+  {
+   "label": "priced against the opponent model",
+   "total": 4.0
+  },
+  {
+   "label": "submitted",
+   "total": 4.1
+  }
+ ],
+ "items": [
+  {
+   "position": 1,
+   "description": "Speaker system (surge damaged)",
+   "quantity": 1,
+   "unit": "pcs"
+  },
+  {
+   "position": 2,
+   "description": "Shipping",
+   "quantity": 1,
+   "unit": "pcs"
+  },
+  {
+   "position": 3,
+   "description": "Installation",
+   "quantity": 1,
+   "unit": "hrs"
+  },
+  {
+   "position": 4,
+   "description": "TV set",
+   "quantity": 1,
+   "unit": "pcs"
+  },
+  {
+   "position": 5,
+   "description": "Property and liability damage to electronics",
+   "quantity": 1,
+   "unit": "pcs"
+  },
+  {
+   "position": 6,
+   "description": "Property and liability damage to electronics - service order",
+   "quantity": 1,
+   "unit": "pcs"
+  },
+  {
+   "position": 7,
+   "description": "Vehicle costs",
+   "quantity": 1,
+   "unit": "pcs"
+  }
+ ],
+ "priced": [
+  {
+   "position": 1,
+   "p_covered": 1.0,
+   "median": 350,
+   "sigma": 0.43,
+   "stated_value": null,
+   "kind": "service",
+   "reasoning": "Covered under clause 2.3.3 / 4.2.4 (overvoltage damage to entertainment/audio-visual equipment caused by lightning/surge).",
+   "trade": "elektro",
+   "verdict": "fair",
+   "t_lo": 310
+  },
+  {
+   "position": 2,
+   "p_covered": 0.0,
+   "median": 25,
+   "sigma": 0.5,
+   "stated_value": null,
+   "kind": "service",
+   "reasoning": "Explicitly excluded under clause 7.1.8(b) (carriage, freight, delivery, dispatch charges for replacement property are not indemnified).",
+   "trade": "allgemein",
+   "verdict": "zero",
+   "t_lo": null
+  },
+  {
+   "position": 3,
+   "p_covered": 0.0,
+   "median": 80,
+   "sigma": 0.29,
+   "stated_value": null,
+   "kind": "service",
+   "reasoning": "Explicitly excluded under clause 7.1.8(c) (fitting, mounting, installing, connecting, commissioning or setting up replacement property are not indemnifiable repair costs).",
+   "trade": "elektro",
+   "verdict": "zero",
+   "t_lo": null
+  },
+  {
+   "position": 4,
+   "p_covered": 1.0,
+   "median": 650,
+   "sigma": 0.39,
+   "stated_value": null,
+   "kind": "service",
+   "reasoning": "Covered under clause 2.3.3 / 4.2.4 (TV damaged by lightning-induced overvoltage surge).",
+   "trade": "elektro",
+   "verdict": "fair",
+   "t_lo": 555
+  },
+  {
+   "position": 5,
+   "p_covered": 0.0,
+   "median": 100,
+   "sigma": 0.5,
+   "stated_value": null,
+   "kind": "service",
+   "reasoning": "Excluded under clause 3.1.4, 3.1.5, and 7.1.8(f) (liability risks and ongoing service/warranty arrangements combining liability and property are excluded).",
+   "trade": "elektro",
+   "verdict": "zero",
+   "t_lo": null
+  },
+  {
+   "position": 6,
+   "p_covered": 0.0,
+   "median": 60,
+   "sigma": 0.5,
+   "stated_value": null,
+   "kind": "service",
+   "reasoning": "Excluded under clause 3.1.5 and 7.1.8(f) (charges for placing, registering, or administering service/warranty/liability arrangements are non-indemnifiable).",
+   "trade": "elektro",
+   "verdict": "zero",
+   "t_lo": null
+  },
+  {
+   "position": 7,
+   "p_covered": 0.0,
+   "median": 35,
+   "sigma": 0.43,
+   "stated_value": null,
+   "kind": "service",
+   "reasoning": "Excluded under clause 7.1.8(d) and 11.2 because the attendance charge is on the building-services provider's invoice where all associated underlying work/charges are non-indemnifiable.",
+   "trade": "allgemein",
+   "verdict": "zero",
+   "t_lo": null
+  }
+ ],
+ "submission": [
+  {
+   "position": 1,
+   "charge": 286.99,
+   "limit": 301.05
+  },
+  {
+   "position": 2,
+   "charge": 0.0,
+   "limit": 0.0
+  },
+  {
+   "position": 3,
+   "charge": 0.0,
+   "limit": 0.0
+  },
+  {
+   "position": 4,
+   "charge": 532.98,
+   "limit": 569.42
+  },
+  {
+   "position": 5,
+   "charge": 0.0,
+   "limit": 0.0
+  },
+  {
+   "position": 6,
+   "charge": 0.0,
+   "limit": 0.0
+  },
+  {
+   "position": 7,
+   "charge": 0.0,
+   "limit": 0.0
+  }
+ ],
+ "outcome": {
+  "rank": 2,
+  "field": 17,
+  "income": 33066,
+  "costs": 9270,
+  "net": 23797,
+  "leader": 38239
+ }
+}
