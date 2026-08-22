@@ -2,6 +2,7 @@
 
 import base64
 import os
+import threading
 import time
 from pathlib import Path
 
@@ -18,8 +19,30 @@ MIME = {"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "webp": "
 GEMINI_TRIES = 4  # paid tier now; retry 503s briefly before falling back to Luna
 
 calls: list[dict] = []  # one record per LLM call: model, label, tokens, seconds
+# The assessment fires three calls at once. Building the client lazily without a lock let all
+# three build one, and the two that lost the race were garbage collected mid-flight, closing
+# their transport: "Cannot send a request, as the client has been closed". Two of the three
+# calls then fell back to Luna, which triples the latency (game 8: 25.9 s against 8.8 s for
+# the call that survived) and prices goods about twice the expert (docs/bench.md).
+_lock = threading.Lock()
 _gemini: genai.Client | None = None
 _openai: OpenAI | None = None
+
+
+def gemini_client() -> genai.Client:
+    global _gemini
+    with _lock:
+        if _gemini is None:
+            _gemini = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
+        return _gemini
+
+
+def openai_client() -> OpenAI:
+    global _openai
+    with _lock:
+        if _openai is None:
+            _openai = OpenAI(api_key=os.environ["OPENAI_KEY"])
+        return _openai
 
 
 def structured[T: BaseModel](
@@ -29,13 +52,20 @@ def structured[T: BaseModel](
     image_paths: list[str] = (),
     effort: str = "low",
     label: str = "",
+    model: str | None = None,
 ) -> T:
+    """model overrides the default; a gpt-* name goes to OpenAI directly, else Gemini."""
     t0 = time.perf_counter()
-    try:
-        model, parsed, usage = _gemini_call(instructions, text, schema, image_paths, effort)
-    except Exception as e:
-        print(f"{MODEL} failed ({str(e)[:80]}), falling back to {FALLBACK}")
-        model, parsed, usage = _openai_call(instructions, text, schema, image_paths, effort)
+    if model and model.startswith("gpt"):
+        model, parsed, usage = _openai_call(instructions, text, schema, image_paths, effort, model)
+    else:
+        try:
+            model, parsed, usage = _gemini_call(
+                instructions, text, schema, image_paths, effort, model or MODEL
+            )
+        except Exception as e:
+            print(f"{model or MODEL} failed ({str(e)[:80]}), falling back to {FALLBACK}")
+            model, parsed, usage = _openai_call(instructions, text, schema, image_paths, effort)
     calls.append(
         {
             "label": label or schema.__name__,
@@ -49,10 +79,8 @@ def structured[T: BaseModel](
     return parsed
 
 
-def _gemini_call(instructions, text, schema, image_paths, effort):
-    global _gemini
-    if _gemini is None:
-        _gemini = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
+def _gemini_call(instructions, text, schema, image_paths, effort, model=MODEL):
+    client = gemini_client()
     parts: list = [text]
     for path in image_paths:
         suffix = Path(path).suffix.lstrip(".").lower()
@@ -66,7 +94,7 @@ def _gemini_call(instructions, text, schema, image_paths, effort):
     )
     for i in range(GEMINI_TRIES):
         try:
-            r = _gemini.models.generate_content(model=MODEL, contents=parts, config=config)
+            r = client.models.generate_content(model=model, contents=parts, config=config)
             break
         except errors.APIError as e:
             if e.code not in (429, 503) or i == GEMINI_TRIES - 1:
@@ -75,7 +103,7 @@ def _gemini_call(instructions, text, schema, image_paths, effort):
     u = r.usage_metadata
     parsed = r.parsed if isinstance(r.parsed, schema) else schema.model_validate(r.parsed)
     return (
-        MODEL,
+        model,
         parsed,
         {
             "input_tokens": u.prompt_token_count,
@@ -86,17 +114,15 @@ def _gemini_call(instructions, text, schema, image_paths, effort):
     )
 
 
-def _openai_call(instructions, text, schema, image_paths, effort):
-    global _openai
-    if _openai is None:
-        _openai = OpenAI(api_key=os.environ["OPENAI_KEY"])
+def _openai_call(instructions, text, schema, image_paths, effort, model=FALLBACK):
+    client = openai_client()
     content: list[dict] = [{"type": "input_text", "text": text}]
     for path in image_paths:
         data = base64.b64encode(Path(path).read_bytes()).decode()
         suffix = Path(path).suffix.lstrip(".").lower()
         content.append({"type": "input_image", "image_url": f"data:{MIME[suffix]};base64,{data}"})
-    r = _openai.responses.parse(
-        model=FALLBACK,
+    r = client.responses.parse(
+        model=model,
         instructions=instructions,
         input=[{"role": "user", "content": content}],
         text_format=schema,
@@ -106,7 +132,7 @@ def _openai_call(instructions, text, schema, image_paths, effort):
         raise RuntimeError(f"no parsed output: {r.output_text[:300]}")
     u = r.usage
     return (
-        FALLBACK,
+        model,
         r.output_parsed,
         {
             "input_tokens": u.input_tokens,

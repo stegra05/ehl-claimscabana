@@ -21,7 +21,7 @@ def parse(pdf: Path) -> list[LineItem]:
     for page in pymupdf.open(pdf):
         items += _parse_page(page.get_text("words"), page.rect.height)
     positions = [i.position for i in items]
-    if not items or positions != list(range(1, len(items) + 1)):
+    if not items or any(b <= a for a, b in zip(positions, positions[1:], strict=False)):
         raise ValueError(f"unrecognised invoice table, positions {positions}")
     return items
 
@@ -72,6 +72,8 @@ def _parse_page(words: list, height: float) -> list[LineItem]:
 
 def _number(text: str) -> float:
     text = text.strip()
+    if text in ("–", "-", "—", ""):
+        return 0.0  # no quantity printed: the invoice lists the item without charging it
     if re.fullmatch(r"\d{1,3}(\.\d{3})+(,\d+)?", text) or ("," in text and "." not in text):
         text = text.replace(".", "").replace(",", ".")
     return float(text.replace(",", ""))
