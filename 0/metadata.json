@@ -1,0 +1,50 @@
+{
+  "cli_version": "0.10.2",
+  "checkpoint_id": "01M0MDSXN5NVFV8Z5X2D4YWQ98",
+  "session_id": "42187fb0-255d-4b29-ada5-8f7226996b80",
+  "strategy": "manual-commit",
+  "created_at": "2026-08-22T09:46:13.266424Z",
+  "branch": "steffen/challenge-setup",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "README.md",
+    "docs/challenge.md",
+    "docs/quantco-claim-to-fame-slides.pdf",
+    "docs/research.md"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-fable-5",
+  "turn_id": "d8ba08ab5089",
+  "compact_transcript_start": 0,
+  "token_usage": {
+    "input_tokens": 6,
+    "cache_creation_tokens": 50029,
+    "cache_read_tokens": 30715,
+    "output_tokens": 3186,
+    "api_call_count": 2
+  },
+  "initial_attribution": {
+    "calculated_at": "2026-08-22T09:46:13.214266Z",
+    "agent_lines": 80,
+    "agent_removed": 2,
+    "human_added": 0,
+    "human_modified": 0,
+    "human_removed": 0,
+    "total_committed": 80,
+    "total_lines_changed": 82,
+    "agent_percentage": 100,
+    "metric_version": 2
+  },
+  "prompt_attributions": [
+    {
+      "checkpoint_number": 1,
+      "user_lines_added": 7,
+      "user_lines_removed": 0,
+      "agent_lines_added": 0,
+      "agent_lines_removed": 0,
+      "user_added_per_file": {
+        ".claude/settings.local.json": 7
+      }
+    }
+  ]
+}
