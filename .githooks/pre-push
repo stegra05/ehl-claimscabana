@@ -1,0 +1,8 @@
+#!/bin/sh
+# Block pushes to main; everything goes through a PR.
+while read -r _local_ref _local_sha remote_ref _remote_sha; do
+  if [ "$remote_ref" = "refs/heads/main" ]; then
+    echo "Blocked: push to main. Open a PR from a <firstname>/<topic> branch." >&2; exit 1
+  fi
+done
+exit 0
