@@ -5,10 +5,11 @@ from pydantic import BaseModel
 from c2f.llm import structured
 from c2f.models import Case, LineItem
 
-INSTRUCTIONS = """You extract line items from a German craftsman or car repair invoice.
-Return every billable line item in exact document order, 0-based position, nothing else:
-no headers, subtotals, VAT lines, totals, payment terms, or notes.
+INSTRUCTIONS = """You extract line items from an invoice (English or German).
+Return every line item of the ITEMS table in document order with the POS. number exactly as
+printed (1-based). Nothing else: no headers, subtotals, VAT lines, totals, payment terms.
 Rules:
+- quantity is the AMOUNT/Menge column, unit the UNIT/Einheit column.
 - quantity is a number; German formats like "1.234,56" mean 1234.56;
   "2 x 3 m" is quantity 6, unit m.
 - flat-rate items (pauschal, Pauschale) have quantity 1 and unit "psch".
@@ -27,7 +28,8 @@ def extract(case: Case) -> list[LineItem]:
     result = structured(
         INSTRUCTIONS, f"Invoice text layer:\n{case.invoice_text}", Extraction, pages
     )
-    items = result.items
-    for i, item in enumerate(items):
-        item.position = i
+    items = sorted(result.items, key=lambda i: i.position)
+    positions = [i.position for i in items]
+    if positions != list(range(1, len(items) + 1)):
+        raise ValueError(f"unexpected positions {positions}")
     return items

@@ -1,8 +1,4 @@
-"""Game API: decryption key and submission.
-
-The request and response shapes are a guess until API_HANDBOOK.md is available. Everything
-that touches the wire lives here so only this file changes.
-"""
+"""Game API (see cases/API_HANDBOOK.md) and public leaderboard API."""
 
 import os
 
@@ -12,37 +8,38 @@ from dotenv import load_dotenv
 from c2f.models import Submission
 
 load_dotenv()
-BASE_URL = os.environ.get("C2F_API_URL", "https://c2f.public.quantco.cloud")
+BASE_URL = "https://c2f.public.quantco.cloud"
 LEADERBOARD = f"{BASE_URL}/leaderboard/api"
 
 
 def _headers() -> dict[str, str]:
-    return {"Authorization": f"Bearer {os.environ['TEAM_API_KEY']}"}
+    return {"X-API-Key": os.environ["TEAM_API_KEY"]}
 
 
-def decryption_key(case_id: str) -> str:
-    r = requests.get(f"{BASE_URL}/api/cases/{case_id}/key", headers=_headers(), timeout=10)
-    r.raise_for_status()
-    return r.json()["key"]
-
-
-def submit(case_id: str, submissions: list[Submission]) -> dict:
-    payload = {
-        "case_id": case_id,
-        "line_items": [
-            {"line_item_index": s.position, "charge": s.charge, "limit": s.limit}
-            for s in submissions
-        ],
-    }
-    r = requests.post(f"{BASE_URL}/api/submit", json=payload, headers=_headers(), timeout=10)
+def games() -> list[dict]:
+    """All games with id and start_time. Game 0 is the permanent test game."""
+    r = requests.get(f"{BASE_URL}/api/games/list", headers=_headers(), timeout=10)
     r.raise_for_status()
     return r.json()
 
 
-def games() -> list[dict]:
-    r = requests.get(f"{LEADERBOARD}/games", params={"page_size": 1000}, timeout=10)
+def decryption_key(game_id: int) -> str:
+    r = requests.get(f"{BASE_URL}/api/games/{game_id}/key", headers=_headers(), timeout=10)
     r.raise_for_status()
-    return r.json()["items"]
+    return r.json()["decryption_key"]
+
+
+def submit(game_id: int, submissions: list[Submission]) -> list[dict]:
+    """Upsert line items; omitted items stay at 0/0. Index is the invoice position (1-based)."""
+    payload = [
+        {"index": s.position, "charge_price": s.charge, "acceptance_limit": s.limit}
+        for s in submissions
+    ]
+    r = requests.put(
+        f"{BASE_URL}/api/games/{game_id}/submissions", json=payload, headers=_headers(), timeout=10
+    )
+    r.raise_for_status()
+    return r.json()
 
 
 def transactions(game_id: int, team: str) -> list[dict]:
