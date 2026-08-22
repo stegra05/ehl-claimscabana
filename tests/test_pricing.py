@@ -49,3 +49,9 @@ def test_benchmarks_zero_when_uncovered_and_ordered_when_covered():
     for name in ("margin", "quantile"):
         a, b = BENCHMARKS[name](est())
         assert a < 100 < b, name
+
+
+def test_stated_value_is_charged_exactly_and_accepted_with_margin():
+    e = Estimate(position=1, p_covered=1.0, median=420.0, sigma=0.2, stated_value=420.0)
+    assert charge(e) == 420.0
+    assert 420.0 < limit(e) <= 420.0 * 1.02

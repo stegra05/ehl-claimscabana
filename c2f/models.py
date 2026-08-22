@@ -27,6 +27,7 @@ class Estimate(BaseModel):
     p_covered: float
     median: float
     sigma: float  # log-space standard deviation; 0.3 means roughly +-30%
+    stated_value: float | None = None  # the documents state the fair value outright: t is known
     reasoning: str = ""
 
 

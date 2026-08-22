@@ -50,7 +50,7 @@ def test_extract_and_assess_with_mocked_llm(tmp_path, monkeypatch):
                     price_p10=600,
                     price_median=800,
                     price_p90=1000,
-                    value_stated=False,
+                    stated_value=None,
                     trade="boden",
                     reasoning="ok",
                 ),
@@ -60,7 +60,7 @@ def test_extract_and_assess_with_mocked_llm(tmp_path, monkeypatch):
                     price_p10=30,
                     price_median=40,
                     price_p90=60,
-                    value_stated=False,
+                    stated_value=None,
                     trade="allg",
                     reasoning="doubt",
                 ),
@@ -82,7 +82,7 @@ def test_sigma_from_quantiles_is_inflated_and_floored():
             price_p10=70,
             price_median=100,
             price_p90=140,
-            value_stated=False,
+            stated_value=None,
             trade="",
             reasoning="",
         )
@@ -94,10 +94,10 @@ def test_sigma_from_quantiles_is_inflated_and_floored():
             price_p10=98,
             price_median=100,
             price_p90=102,
-            value_stated=True,
+            stated_value=100.0,
             trade="",
             reasoning="",
         )
     )
     assert abs(wide.sigma - math.log(2) / (2 * 1.2816) * 1.5) < 1e-6
-    assert narrow.sigma == assess_mod.SIGMA_MIN_STATED
+    assert narrow.stated_value == 100.0

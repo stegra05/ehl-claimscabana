@@ -50,3 +50,12 @@ Append-only log of decisions and why. Date, decision, reason, alternative reject
 - Whether `t` for repair cases includes VAT exactly as we assume (gross).
 - Retune `SIGMA_MIN` and `SIGMA_INFLATION` once `performance` counters show our wrongful
   reject and fraud-accept rates after a few games.
+
+## 2026-08-22, later
+
+14. **Stated value = known `t`: charge exactly it, accept up to it plus 1%.** Case 0 says the
+    bike is "worth 420 Euros" and the policy pays market value; a symmetric belief around 420
+    gave `b = 411.5`, which would wrongly reject every fair charge of 412 to 420 and cost
+    `1.5a`. Now `a = 420`, `b = 424.20`. The 1% margin means accepting a fraud of up to 4.20
+    over `t`, which is cheap next to the penalty. Replaces the earlier `value_stated` sigma
+    floor of 0.05 (decision 6).
