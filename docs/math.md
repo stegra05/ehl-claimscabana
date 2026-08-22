@@ -138,11 +138,18 @@ posterior was overconfident by more than half, and the limit is where that costs
 | 0.8         | 0.76     | 0.48         |
 | <= 2/3      | any      | 0            |
 
-The analytical rule is followed by a final tail invariant. For an item without an exact
-document value, `b` is capped at EUR 3,000 after every optional post-processor. For an exact
-stated value, the ceiling is the stated value plus the 1% margin. This is a threshold for each
-incoming opponent charge, not an aggregate spend cap: several charges below the threshold can
-still cost far more than EUR 3,000 on one item.
+The analytical rule starts an item without an exact document value at a EUR 3,000 tail
+invariant. Two mandatory post-processors then run. The reviewer controller may propose an
+uplift when rejection losses dominate, and the final adaptive filter decides whether that
+proposal is admissible. Its model ceiling scales with the item's calibrated four-voice median
+and coverage confidence. Its empirical ceiling settles the exact prior incoming charges in the
+same trade, both as absolute EUR limits and as multiples of the historical item medians.
+
+An uplift survives only if at least two prior games exist and it is non-worse in every one of
+them under both representations. This lets repeatedly fair expensive categories move above
+EUR 3,000 while sparse or fraud-heavy categories remain at the production baseline. An exact
+stated value remains bounded to that value plus the 1% margin. These are thresholds for each
+incoming opponent charge, not aggregate spend caps.
 
 The EUR 3,000 constant is a retrospective circuit breaker, not a fitted Bayes parameter. Its
 exact replay gain through game 31 is entirely game 27 and becomes zero when that game is

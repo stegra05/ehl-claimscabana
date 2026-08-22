@@ -5,20 +5,20 @@ from c2f.models import Estimate, Submission
 def inputs():
     return (
         [Submission(position=1, charge=100, limit=250)],
-        [Estimate(position=1, p_covered=1, median=100, sigma=0.2, trade="trocknung")],
+        [Estimate(position=1, p_covered=1, median=250, sigma=0.2, trade="trocknung")],
     )
 
 
-def test_plugins_are_noop_by_default(monkeypatch):
-    monkeypatch.delenv(plugins.ENV, raising=False)
+def test_required_plugins_are_noop_without_a_signal(monkeypatch):
+    monkeypatch.setattr(plugins.reviewer_feedback, "load_history", lambda: [])
     baseline, estimates = inputs()
     result, report = plugins.apply(baseline, estimates)
     assert result == baseline
     assert not report["changed"]
+    assert report["enabled"] == plugins.REQUIRED
 
 
-def test_adaptive_review_is_one_flag_and_keeps_gate(monkeypatch):
-    monkeypatch.setenv(plugins.ENV, plugins.ADAPTIVE_REVIEW)
+def test_adaptive_review_is_mandatory_and_final_filter_is_item_specific(monkeypatch):
     monkeypatch.setattr(
         plugins.reviewer_feedback,
         "load_history",
@@ -26,7 +26,13 @@ def test_adaptive_review_is_one_flag_and_keeps_gate(monkeypatch):
             {
                 "game_id": 1,
                 "items": [
-                    {"trade": "trocknung", "penalty_cost": 4000, "wrong_accept_cost": 1000},
+                    {
+                        "trade": "trocknung",
+                        "median": 250,
+                        "incoming": [{"a": 260, "verdict": "fair"}],
+                        "penalty_cost": 4000,
+                        "wrong_accept_cost": 1000,
+                    },
                     {"trade": "trocknung", "penalty_cost": 0, "wrong_accept_cost": 0},
                     {"trade": "trocknung", "penalty_cost": 0, "wrong_accept_cost": 0},
                 ],
@@ -34,7 +40,13 @@ def test_adaptive_review_is_one_flag_and_keeps_gate(monkeypatch):
             {
                 "game_id": 2,
                 "items": [
-                    {"trade": "trocknung", "penalty_cost": 4000, "wrong_accept_cost": 1000},
+                    {
+                        "trade": "trocknung",
+                        "median": 250,
+                        "incoming": [{"a": 260, "verdict": "fair"}],
+                        "penalty_cost": 4000,
+                        "wrong_accept_cost": 1000,
+                    },
                     {"trade": "trocknung", "penalty_cost": 0, "wrong_accept_cost": 0},
                     {"trade": "trocknung", "penalty_cost": 0, "wrong_accept_cost": 0},
                 ],
@@ -43,18 +55,15 @@ def test_adaptive_review_is_one_flag_and_keeps_gate(monkeypatch):
     )
     baseline, estimates = inputs()
     result, report = plugins.apply(baseline, estimates)
-    assert result[0].limit == 500
+    assert result[0].limit == plugins.adaptive_filter.ceiling(baseline[0], estimates[0])
+    assert 250 < result[0].limit < 300
     assert report["changed"]
-    assert report["changes"] == [{"position": 1, "limit_before": 250.0, "limit_after": 500.0}]
+    assert report["changes"] == [{"position": 1, "limit_before": 250.0, "limit_after": 274.85}]
     assert report["adaptive_review"]["reason"] == "rejections_dominate"
 
 
-def test_unknown_or_broken_plugin_never_interrupts_baseline(monkeypatch):
+def test_broken_controller_never_interrupts_baseline(monkeypatch):
     baseline, estimates = inputs()
-    monkeypatch.setenv(plugins.ENV, "typo")
-    assert plugins.apply(baseline, estimates)[0] == baseline
-
-    monkeypatch.setenv(plugins.ENV, plugins.ADAPTIVE_REVIEW)
     monkeypatch.setattr(
         plugins.reviewer_feedback,
         "load_history",
@@ -66,8 +75,8 @@ def test_unknown_or_broken_plugin_never_interrupts_baseline(monkeypatch):
 
 
 def test_plugin_cannot_bypass_the_final_tail_guard(monkeypatch):
-    baseline, estimates = inputs()
-    monkeypatch.setenv(plugins.ENV, plugins.ADAPTIVE_REVIEW)
+    baseline = [Submission(position=1, charge=100, limit=250)]
+    estimates = [Estimate(position=1, p_covered=1, median=5000, sigma=0.2)]
     monkeypatch.setattr(plugins.reviewer_feedback, "load_history", lambda: [])
     monkeypatch.setattr(
         plugins.reviewer_feedback,
@@ -77,5 +86,5 @@ def test_plugin_cannot_bypass_the_final_tail_guard(monkeypatch):
         ],
     )
     result, report = plugins.apply(baseline, estimates)
-    assert result[0].limit == plugins.pricing.MAX_UNSTATED_LIMIT
-    assert report["changes"][0]["limit_after"] == plugins.pricing.MAX_UNSTATED_LIMIT
+    assert result == baseline
+    assert not report["changed"]

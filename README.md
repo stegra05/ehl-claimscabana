@@ -73,20 +73,18 @@ uv run python -m c2f.review [game_id]        # rebuild verdicts and t bounds for
 uv run python -m c2f.insights                # tokens and latency per model, from the run log
 ```
 
-Optional post-processors leave the production pricing rule unchanged unless explicitly enabled:
+Two mandatory post-processors run after every production pricing decision. `adaptive-review`
+may raise only `b` when recent rejection losses dominate. Its materiality scale comes from the
+game's median incoming charge, and its response scales with each item's baseline and coverage
+confidence instead of fixed EUR 200 to 500 bands or EUR 500 increments. `adaptive-filter` is
+always last. It restores the baseline charges and positions, blocks exposure at coverage at or
+below `2/3`, bounds stated values exactly, and admits an uplift only when at least two prior
+games in the same trade show it is non-worse in both absolute-EUR and price-relative replay.
 
-```bash
-C2F_PLUGINS=adaptive-review uv run python -m c2f.run play
-```
-
-`adaptive-review` changes only `b`. A 3% scout may act after one rejection-dominated game;
-the full response waits for two consecutive games and at least three recent observations in
-the item's own trade, keyed on the `c2f.calibrate` trade buckets. It leaves coverage at or
-below `2/3` untouched, changes only baseline limits from EUR 200 to EUR 500, caps the full
-relative uplift at `2.5x`, and caps the full absolute increase at EUR 500 per item. Every
-activation and no-op decision is written to `out/runs.jsonl` under `plugins`. It never changes
-charges, and if the controller raises, the submission is left exactly as it stood before it ran,
-with the exception type recorded under `plugins.errors`.
+The production EUR 3,000 unstated limit remains the safe starting point. Repeated fair evidence
+may support a higher item-specific ceiling for expensive categories; fraud-heavy or sparse
+categories retain the starting limit. Every activation and no-op is written to `out/runs.jsonl`
+under `plugins`, and an exception falls back to the guarded production baseline.
 
 The two charge multiples in `pricing.py` were selected with `backtest.py`, which settles a candidate `a`/`b` against the charges the field actually sent and received in the reviewed games. `tests/test_backtest.py` alerts when another candidate gains at least EUR 5,000, avoiding churn on a shallow moving optimum. The coverage gate is deliberately *not* the argmax (decision 47), and the limit rule was measured and left alone (decision 45). `accept.py` fits the share of the field that pays a charge above `t`, and both `backtest.py` and `scoreboard.py` settle through it so a sweep and a digest can never disagree. `llm.py` calls `gemini-3.7-flash` with four retries on 429/503 and falls back to `gpt-5.6-luna`. Setting `C2F_TEAM` (our leaderboard team name) is what enables post-game review and calibration.
 

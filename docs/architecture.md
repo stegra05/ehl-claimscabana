@@ -86,8 +86,9 @@ it.
 | `llm.py` | clock | One structured call. Gemini first with retries, OpenAI as fallback. Meters every call. |
 | `calibrate.py` | clock | Fits median shifts and the spread from reviewed games, applies them to the raw estimates. |
 | `pricing.py` | clock | `Estimate` to `Submission`: the charge rule, the limit rule, the tail guard. |
-| `plugins.py` | clock | Opt-in post-processors around an unchanged production policy, gated by `C2F_PLUGINS`. |
-| `reviewer_feedback.py` | clock | The one plugin: a bounded reviewer-limit controller. Only touches `b`. |
+| `plugins.py` | clock | Runs the mandatory reviewer controller and final adaptive safety boundary. |
+| `adaptive_filter.py` | clock | Final item-specific hard filters. Restores positions and `a`, then gates every change to `b`. |
+| `reviewer_feedback.py` | clock | Mandatory bounded reviewer-limit controller. Only proposes changes to `b`. |
 | `models.py` | clock | Pydantic contracts: `LineItem`, `Case`, `Estimate`, `Opponents`, `Submission`. |
 | `paths.py` | clock | Resolves the game and run logs, per call and never at import. |
 | `ui.py` | clock | Terminal formatting: rules, step timings, the pricing table, reasoning. |
@@ -379,8 +380,10 @@ charge we would have sent ourselves was never defensible, and it is worth 1,458 
 over the reviewed games. It is also the coupling that the core report criticises, because a
 high issuer estimate mechanically raises reviewer exposure.
 
-`guard_limits` reapplies the 3,000 EUR tail invariant *after* any plugin, so an optional
-post-processor cannot widen the tail.
+The production rule starts unstated items at the 3,000 EUR tail invariant. The mandatory
+`adaptive_filter` runs after every post-processor. It can admit a higher limit only when two or
+more earlier games in the same trade support the change in both absolute and value-relative
+replay. If that filter raises, `guard_limits` is the fail-closed fallback.
 
 ### The pricing constants, and where each came from
 
@@ -398,37 +401,35 @@ post-processor cannot widen the tail.
 
 ---
 
-## 9. Step 6: plugins
+## 9. Step 6: mandatory plugins
 
 The production rule is the baseline. A plugin may only produce an alternative, and only for
 `b`.
 
 ```mermaid
 flowchart TD
-    B["baseline Submissions from pricing.decide"] --> EN{"C2F_PLUGINS contains adaptive-review?"}
-    EN -->|no| G
-    EN -->|yes| H["reviewer_feedback.load_history"]
+    B["baseline Submissions from pricing.decide"] --> H["reviewer_feedback.load_history"]
     H --> FIT["fit: look at the latest reviewed game"]
-    FIT --> Q1{"penalty + wrong_accept >= 500?"}
+    FIT --> Q1{"loss >= median incoming charge?"}
     Q1 -->|no| NOP["uplift 1.0, reason loss_below_gate"]
     Q1 -->|yes| Q2{"penalty > wrong accepts?"}
     Q2 -->|no| NOP2["uplift 1.0, reason fraud_risk_dominates"]
     Q2 -->|yes| Q3{"2 consecutive such games?"}
     Q3 -->|no| NOP3["uplift 1.0, reason awaiting_confirmation"]
-    Q3 -->|yes| UP["uplift = sqrt(penalty / wrong), capped at 2.5x"]
+    Q3 -->|yes| UP["uplift = 1 + loss balance,<br/>bounded below 2x"]
     UP --> APPLY
     NOP --> SCOUT
     NOP2 --> SCOUT
     NOP3 --> SCOUT
-    SCOUT{"scout: one rejection-dominated game,<br/>penalty/wrong >= 1.2"} -->|yes| APPLY
+    SCOUT{"scout: one material rejection-dominated game"} -->|yes| APPLY
     SCOUT -->|no| G
-    APPLY["per item: only if 200 <= b <= 500 and p_covered > 2/3.<br/>full response needs the item's own trade to signal;<br/>otherwise scout +3%, max +50 EUR.<br/>uplift faded by 3*p_covered - 2"] --> G
-    G["pricing.guard_limits, always"] --> OUT["final Submissions + report into out/runs.jsonl"]
+    APPLY["per item: any positive b with p_covered > 2/3.<br/>full response needs the item's own trade to signal;<br/>otherwise scout +3%.<br/>uplift scales with baseline and coverage"] --> G
+    G["adaptive_filter, always:<br/>restore a and positions; enforce coverage and stated value;<br/>require non-worse replay in every prior same-trade game"] --> OUT["final Submissions + report into out/runs.jsonl"]
 ```
 
 Every activation and every no-op reason is written to the run log under `plugins`. If the
-controller raises, the submission is left exactly as it stood and the exception type is
-recorded under `plugins.errors`.
+controller raises, the adaptive filter still runs. If either stage raises, the guarded
+production baseline is retained and the exception type is recorded under `plugins.errors`.
 
 ---
 
@@ -611,7 +612,6 @@ The committed snapshots are the fallback so a fresh clone can run every harness.
 | `C2F_TEAM` | `run.py`, `review.py` | Enables the between-games review loop. Without it nothing learns. |
 | `C2F_MODEL` | `llm.py` | Default Gemini model, `gemini-3.7-flash`. |
 | `C2F_FALLBACK_MODEL` | `llm.py` | Fallback model, `gpt-5.6-luna`. |
-| `C2F_PLUGINS` | `plugins.py` | Comma-separated opt-in post-processors. Only `adaptive-review` exists. |
 | `EVAL_AUTH_MODE` | `eval_client.py` | `none` or `api_key` for the undocumented transactions endpoint. |
 | `NO_COLOR` | `ui.py` | Disables ANSI colour, as does a non-TTY stdout. |
 

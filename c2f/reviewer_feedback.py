@@ -1,14 +1,14 @@
-"""Optional feedback controller for wrongful rejection losses.
+"""Adaptive feedback controller for wrongful rejection losses.
 
 This module does not modify or replace :mod:`c2f.pricing`. It takes the production
-submissions as an immutable baseline and returns an alternative candidate for offline replay.
-Only the promotion gate in :mod:`c2f.policy_lab` decides whether the candidate is reliable.
+submissions as an immutable baseline and returns a reviewer-only candidate. The mandatory
+filter in :mod:`c2f.adaptive_filter` bounds that candidate before submission.
 """
 
 from __future__ import annotations
 
 import json
-import math
+import statistics
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -16,20 +16,11 @@ from c2f import calibrate
 from c2f.models import Estimate, Submission
 from c2f.paths import games_path
 
-MIN_REVIEW_LOSS = 500.0
-WRONG_ACCEPT_FLOOR = 100.0
-MAX_LIMIT_UPLIFT = 2.5
-MIN_BASE_LIMIT = 200.0
-MAX_BASE_LIMIT = 500.0
-MAX_LIMIT_INCREMENT = 500.0
 REJECT_BELOW = 2 / 3
 MIN_CONSECUTIVE_SIGNALS = 2
 TRADE_WINDOW = 2
 MIN_TRADE_OBSERVATIONS = 3
-SCOUT_MIN_REVIEW_LOSS = 500.0
-SCOUT_MIN_PENALTY_RATIO = 1.2
 SCOUT_UPLIFT = 1.03
-SCOUT_MAX_INCREMENT = 50.0
 
 
 @dataclass(frozen=True)
@@ -41,35 +32,55 @@ class Feedback:
     reason: str
 
 
+def loss_scale(game: dict) -> float:
+    """Typical price of one decision in this game, used instead of a fixed EUR gate."""
+    incoming = [
+        float(charge.get("a") or 0.0)
+        for item in game.get("items", [])
+        for charge in item.get("incoming", [])
+        if float(charge.get("a") or 0.0) > 0
+    ]
+    if incoming:
+        return statistics.median(incoming)
+    losses = [
+        float(item.get("penalty_cost") or 0.0) + float(item.get("wrong_accept_cost") or 0.0)
+        for item in game.get("items", [])
+    ]
+    return statistics.median([loss for loss in losses if loss > 0]) if any(losses) else 0.0
+
+
+def rejection_signal(game: dict) -> tuple[float, float, bool]:
+    penalty = sum(float(item.get("penalty_cost") or 0.0) for item in game["items"])
+    wrong = sum(float(item.get("wrong_accept_cost") or 0.0) for item in game["items"])
+    return penalty, wrong, penalty > wrong and penalty + wrong >= loss_scale(game)
+
+
 def fit(history: list[dict]) -> Feedback:
     """Require repeated evidence, then size the response from the latest game only."""
     informative = [game for game in history if game.get("items")]
     if not informative:
         return Feedback(1.0, 0.0, 0.0, False, "no_history")
     latest = informative[-1]
-    penalty = sum(float(item.get("penalty_cost") or 0.0) for item in latest["items"])
-    wrong = sum(float(item.get("wrong_accept_cost") or 0.0) for item in latest["items"])
-    # A tiny global probe is allowed after one clearly rejection-dominated game. Its gates are
-    # strictly weaker than the full response below, so it never fires when fraud dominates.
-    scout = (
-        penalty + wrong >= SCOUT_MIN_REVIEW_LOSS
-        and penalty / max(wrong, WRONG_ACCEPT_FLOOR) >= SCOUT_MIN_PENALTY_RATIO
-    )
-    if penalty + wrong < MIN_REVIEW_LOSS:
+    penalty, wrong, signal = rejection_signal(latest)
+    # A tiny global probe is allowed after one material rejection-dominated game. Materiality
+    # is the median incoming charge in that game, so it follows the case's own price scale.
+    scout = signal
+    if penalty + wrong < loss_scale(latest):
         return Feedback(1.0, penalty, wrong, scout, "loss_below_gate")
     if penalty <= wrong:
         return Feedback(1.0, penalty, wrong, scout, "fraud_risk_dominates")
     signals = 0
     for game in reversed(informative):
-        game_penalty = sum(float(item.get("penalty_cost") or 0.0) for item in game["items"])
-        game_wrong = sum(float(item.get("wrong_accept_cost") or 0.0) for item in game["items"])
-        if game_penalty + game_wrong < MIN_REVIEW_LOSS or game_penalty <= game_wrong:
+        _, _, game_signal = rejection_signal(game)
+        if not game_signal:
             break
         signals += 1
     if signals < MIN_CONSECUTIVE_SIGNALS:
         return Feedback(1.0, penalty, wrong, scout, "awaiting_confirmation")
-    # The square root responds to a severe imbalance without copying a noisy loss ratio.
-    uplift = min(MAX_LIMIT_UPLIFT, math.sqrt(penalty / max(wrong, WRONG_ACCEPT_FLOOR)))
+    # A bounded loss balance replaces the former fixed EUR denominator and 2.5x cap. It is in
+    # [1, 2), and the final amount still scales per item in apply() and adaptive_filter.py.
+    scale = loss_scale(latest)
+    uplift = 1.0 + (penalty - wrong) / (penalty + wrong + scale)
     return Feedback(uplift, penalty, wrong, scout, "rejections_dominate")
 
 
@@ -108,16 +119,14 @@ def signalling_trades(history: list[dict]) -> set[str]:
     return {
         trade
         for trade, (observations, penalty, wrong) in tallies.items()
-        if observations >= MIN_TRADE_OBSERVATIONS
-        and penalty + wrong >= MIN_REVIEW_LOSS
-        and penalty > wrong
+        if observations >= MIN_TRADE_OBSERVATIONS and penalty > wrong
     }
 
 
 def apply(
     baseline: list[Submission], estimates: list[Estimate], history: list[dict]
 ) -> list[Submission]:
-    """Return a bounded reviewer-only candidate; charges and zero limits never change."""
+    """Return a reviewer-only candidate; charges and zero limits never change."""
     feedback = fit(history)
     signalling = signalling_trades(history) if feedback.uplift > 1 else set()
     estimates_by_position = {estimate.position: estimate for estimate in estimates}
@@ -126,26 +135,23 @@ def apply(
         estimate = estimates_by_position.get(submission.position)
         if (
             estimate is None
-            or submission.limit < MIN_BASE_LIMIT
-            or submission.limit > MAX_BASE_LIMIT
+            or submission.limit <= 0
             or estimate.p_covered <= REJECT_BELOW
         ):
             out.append(submission)
             continue
         # Fade the response to zero as coverage approaches the rejection threshold.
-        coverage_weight = min(1.0, max(0.0, 3 * estimate.p_covered - 2))
+        coverage_weight = min(
+            1.0,
+            max(0.0, (estimate.p_covered - REJECT_BELOW) / (1.0 - REJECT_BELOW)),
+        )
         if calibrate.infer_trade("", estimate.trade) in signalling:
             uplift = feedback.uplift
-            max_increment = MAX_LIMIT_INCREMENT
         elif feedback.scout:
             uplift = SCOUT_UPLIFT
-            max_increment = SCOUT_MAX_INCREMENT
         else:
             out.append(submission)
             continue
-        limit = min(
-            submission.limit * uplift**coverage_weight,
-            submission.limit + max_increment,
-        )
+        limit = submission.limit * uplift**coverage_weight
         out.append(submission.model_copy(update={"limit": round(limit, 2)}))
     return out

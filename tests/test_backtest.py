@@ -111,6 +111,15 @@ def test_the_shipped_policy_beats_what_we_actually_submitted():
     assert backtest.evaluate(rows)["net"] > backtest.replay(rows)["net"]
 
 
+def test_required_plugins_are_non_worse_in_chronological_replay():
+    rows = backtest.load()
+    core = backtest.evaluate_core(rows)
+    final = backtest.evaluate(rows)
+
+    assert final["net"] >= core["net"]
+    assert all(final["per_game"][game] >= net for game, net in core["per_game"].items())
+
+
 @pytest.mark.parametrize(
     ("constant", "alternatives"),
     [

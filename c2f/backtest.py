@@ -26,7 +26,7 @@ import json
 import math
 from dataclasses import dataclass
 
-from c2f import accept, calibrate, pricing
+from c2f import accept, calibrate, plugins, pricing, reviewer_feedback
 from c2f.models import Estimate, LineItem, Submission
 
 # Ratio between the two bounds on the items where both are known, geometric mean over the
@@ -137,7 +137,9 @@ def cost(limit: float, item: Item) -> float:
     return total
 
 
-def shipped(items: list[Item], cal: calibrate.Calibration) -> dict[int, Submission]:
+def shipped(
+    items: list[Item], cal: calibrate.Calibration, history: list[dict] | None
+) -> dict[int, Submission]:
     """What `c2f.pricing.decide` submits for one game, given calibrated estimates.
 
     Priced per game, because `decide` looks at the whole case to spot an uninsured one.
@@ -155,11 +157,13 @@ def shipped(items: list[Item], cal: calibrate.Calibration) -> dict[int, Submissi
         for i in items
         if i.estimate
     ]
-    by_position = {s.position: s for s in pricing.decide(priced, cal.spread)}
+    baseline = pricing.decide(priced, cal.spread)
+    final = plugins.apply(baseline, priced, history)[0] if history is not None else baseline
+    by_position = {s.position: s for s in final}
     return by_position
 
 
-def evaluate(rows: list[Item], policy=None) -> dict:
+def _evaluate(rows: list[Item], policy=None, required_plugins: bool = True) -> dict:
     """Net money of a policy, walked forward: each game is priced by a calibration and a field
     model fitted only on the other games.
 
@@ -167,11 +171,17 @@ def evaluate(rows: list[Item], policy=None) -> dict:
     """
     income_total = cost_total = 0.0
     per_game: dict[int, float] = {}
+    history = reviewer_feedback.load_history()
     for game in sorted({r.game for r in rows}):
         cal = calibrate.calibration(exclude_game=game)
         field = accept.fit(exclude_game=game)
         here = [r for r in rows if r.game == game]
-        default = shipped(here, cal) if policy is None else {}
+        prior_games = (
+            [record for record in history if record["game_id"] < game]
+            if required_plugins
+            else None
+        )
+        default = shipped(here, cal, prior_games) if policy is None else {}
         for item in here:
             if policy is not None:
                 a, b = policy(item, cal)
@@ -188,6 +198,16 @@ def evaluate(rows: list[Item], policy=None) -> dict:
         "net": income_total - cost_total,
         "per_game": per_game,
     }
+
+
+def evaluate(rows: list[Item], policy=None) -> dict:
+    """Evaluate the shipped pipeline, including its mandatory final plugins."""
+    return _evaluate(rows, policy, required_plugins=True)
+
+
+def evaluate_core(rows: list[Item]) -> dict:
+    """Evaluate the production pricing baseline before mandatory plugins."""
+    return _evaluate(rows, required_plugins=False)
 
 
 def replay(rows: list[Item]) -> dict:
@@ -224,7 +244,9 @@ def main() -> None:
     }
     oracle["net"] = oracle["income"] - oracle["cost"]
     report("oracle: a = b = t_lo", oracle, base)
-    report("shipped policy (walk forward)", evaluate(rows), base)
+    core = evaluate_core(rows)
+    report("core policy before mandatory plugins", core, base)
+    report("shipped policy (walk forward)", evaluate(rows), core)
 
 
 if __name__ == "__main__":

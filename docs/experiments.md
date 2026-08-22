@@ -163,7 +163,8 @@ The headline "+41,831 over 27 games" is in-sample and roughly twice the honest n
 | Interval-censored calibration | expanding walk-forward + fixed holdout | **-14,637 to -42,872** expanding, **-15,690 to -16,569** on the holdout | Not activated. The code is retained in `calibrate.py` for replay |
 | Factorized coverage probability | not backtestable | Historical voices only recorded `p_covered` | Cannot be evaluated without rerunning old cases |
 | Contextual risk model (`risk.py`) | `policy_lab.py` walk-forward | No promoted gate on the committed history | Research only |
-| Adaptive-review plugin | `policy_lab.py`, games 1 to 19 | One financially active activation, **+1,038 EUR**, no negative activation. With the 3% scout: five activations, **+1,245 EUR** total, no negative game | Opt-in via `C2F_PLUGINS`. Enabled in game 28 and deliberately made no change |
+| Original adaptive-review plugin | `policy_lab.py`, games 1 to 19 | One financially active activation, **+1,038 EUR**, no negative activation. With the 3% scout: five activations, **+1,245 EUR** total, no negative game | Historical opt-in version. Replaced by the mandatory per-item replay guard. |
+| Mandatory adaptive plugins | chronological replay, 27 games | Five games changed, **99.62 EUR lower review cost**, no negative changed game. Every uplift had to be non-worse in every earlier same-trade game in both absolute and price-relative replay. | Shipped as the final boundary after every pricing decision. |
 
 ---
 
