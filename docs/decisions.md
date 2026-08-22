@@ -191,3 +191,21 @@ Append-only log of decisions and why. Date, decision, reason, alternative reject
     Superseded in part by decision 27: the live run no longer fits opponents at all, so
     `C2F_OPPONENT_MODEL` and `fit.py` are offline research tooling, exercised by the simulator
     and the tests but not by the case pipeline.
+
+## 2026-08-22, game 10
+
+32. **Valuables are priced at the tier the description implies, never discounted on a guess.**
+    Game 10: an "expensive watch" taken in an armed robbery was assessed at 1200 to 1500 EUR
+    (a generic watch, minus a betterment haircut under 7.1.9), then the goods calibration shift
+    cut it to 1072. The field settled `t >= 7225`. Charge 1261 and limit 980 cost about 19.5k in
+    penalties on nine fair charges plus the lost income, the whole gap to the leader. The
+    assessment prompt now reads qualifiers ("expensive", "luxury", "designer") as the price
+    signal, pays the replacement value of what was lost, and does not apply betterment,
+    depreciation or unstated sub-limits to a value it invented. `data/prices.csv` gets a
+    `wertsachen` block with standard, premium and luxury tiers so the model has an anchor to
+    cite. Coverage was right on all six items; this was purely valuation.
+33. **Calibration shifts use the median residual, not the mean.** Two goods items the field
+    settled near zero (games 7 and 8, coverage misses in effect) pulled the mean goods shift to
+    -0.26; the median is +0.02. Service moves from +0.15 to +0.22. Widening sigma instead was
+    rejected: above `SIGMA_MAX` the charge grid bets on fraud income in the tail and charges
+    more, not less (median 1000: sigma 0.5 gives 855, sigma 1.0 gives 1563).

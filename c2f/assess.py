@@ -58,9 +58,10 @@ German. For each line item decide:
    at the replacement value of the item that was actually lost. When no brand, model or
    price is given, the wording of the description is the only price signal: "expensive",
    "luxury", "designer", "premium", "high-end" mean the luxury tier of the price table,
-   not an average item (an "expensive watch" taken in an armed robbery is a 5000 to 15000
-   EUR watch). Do not discount a guessed value for betterment, depreciation or a policy
-   sub-limit whose amount is not stated; the expert pays the full replacement value.
+   not an average item (an "expensive watch" taken in an armed robbery is a 5000 to 10000
+   EUR watch; when in doubt between tiers take the lower one). Do not discount a guessed
+   value for betterment, depreciation or a policy sub-limit whose amount is not stated; the
+   expert pays the full replacement value.
 Be calibrated: the 10-90 interval should contain the true expert value 80% of the time.
 Return one entry per item with the same position numbers."""
 
