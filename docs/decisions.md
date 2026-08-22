@@ -397,3 +397,47 @@ matters as much as what changed.
     prompted from the stale snapshot for the rest of the night. `c2f/paths.py` now resolves
     both logs per call and everything reads through it.
 
+
+58. **Give each invoice line the expert's own earlier verdicts on that line.** The invoice
+    generator reuses its wording: 406 of the 610 reviewed line items repeat a line an earlier
+    case already carried, and the amount the expert accepts for a repeated line barely moves
+    (median max/min of `t_lo` inside a repeated group: 1.14). The prompt was not using that.
+    It carried the last 40 of 480 verdict lines, in game order, with no link to the item being
+    priced, so in game 37 "Room dryer unit" was priced at 72 EUR off a per-day table row
+    although the same expert had paid 359 and 408 for the identical line in games 25 and 35.
+
+    `c2f/recall.py` attaches the three most similar earlier verdicts to each position, scaled
+    by quantity, drawn only from games strictly older than the one being priced. Similarity is
+    a Jaccard overlap of content words with digits stripped, cut at 0.7: below that the
+    retrieved amount is worse than the voices' own guess (median |log| error 0.51 in the 0.5
+    to 0.7 band against 0.23 for the voices), above it far better (0.13). The threshold is
+    flat between 0.6 and 0.8. Retrieval reaches 45% of all items and 48% of the covered ones.
+
+    Two things had to be right for it to pay. The invoice and its evidence belong at the END
+    of the prompt, after the 57,000-character policy and the price table: the same evidence in
+    the middle of the prompt lost 11,039 EUR against putting it last. And an amount only
+    carries over on a service line, which is a rate the expert applies again. A goods line is
+    worth what that particular object was worth, so a single earlier goods verdict is not a
+    price list entry: 6 of 19 such matches are off by a factor of three or more, against 0 of
+    14 where two verdicts agree. Shown the 3000 EUR that game 27 paid on the same wording,
+    the voices priced game 41's "Compensation for robbery damage" at 3000 and the expert had
+    paid the field 11131, worth -72197 in the replay on its own. A goods line seen once now
+    states the coverage fact and withholds the amount, and game 41 returns to 7500.
+
+    Settled by `c2f/bench.py` over the 33 games whose case files are still on disk, rerunning
+    all four voices per variant against the real field:
+
+    | prompt | median &#124;log&#124; error | bias | >600 EUR | crossings | net |
+    | --- | --- | --- | --- | --- | --- |
+    | verdict tail, invoice in the middle | 0.236 | +0.068 | 0.231 | 67 | 305128 |
+    | per-line verdicts, invoice last | 0.146 | +0.000 | 0.131 | 40 | 446206 |
+
+    Better in 18 of 33 games, median +1263 per game, +109319 even without the best game, and
+    the worst game is -6805. The bias going to zero is the second result: the calibration
+    shifts exist to correct a bias the medians no longer have, which is the mechanism that
+    cost game 41 about 120000 EUR when a shift fitted on an older prompt inflated a correct
+    estimate.
+
+    The bench settles without a calibration shift on purpose. The shift is fitted on the old
+    prompt's residuals, so applying it to a new prompt's medians corrects an error that
+    prompt no longer makes.
