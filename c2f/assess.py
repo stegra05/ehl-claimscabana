@@ -18,6 +18,8 @@ SIGMA_MIN = 0.2
 SIGMA_MAX = 0.5
 Z90 = 1.2816  # 10% / 90% quantiles of a normal
 
+last_raw: list[dict] = []  # the LLM's own numbers (p10, p90, trade, reasoning) of the last call
+
 INSTRUCTIONS = """You are a senior insurance claims expert (property, motor, theft, liability)
 reviewing an invoice against a policy and a damage description. Documents may be English or
 German. For each line item decide:
@@ -76,6 +78,7 @@ def assess(case: Case, items: list[LineItem]) -> list[Estimate]:
     )
     result = structured(INSTRUCTIONS, text, Assessment, photos, effort="low", label="assess")
     by_pos = {a.position: a for a in result.items}
+    last_raw[:] = [a.model_dump() for a in result.items]
     return [to_estimate(by_pos[i.position]) for i in items]
 
 

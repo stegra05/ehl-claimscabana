@@ -29,13 +29,20 @@ def structured[T: BaseModel](
     image_paths: list[str] = (),
     effort: str = "low",
     label: str = "",
+    model: str | None = None,
 ) -> T:
+    """model overrides the default; a gpt-* name goes to OpenAI directly, else Gemini."""
     t0 = time.perf_counter()
-    try:
-        model, parsed, usage = _gemini_call(instructions, text, schema, image_paths, effort)
-    except Exception as e:
-        print(f"{MODEL} failed ({str(e)[:80]}), falling back to {FALLBACK}")
-        model, parsed, usage = _openai_call(instructions, text, schema, image_paths, effort)
+    if model and model.startswith("gpt"):
+        model, parsed, usage = _openai_call(instructions, text, schema, image_paths, effort, model)
+    else:
+        try:
+            model, parsed, usage = _gemini_call(
+                instructions, text, schema, image_paths, effort, model or MODEL
+            )
+        except Exception as e:
+            print(f"{model or MODEL} failed ({str(e)[:80]}), falling back to {FALLBACK}")
+            model, parsed, usage = _openai_call(instructions, text, schema, image_paths, effort)
     calls.append(
         {
             "label": label or schema.__name__,
@@ -49,7 +56,7 @@ def structured[T: BaseModel](
     return parsed
 
 
-def _gemini_call(instructions, text, schema, image_paths, effort):
+def _gemini_call(instructions, text, schema, image_paths, effort, model=MODEL):
     global _gemini
     if _gemini is None:
         _gemini = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
@@ -66,7 +73,7 @@ def _gemini_call(instructions, text, schema, image_paths, effort):
     )
     for i in range(GEMINI_TRIES):
         try:
-            r = _gemini.models.generate_content(model=MODEL, contents=parts, config=config)
+            r = _gemini.models.generate_content(model=model, contents=parts, config=config)
             break
         except errors.APIError as e:
             if e.code not in (429, 503) or i == GEMINI_TRIES - 1:
@@ -75,7 +82,7 @@ def _gemini_call(instructions, text, schema, image_paths, effort):
     u = r.usage_metadata
     parsed = r.parsed if isinstance(r.parsed, schema) else schema.model_validate(r.parsed)
     return (
-        MODEL,
+        model,
         parsed,
         {
             "input_tokens": u.prompt_token_count,
@@ -86,7 +93,7 @@ def _gemini_call(instructions, text, schema, image_paths, effort):
     )
 
 
-def _openai_call(instructions, text, schema, image_paths, effort):
+def _openai_call(instructions, text, schema, image_paths, effort, model=FALLBACK):
     global _openai
     if _openai is None:
         _openai = OpenAI(api_key=os.environ["OPENAI_KEY"])
@@ -96,7 +103,7 @@ def _openai_call(instructions, text, schema, image_paths, effort):
         suffix = Path(path).suffix.lstrip(".").lower()
         content.append({"type": "input_image", "image_url": f"data:{MIME[suffix]};base64,{data}"})
     r = _openai.responses.parse(
-        model=FALLBACK,
+        model=model,
         instructions=instructions,
         input=[{"role": "user", "content": content}],
         text_format=schema,
@@ -106,7 +113,7 @@ def _openai_call(instructions, text, schema, image_paths, effort):
         raise RuntimeError(f"no parsed output: {r.output_text[:300]}")
     u = r.usage
     return (
-        FALLBACK,
+        model,
         r.output_parsed,
         {
             "input_tokens": u.input_tokens,
