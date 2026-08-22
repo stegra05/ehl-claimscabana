@@ -14,6 +14,9 @@ const CLAY = "#c2564a";
 const FAINT = "#9b9f9f";
 const DIM = "#75797b";
 
+// Both key names work; c2f/llm.py reads whichever the machine already has.
+const NO_KEY = "No model key on this machine. Set GEMINI_API_KEY or OPEN_AI_API_KEY in .env.";
+
 const $ = (id) => document.getElementById(id);
 const eur = (n) => Math.round(n).toLocaleString("en-US");
 const pct = (n) => (100 * n).toFixed(1) + "%";
@@ -35,6 +38,8 @@ document.querySelectorAll(".rail nav button").forEach((btn) => {
 });
 
 function show(name) {
+  // The rail collapses to icons on the engine view; the stylesheet keys off this.
+  document.querySelector(".shell").dataset.view = name;
   document.querySelectorAll(".rail nav button").forEach((b) =>
     b.setAttribute("aria-current", String(b.dataset.view === name)));
   document.querySelectorAll(".view").forEach((v) =>
@@ -42,6 +47,9 @@ function show(name) {
   if (!loaded.has(name) && loaders[name]) {
     loaded.add(name);
     loaders[name]();
+  } else if (name === "engine") {
+    // The rail is narrower here, so the graph is wider than when it was last drawn.
+    drawWires();
   }
 }
 
@@ -217,7 +225,7 @@ loaders.case = async () => {
   runBtn.disabled = !canRun;
   runBtn.title = canRun
     ? "Parse, assess and price this case from scratch, right now."
-    : "Needs a model key: set GEMINI_API_KEY in .env.";
+    : NO_KEY;
   runBtn.addEventListener("click", runNow);
 
   $("case-search").addEventListener("input", drawChips);
@@ -553,43 +561,476 @@ function strip(e, s, scale) {
   </svg>`;
 }
 
-/* ---------------- decision engine ---------------- */
+/* ---------------- decision engine: the pipeline, live ---------------- */
 
-const sliders = { median: "s-median", sigma: "s-sigma", cov: "s-cov", lim: "s-lim" };
+/* One source of truth for the picture: the grid slot of every component and the edges between
+   them. It mirrors c2f/run.py, so a step that moves in the code moves here and nowhere else. */
+const NODES = [
+  { id: "policy", col: 1, row: 1, label: "Policy", sub: "policy.txt", pick: ".txt,text/plain" },
+  { id: "description", col: 1, row: 2, label: "Loss report", sub: "description.txt",
+    pick: ".txt,text/plain" },
+  { id: "invoice", col: 1, row: 3, label: "Invoice", sub: "invoices.pdf", pick: ".pdf" },
+  { id: "photo", col: 1, row: 4, label: "Loss photo", sub: "optional", pick: "image/*" },
+  { id: "load", col: 2, row: 2, label: "Read documents", sub: "case.load",
+    from: ["policy", "description", "invoice", "photo"] },
+  { id: "extract", col: 3, row: 1, label: "Line items", sub: "invoice.parse", from: ["load"] },
+  { id: "prices", col: 3, row: 3, label: "Market prices", sub: "data/prices.csv" },
+  { id: "lessons", col: 3, row: 4, label: "Past verdicts", sub: "assess.lessons" },
+  { id: "calibration", col: 3, row: 5, label: "Calibration", sub: "calibrate.calibration" },
+  { id: "assess-1", col: 4, row: 1, label: "Assessment 1", sub: "one prompt of three",
+    from: ["load", "extract", "prices", "lessons"] },
+  { id: "assess-2", col: 4, row: 2, label: "Assessment 2", sub: "one prompt of three",
+    from: ["load", "extract", "prices", "lessons"] },
+  { id: "assess-3", col: 4, row: 3, label: "Assessment 3", sub: "one prompt of three",
+    from: ["load", "extract", "prices", "lessons"] },
+  { id: "aggregate", col: 5, row: 1, label: "Combine", sub: "assess.aggregate",
+    from: ["assess-1", "assess-2", "assess-3"] },
+  { id: "caps", col: 5, row: 2, label: "Keyword caps", sub: "assess.apply_caps",
+    from: ["aggregate", "extract"] },
+  { id: "calibrate", col: 5, row: 3, label: "Shift medians", sub: "Calibration.apply",
+    from: ["caps", "calibration"] },
+  { id: "price", col: 6, row: 2, label: "Charge and limit", sub: "pricing.decide",
+    from: ["calibrate"] },
+  { id: "submission", col: 6, row: 3, label: "Submission", sub: "api.submit", from: ["price"] },
+];
 
-loaders.engine = () => {
-  Object.values(sliders).forEach((id) =>
-    $(id).addEventListener("input", () => { paintLabels(); repriceSoon(); }));
-  paintLabels();
-  reprice();
+const INPUTS = NODES.filter((n) => n.pick).map((n) => n.id);
+const node = Object.fromEntries(NODES.map((n) => [n.id, n]));
+const shown = {};        // last event per node, and what the drawer reads
+const upload = {};       // policy and description as text, invoice and photo as File
+let openNode = null;
+let running = false;
+let verdict = "";        // the result line of the last run, kept until something changes
+
+loaders.engine = async () => {
+  $("pipe").insertAdjacentHTML("beforeend", NODES.map(nodeHtml).join(""));
+  $("pipe").querySelectorAll("[data-node]").forEach((btn) =>
+    btn.addEventListener("click", () => inspect(btn.dataset.node)));
+  $("pipe").querySelectorAll("[data-file]").forEach((input) =>
+    input.addEventListener("change", () => take(input.dataset.file, input.files[0])));
+  INPUTS.forEach(dropTarget);
+  $("pipe-run").addEventListener("click", runPipeline);
+  addEventListener("resize", drawWires);
+  drawWires();
+
+  // Without a model key the run cannot happen at all, so say so before anything is uploaded.
+  const { can_run: canRun } = await (await fetch("/api/cases")).json();
+  if (!canRun) {
+    $("pipe-status").textContent = NO_KEY;
+    $("pipe-run").dataset.blocked = "true";
+  }
+  ready();
 };
 
-function paintLabels() {
-  $("v-median").textContent = $("s-median").value;
-  $("v-sigma").textContent = (+$("s-sigma").value).toFixed(2);
-  $("v-cov").textContent = pct(+$("s-cov").value);
-  $("v-lim").textContent = (+$("s-lim").value) < 0.25 ? "tightly"
-    : (+$("s-lim").value) < 0.5 ? "normally" : "loosely";
+function nodeHtml(n) {
+  return `<div class="node" id="node-${n.id}" data-state="idle"
+       style="grid-column:${n.col};grid-row:${n.row}">
+    <button class="nhit" data-node="${n.id}">
+      <b>${n.label}</b>
+      <span class="nsub">${n.sub}</span>
+      <span class="nsum">${n.pick ? "not set" : ""}</span>
+    </button>
+    <span class="nsec num"></span>
+    ${n.pick ? `<label class="npick">Choose
+        <input type="file" accept="${n.pick}" data-file="${n.id}" hidden></label>` : ""}
+  </div>`;
 }
 
-let pending;
-function repriceSoon() {
-  clearTimeout(pending);
-  pending = setTimeout(reprice, 90);
+/* ---- the four inputs ---- */
+
+function dropTarget(id) {
+  const el = $(`node-${id}`);
+  const over = (on) => (e) => { e.preventDefault(); el.classList.toggle("over", on); };
+  el.addEventListener("dragover", over(true));
+  el.addEventListener("dragleave", over(false));
+  el.addEventListener("drop", (e) => {
+    over(false)(e);
+    if (e.dataTransfer.files[0]) take(id, e.dataTransfer.files[0]);
+  });
 }
 
-async function reprice() {
+async function take(id, file) {
+  if (!file) return;
+  // Policy and description are text: read them here so they can also be pasted or edited.
+  upload[id] = id === "policy" || id === "description" ? await file.text() : file;
+  verdict = "";
+  setNode(id, { status: "done", summary: describe(id, file) });
+  if (openNode === id) inspect(id);
+  ready();
+}
+
+function describe(id, file) {
+  const text = upload[id];
+  return typeof text === "string"
+    ? `${file ? file.name + ", " : ""}${text.length.toLocaleString("en-US")} characters`
+    : `${file.name}, ${Math.round(file.size / 1024)} kB`;
+}
+
+function ready() {
+  const missing = ["policy", "description", "invoice"].filter((id) => !upload[id]);
+  const blocked = $("pipe-run").dataset.blocked === "true";
+  $("pipe-run").disabled = running || blocked || missing.length > 0;
+  if (blocked || running) return;
+  if (verdict) {
+    $("pipe-status").textContent = verdict;
+    return;
+  }
+  $("pipe-status").textContent = missing.length
+    ? `Still missing: ${missing.map((id) => node[id].label.toLowerCase()).join(", ")}.`
+    : upload.photo
+      ? "Ready. Four documents in."
+      : "Ready. The photo is optional, the assessment does not use one.";
+}
+
+/* ---- the run ---- */
+
+async function runPipeline() {
+  running = true;
+  verdict = "";
+  $("pipe-run").disabled = true;
+  $("pipe-clock").textContent = "";
+  $("pipe-status").textContent = "Uploading the documents ...";
+  NODES.filter((n) => !n.pick).forEach((n) => setNode(n.id, { status: "idle", summary: "" }));
+
+  try {
+    const res = await fetch("/api/pipeline/run", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        policy: upload.policy,
+        description: upload.description,
+        invoice_pdf: await b64(upload.invoice),
+        image: upload.photo ? await b64(upload.photo) : null,
+        image_name: upload.photo ? upload.photo.name : "photo.png",
+      }),
+    });
+    if (!res.ok) throw new Error((await res.json()).detail || res.statusText);
+    $("pipe-status").textContent = "Running.";
+    await consume(res.body.getReader());
+  } catch (e) {
+    verdict = `Run failed: ${e.message}`;
+  } finally {
+    running = false;
+    ready();
+  }
+}
+
+/* One JSON event per line, so a component lights up the moment it is done rather than when
+   the whole case is. A chunk can end mid-line, so the tail is carried to the next read. */
+async function consume(reader) {
+  const decoder = new TextDecoder();
+  let buffer = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split("\n");
+    buffer = lines.pop();
+    lines.filter(Boolean).forEach((line) => handle(JSON.parse(line)));
+  }
+}
+
+function handle(ev) {
+  if (ev.node !== "*") {
+    setNode(ev.node, ev);
+    if (ev.status === "running") $("pipe-status").textContent = `${node[ev.node].label} ...`;
+    return;
+  }
+  if (ev.status === "error") {
+    // Whatever was in flight is what broke.
+    NODES.filter((n) => shown[n.id] && shown[n.id].status === "running")
+      .forEach((n) => setNode(n.id, { status: "error", summary: ev.message }));
+    verdict = ev.message;
+    $("pipe-status").textContent = verdict;
+    return;
+  }
+  $("pipe-clock").textContent = `${ev.seconds_total.toFixed(2)} s`;
+  verdict = `Decided in ${ev.seconds_total.toFixed(2)} seconds, ${ev.calls} model calls, `
+    + `${ev.tokens.toLocaleString("en-US")} tokens.`;
+  $("pipe-status").textContent = verdict;
+  if (!openNode) inspect("price");
+}
+
+function setNode(id, ev) {
+  const el = $(`node-${id}`);
+  if (!el) return;
+  shown[id] = ev.status === "running" ? { ...ev } : { ...shown[id], ...ev };
+  el.dataset.state = ev.status;
+  el.querySelector(".nsum").textContent = ev.summary || (node[id].pick ? "not set" : "");
+  el.querySelector(".nsec").textContent = ev.seconds != null ? `${ev.seconds.toFixed(2)}s` : "";
+  drawWires();
+  if (openNode === id) inspect(id);
+}
+
+function b64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error(`could not read ${file.name}`));
+    reader.onload = () => resolve(reader.result.split(",")[1]);
+    reader.readAsDataURL(file);
+  });
+}
+
+/* ---- the wires ---- */
+
+/* Edges are drawn from the laid out boxes rather than placed by hand, so the diagram survives
+   a reflow, a new node or a narrower window without anyone moving coordinates. */
+function drawWires() {
+  const pipe = $("pipe");
+  const box = (id) => {
+    const el = $(`node-${id}`);
+    return { l: el.offsetLeft, t: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight };
+  };
+  const paths = NODES.flatMap((n) => (n.from || []).map((src) => {
+    const a = box(src), b = box(n.id);
+    const state = shown[n.id] && shown[n.id].status === "running" ? "flow"
+      : shown[src] && shown[src].status === "done" ? "done" : "idle";
+    const d = a.l + a.w <= b.l
+      ? sideways(a, b)
+      : downwards(a, b);
+    return `<path d="${d}" data-state="${state}"/>`;
+  }));
+  $("wires").setAttribute("width", pipe.clientWidth);
+  $("wires").setAttribute("height", pipe.clientHeight);
+  $("wires").innerHTML = paths.join("");
+}
+
+function sideways(a, b) {
+  const x1 = a.l + a.w, y1 = a.t + a.h / 2, x2 = b.l, y2 = b.t + b.h / 2;
+  const bend = Math.max(16, (x2 - x1) / 2);
+  return `M${x1},${y1}C${x1 + bend},${y1} ${x2 - bend},${y2} ${x2},${y2}`;
+}
+
+function downwards(a, b) {
+  const x1 = a.l + a.w / 2, y1 = a.t + a.h, x2 = b.l + b.w / 2, y2 = b.t;
+  return `M${x1},${y1}C${x1},${y1 + 14} ${x2},${y2 - 14} ${x2},${y2}`;
+}
+
+/* ---- the drawer ---- */
+
+function inspect(id) {
+  openNode = id;
+  $("pipe").querySelectorAll(".node").forEach((el) =>
+    el.classList.toggle("open", el.id === `node-${id}`));
+  const ev = shown[id] || {};
+  $("ins-title").textContent = node[id].label;
+  $("ins-note").textContent = ev.summary || node[id].sub;
+  $("ins-body").innerHTML = (views[id] || views[id.replace(/-\d$/, "-n")] || fallbackView)(
+    ev.detail, ev, id);
+  bindDrawer();
+  if (id === "load") thumbnails();
+  if (id === "price") priceView(ev.detail);
+}
+
+function fallbackView(detail, ev) {
+  if (ev.status === "error") return `<p class="msg" style="color:var(--clay)">${escapeHtml(ev.message || "failed")}</p>`;
+  return detail ? `<pre class="raw">${escapeHtml(JSON.stringify(detail, null, 2))}</pre>`
+    : `<p class="msg">Nothing yet. This component has not run.</p>`;
+}
+
+function tbl(head, rows) {
+  return `<div class="tblwrap"><table class="grid">
+    <thead><tr>${head.map((h, i) => `<th${i ? ' class="r"' : ""}>${h}</th>`).join("")}</tr></thead>
+    <tbody>${rows.map((r) => `<tr>${r.map((c, i) =>
+      `<td${i ? ' class="r num"' : ""}>${c}</td>`).join("")}</tr>`).join("")}</tbody>
+  </table></div>`;
+}
+
+const views = {
+  policy: (d, ev, id) => textView(id, "The conditions of cover, read literally by the model."),
+  description: (d, ev, id) => textView(id, "What happened, in the insured's words."),
+  invoice: () => fileView("invoice", "Every page is rendered at 110 dpi and parsed for its table."),
+  photo: () => fileView("photo", "Kept with the case. The assessment deliberately does not use "
+    + "it: photos carry no item level evidence and pull the prices down."),
+
+  load: (d) => !d ? fallbackView(d, {}) : `
+    <dl class="tally">
+      <dt>Policy</dt><dd>${d.policy_chars.toLocaleString("en-US")} characters</dd>
+      <dt>Loss report</dt><dd>${d.description_chars.toLocaleString("en-US")} characters</dd>
+      <dt>Invoice text layer</dt><dd>${d.invoice_chars.toLocaleString("en-US")} characters</dd>
+      <dt>Pages rendered</dt><dd>${d.pages.length}</dd>
+      <dt>Photos</dt><dd>${d.photos.length}</dd>
+    </dl>
+    <div class="thumbs">${[...d.pages, ...d.photos].map((src, i) => `
+      <button class="thumb" data-src="${src}" aria-label="Enlarge page ${i + 1}">
+        <img src="${src}" alt="Case document ${i + 1}"></button>`).join("")}</div>`,
+
+  extract: (d) => !d ? fallbackView(d, {}) : `
+    <p class="card-note">${d.fallback
+      ? "The table parser could not read this layout, so the model read the pages instead."
+      : "Read deterministically off the PDF table. No model call, no cost, no latency."}</p>
+    ${tbl(["Pos", "Description", "Qty", "Unit"], d.items.map((i) =>
+      [i.position, escapeHtml(i.description), fmtQty(i.quantity), escapeHtml(i.unit || "")]))}`,
+
+  prices: (d) => !d ? fallbackView(d, {}) : `
+    <p class="card-note">Raw market data handed to the prompt, ${d.trades.length} trades:
+      ${d.trades.join(", ")}.</p>
+    <div class="scroller">${tbl(["Trade", "Item", "Unit", "Low", "Median", "High"],
+      d.rows.map((r) => r.split(",").map(escapeHtml)))}</div>`,
+
+  lessons: (d) => !d ? fallbackView(d, {}) : `
+    <p class="card-note">What the same expert decided on earlier, unrelated claims. This is the
+      retrieval step: it moves the net result more than any other line in the prompt.</p>
+    <div class="scroller"><ul class="lessons">${d.lines.map((l) =>
+      `<li>${escapeHtml(l.replace(/^- /, ""))}</li>`).join("")}</ul></div>`,
+
+  calibration: (d) => !d ? fallbackView(d, {}) : `
+    <p class="card-note">Fitted on the games already reviewed: how far our medians sat from the
+      expert's value, and how wide the residuals were.</p>
+    <dl class="tally">
+      ${Object.entries(d.shifts).map(([k, v]) =>
+        `<dt>Shift, ${k}</dt><dd>${v > 0 ? "+" : ""}${(100 * (Math.exp(v) - 1)).toFixed(0)}%</dd>`).join("")}
+      ${Object.entries(d.trade_shifts || {}).map(([k, v]) =>
+        `<dt>Shift, ${k}</dt><dd>${v > 0 ? "+" : ""}${(100 * (Math.exp(v) - 1)).toFixed(0)}%</dd>`).join("")}
+      <dt>Residual spread</dt><dd>${d.spread.toFixed(3)}</dd>
+      <dt>Sigma floor</dt><dd>${d.sigma_floor.toFixed(2)}</dd>
+    </dl>`,
+
+  "assess-n": (d, ev) => !d ? fallbackView(d, ev) : `
+    ${d.call ? `<dl class="tally">
+      <dt>Model</dt><dd>${escapeHtml(d.call.model)}</dd>
+      <dt>Thinking</dt><dd>${escapeHtml(d.call.effort)}</dd>
+      <dt>Tokens in</dt><dd>${(d.call.input_tokens || 0).toLocaleString("en-US")}</dd>
+      <dt>Tokens out</dt><dd>${(d.call.output_tokens || 0).toLocaleString("en-US")}</dd>
+      <dt>Seconds</dt><dd>${(d.call.seconds || 0).toFixed(2)}</dd>
+    </dl>` : ""}
+    <p class="card-note">This one run's own numbers, before the ensemble is combined.</p>
+    ${tbl(["Pos", "Covered", "p10", "Median", "p90", "Trade"], d.items.map((a) => [
+      a.position, pct(a.p_covered), eur(a.price_p10), eur(a.price_median), eur(a.price_p90),
+      escapeHtml(a.trade || ""),
+    ]))}`,
+
+  aggregate: (d) => !d ? fallbackView(d, {}) : `
+    <p class="card-note">Mean coverage, geometric mean median, and a sigma widened by how far
+      the three runs disagreed. Disagreement between runs is uncertainty, so it is priced.</p>
+    ${tbl(["Pos", "Covered", "Median", "Sigma"], d.items.map((e) =>
+      [e.position, pct(e.p_covered), eur(e.median), e.sigma.toFixed(2)]))}`,
+
+  caps: (d) => !d ? fallbackView(d, {}) : `
+    <p class="card-note">Keyword checks the model keeps getting wrong: ancillary fees, drying
+      equipment billed twice, preventive work, and lines with no quantity, which are listed but
+      not claimed. Only the last one caps coverage outright.</p>
+    ${Object.keys(d.flags).length
+      ? `<ul class="lessons">${Object.entries(d.flags).map(([p, f]) =>
+          `<li>Position ${p}: ${f.join(", ")}${d.hard.includes(+p) ? " (capped)" : ""}</li>`).join("")}</ul>`
+      : `<p class="msg">Nothing flagged on this invoice.</p>`}`,
+
+  calibrate: (d) => !d ? fallbackView(d, {}) : `
+    <p class="card-note">Every median moves by the shift fitted on past games, and sigma is
+      floored at the residual spread so the pricing never trusts a belief more than the record
+      says it should.</p>
+    ${tbl(["Pos", "Median before", "Median after", "Sigma"], d.items.map((e) =>
+      [e.position, eur(e.median_before), eur(e.median), e.sigma.toFixed(2)]))}`,
+
+  price: () => `
+    <div class="pricegrid">
+      <div>
+        <svg id="engine-plot" viewBox="0 0 620 300" width="100%" role="img"
+             aria-label="Belief about the fair value of this line, with charge and limit marked"></svg>
+        <div class="outs">
+          <div class="a"><span>Charge a</span><b id="out-a">&mdash;</b></div>
+          <div class="b"><span>Limit b</span><b id="out-b">&mdash;</b></div>
+          <div><span>80% interval</span><b class="num" id="out-i" style="font-size:19px">&mdash;</b></div>
+        </div>
+      </div>
+      <div class="pricelist scroller" id="price-list"></div>
+    </div>
+    <p class="eyebrow" style="margin:26px 0 10px">Why the limit sits at two thirds</p>
+    <table class="quad">
+      <thead><tr><th></th><th>Line is fair</th><th>Line is inflated</th></tr></thead>
+      <tbody>
+        <tr><th>Accept</th>
+          <td><b>Pay a</b>The correct outcome.</td>
+          <td class="bad"><b>Pay a</b>The whole charge leaks out.</td></tr>
+        <tr><th>Reject</th>
+          <td class="bad"><b>Pay 1.5 a</b>A wrongful rejection costs half again.</td>
+          <td><b>Pay nothing</b>The correct outcome.</td></tr>
+      </tbody>
+    </table>
+    <p class="lede" style="font-size:13px;margin-top:12px">Being wrong about a fair line costs
+      0.5 a. Being wrong about an inflated one costs a. Rejecting is only worth it below one
+      chance in three, not one in two, so b is the quantile where the line is still twice as
+      likely fair as not.</p>`,
+
+  submission: (d) => !d ? fallbackView(d, {}) : `
+    <p class="card-note">Exactly what a live run would PUT to the tournament. Nothing was sent
+      from this page.</p>
+    ${tbl(["Pos", "Charge a", "Limit b"], d.submission.map((s) =>
+      [s.position, eur(s.charge), eur(s.limit)]))}`,
+};
+
+function textView(id, note) {
+  const text = upload[id] || "";
+  return `<p class="card-note">${note}</p>
+    <label class="npick">Choose a .txt
+      <input type="file" accept=".txt,text/plain" data-file="${id}" hidden></label>
+    <textarea class="paste" id="paste-${id}" spellcheck="false"
+      placeholder="or paste the text here">${escapeHtml(text)}</textarea>`;
+}
+
+function fileView(id, note) {
+  const file = upload[id];
+  return `<p class="card-note">${note}</p>
+    <label class="npick">${file ? "Replace" : "Choose"} a file
+      <input type="file" accept="${node[id].pick}" data-file="${id}" hidden></label>
+    <p class="msg" style="margin-top:12px">${file
+      ? `${escapeHtml(file.name)}, ${Math.round(file.size / 1024)} kB`
+      : "Nothing chosen yet."}</p>`;
+}
+
+/* The drawer is rewritten on every event, so its controls are bound after each render. */
+function bindDrawer() {
+  $("ins-body").querySelectorAll("[data-file]").forEach((input) =>
+    input.addEventListener("change", () => take(input.dataset.file, input.files[0])));
+  $("ins-body").querySelectorAll(".paste").forEach((area) =>
+    area.addEventListener("input", () => {
+      const id = area.id.replace("paste-", "");
+      upload[id] = area.value;
+      setNode(id, { status: area.value ? "done" : "idle", summary: describe(id, null) });
+      ready();
+    }));
+}
+
+function thumbnails() {
+  $("ins-body").querySelectorAll(".thumb").forEach((btn) =>
+    btn.addEventListener("click", () =>
+      openLightbox(btn.dataset.src, btn.querySelector("img").alt)));
+}
+
+/* The pricing view: one real line item's belief, and the two numbers it turns into. */
+function priceView(d) {
+  if (!d) {
+    $("ins-body").innerHTML = fallbackView(d, {});
+    return;
+  }
+  $("price-list").innerHTML = d.items.map((it, i) => `
+    <button class="priceline" data-i="${i}" aria-pressed="${i === 0}">
+      <b>${it.position}. ${escapeHtml(it.description)}</b>
+      <span>${pct(it.p_covered)} covered, median ${eur(it.median)}</span>
+      <span class="ab">a ${eur(it.charge)} &middot; b ${it.limit > 0 ? eur(it.limit) : "reject"}</span>
+    </button>`).join("");
+  $("price-list").querySelectorAll(".priceline").forEach((btn) =>
+    btn.addEventListener("click", () => {
+      $("price-list").querySelectorAll(".priceline").forEach((b) =>
+        b.setAttribute("aria-pressed", String(b === btn)));
+      drawPrice(d.items[+btn.dataset.i], d.spread);
+    }));
+  if (d.items.length) drawPrice(d.items[0], d.spread);
+}
+
+async function drawPrice(item, spread) {
   const q = new URLSearchParams({
-    median: $("s-median").value,
-    sigma: $("s-sigma").value,
-    p_covered: $("s-cov").value,
-    limit_sigma: $("s-lim").value,
+    median: item.median || 1,
+    sigma: item.sigma,
+    p_covered: item.p_covered,
+    spread: spread,
   });
   const d = await (await fetch(`/api/price?${q}`)).json();
-  $("out-a").textContent = d.a > 0 ? eur(d.a) : "0";
-  $("out-b").textContent = d.b > 0 ? eur(d.b) : "0";
+  $("out-a").textContent = item.charge > 0 ? eur(item.charge) : "0";
+  $("out-b").textContent = item.limit > 0 ? eur(item.limit) : "0";
   $("out-i").textContent = `${eur(d.p10)} – ${eur(d.p90)}`;
-  plot(d);
+  // The curves come from the belief, the two rules come from the run that was just made.
+  plot({ ...d, a: item.charge, b: item.limit });
 }
 
 function plot(d) {

@@ -59,10 +59,7 @@ h1, h2, h3 { margin: 0; font-weight: 600; letter-spacing: -0.015em; }
 
 .wordmark { display: flex; align-items: center; gap: 9px; font-size: 16px; font-weight: 600;
   letter-spacing: -0.02em; padding: 0 8px; }
-.wordmark i { width: 22px; height: 22px; border-radius: 7px; background: var(--forest);
-  display: grid; place-items: center; flex: none; }
-.wordmark i::after { content: ""; width: 9px; height: 9px; border-radius: 2px;
-  background: var(--mint); }
+.wordmark svg { width: 22px; height: 22px; flex: none; }
 .wordmark span { display: block; font-size: 10.5px; font-weight: 400; color: var(--faint);
   letter-spacing: 0; margin-top: -3px; }
 
@@ -76,6 +73,8 @@ h1, h2, h3 { margin: 0; font-weight: 600; letter-spacing: -0.015em; }
   text-align: left; padding: 8px 10px; cursor: pointer;
   transition: background 0.15s, color 0.15s;
 }
+.rail nav button { display: flex; align-items: center; gap: 9px; }
+.rail nav button svg { width: 16px; height: 16px; flex: none; fill: currentColor; }
 .rail nav button:hover { background: rgba(22, 70, 60, 0.05); color: var(--text); }
 .rail nav button[aria-current="true"] { background: var(--forest); color: #fff; }
 .rail nav button[aria-current="true"]:hover { background: var(--forest); color: #fff; }
@@ -86,6 +85,16 @@ h1, h2, h3 { margin: 0; font-weight: 600; letter-spacing: -0.015em; }
 .dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%;
   background: var(--mint-deep); margin-right: 6px; vertical-align: 1px; }
 .dot.stale { background: var(--clay); }
+
+/* The pipeline graph wants every pixel of width, so the rail keeps only its icons there. */
+.shell[data-view="engine"] { --rail: 62px; }
+.shell[data-view="engine"] .rail { padding: 22px 12px; }
+.shell[data-view="engine"] .wordmark { padding: 0; justify-content: center; }
+.shell[data-view="engine"] .wordmark div,
+.shell[data-view="engine"] .navlabel,
+.shell[data-view="engine"] .rail nav button span,
+.shell[data-view="engine"] .railcard { display: none; }
+.shell[data-view="engine"] .rail nav button { justify-content: center; padding: 9px 0; }
 
 .main { padding: 26px 30px 70px; max-width: 1420px; }
 .view[hidden] { display: none; }
@@ -318,15 +327,85 @@ h1, h2, h3 { margin: 0; font-weight: 600; letter-spacing: -0.015em; }
 .tally dt { color: var(--dim); }
 .tally dd { margin: 0; text-align: right; font-weight: 500; font-variant-numeric: tabular-nums; }
 
-/* ---------- decision engine ---------- */
+/* ---------- decision engine: the pipeline graph ---------- */
 
-.grid2 { display: grid; grid-template-columns: 1.15fr 1fr; gap: 18px; align-items: start; }
+.runbar { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; }
+.runbar .chip.run { margin-left: 0; }
+.runstat { font-size: 12.5px; color: var(--dim); }
+.runclock { margin-left: auto; font-size: 13px; font-weight: 600; color: var(--forest); }
 
-.controls { display: flex; flex-direction: column; gap: 18px; }
-.ctl label { display: flex; justify-content: space-between; font-size: 12.5px; color: var(--dim);
-  margin-bottom: 7px; }
-.ctl label b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
-.ctl input[type="range"] { width: 100%; accent-color: var(--forest); }
+.pipe { position: relative; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 12px 24px; align-items: start; margin-bottom: 18px; }
+
+.wires { position: absolute; inset: 0; overflow: visible; pointer-events: none; }
+.wires path { fill: none; stroke: var(--line); stroke-width: 1.2; }
+.wires path[data-state="done"] { stroke: var(--mint); stroke-width: 1.6; }
+.wires path[data-state="flow"] { stroke: var(--mint-deep); stroke-width: 1.8;
+  stroke-dasharray: 4 4; animation: flow 0.7s linear infinite; }
+@keyframes flow { to { stroke-dashoffset: -8; } }
+
+.node { position: relative; z-index: 1; background: var(--card); border: 1px solid var(--line);
+  border-radius: 10px; box-shadow: var(--shadow); transition: border-color .25s, background .25s; }
+.node[data-state="running"] { border-color: var(--mint-deep); animation: breathe 1.3s ease-in-out infinite; }
+.node[data-state="done"] { border-color: var(--mint); }
+.node[data-state="error"] { border-color: var(--clay); background: var(--clay-soft); }
+.node[data-state="skipped"] { opacity: 0.5; }
+.node.over { border-color: var(--forest); background: var(--forest-soft); }
+.node.open { outline: 2px solid var(--forest); outline-offset: 1px; }
+@keyframes breathe { 50% { box-shadow: 0 0 0 4px rgba(63, 157, 108, 0.14); } }
+
+.nhit { display: block; width: 100%; text-align: left; background: none; border: 0;
+  padding: 10px 11px; font-family: var(--sans); color: inherit; cursor: pointer; }
+.nhit b { display: block; font-size: 12.5px; font-weight: 600; letter-spacing: -0.01em; }
+.nsub { display: block; font-family: var(--mono); font-size: 10px; color: var(--faint);
+  margin-top: 2px; }
+.nsum { display: block; font-size: 11px; line-height: 1.4; color: var(--dim); margin-top: 6px; }
+.node[data-state="error"] .nsum { color: var(--clay); }
+.nsec { position: absolute; top: 9px; right: 10px; font-size: 10px; color: var(--faint);
+  font-variant-numeric: tabular-nums; }
+
+.npick { display: inline-block; margin: 0 11px 10px; padding: 4px 10px; border-radius: 7px;
+  border: 1px solid var(--line); background: var(--ground); font-size: 11px; color: var(--dim);
+  cursor: pointer; }
+.npick:hover { border-color: var(--faint); color: var(--text); }
+
+/* ---------- the drawer under the graph ---------- */
+
+.inspect { min-height: 220px; }
+.card-head h3 { font-size: 14.5px; }
+
+.tblwrap { overflow-x: auto; }
+.grid { width: 100%; border-collapse: collapse; font-size: 12px; }
+.grid th { font-size: 10.5px; font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase;
+  color: var(--faint); text-align: left; padding: 0 10px 6px 0; }
+.grid td { padding: 6px 10px 6px 0; border-top: 1px solid var(--line-soft); color: var(--dim); }
+.grid td:first-child { color: var(--text); font-variant-numeric: tabular-nums; }
+.grid .r { text-align: right; padding-right: 0; }
+
+.lessons { margin: 0; padding-left: 17px; font-size: 12px; line-height: 1.55; color: var(--dim); }
+.lessons li { margin-bottom: 3px; }
+
+.thumbs { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+.thumb { padding: 0; border: 1px solid var(--line); border-radius: 6px; overflow: hidden;
+  background: var(--card); cursor: pointer; line-height: 0; }
+.thumb img { width: 96px; height: 124px; object-fit: cover; object-position: top; }
+
+.paste { display: block; width: 100%; min-height: 190px; margin-top: 12px; padding: 10px 12px;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--ground);
+  font-family: var(--mono); font-size: 11.5px; line-height: 1.55; color: var(--text);
+  resize: vertical; }
+
+.raw { margin: 0; max-height: 320px; overflow: auto; font-family: var(--mono); font-size: 11.5px;
+  line-height: 1.5; color: var(--dim); }
+
+.pricegrid { display: grid; grid-template-columns: 1.2fr 1fr; gap: 20px; align-items: start; }
+.pricelist { display: flex; flex-direction: column; gap: 6px; max-height: 340px; }
+.priceline { text-align: left; background: var(--card); border: 1px solid var(--line);
+  border-radius: 8px; padding: 8px 10px; font-family: var(--sans); cursor: pointer; }
+.priceline b { display: block; font-size: 12px; font-weight: 500; color: var(--text); }
+.priceline span { display: block; font-size: 11px; color: var(--dim); margin-top: 2px; }
+.priceline .ab { font-family: var(--mono); color: var(--forest); }
+.priceline[aria-pressed="true"] { background: var(--forest-soft); border-color: var(--mint-deep); }
 
 .outs { display: flex; gap: 26px; margin-top: 20px; flex-wrap: wrap; }
 .outs div span { font-size: 11px; font-weight: 500; letter-spacing: 0.08em;
@@ -366,9 +445,20 @@ h1, h2, h3 { margin: 0; font-weight: 600; letter-spacing: -0.015em; }
     border-bottom: 1px solid var(--line); }
   .rail nav { flex-direction: row; }
   .navlabel { display: none; }
+  /* One row of nav across the top: there is no rail left to collapse. */
+  .shell[data-view="engine"] { --rail: 0; }
+  .shell[data-view="engine"] .rail { padding: 12px 18px; }
+  .shell[data-view="engine"] .wordmark { padding: 0 8px; justify-content: flex-start; }
+  .shell[data-view="engine"] .wordmark div,
+  .shell[data-view="engine"] .rail nav button span,
+  .shell[data-view="engine"] .railcard { display: block; }
+  .shell[data-view="engine"] .rail nav button { justify-content: flex-start; padding: 8px 10px; }
   .railcard { margin: 0; white-space: nowrap; flex: none; }
   .main { padding: 20px 18px 60px; }
-  .grid2, .sheet-wrap, .cardgrid2, .flow { grid-template-columns: 1fr; gap: 18px; }
+  .sheet-wrap, .cardgrid2, .flow, .pricegrid { grid-template-columns: 1fr; gap: 18px; }
+  /* Too narrow for six columns: the graph becomes one column and the wires follow it. */
+  .pipe { display: flex; flex-direction: column; align-items: stretch; gap: 28px; }
+  .pipe .node { max-width: 420px; }
   .aside { position: static; }
 }
 

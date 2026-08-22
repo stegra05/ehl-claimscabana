@@ -11,16 +11,35 @@
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-<div class="shell">
+<div class="shell" data-view="result">
 
   <aside class="rail">
-    <div class="wordmark"><i></i><div>Codacabana<span>Claims adjudication</span></div></div>
+    <div class="wordmark">
+      <svg viewBox="0 0 32 32" aria-hidden="true">
+        <rect width="32" height="32" rx="7" fill="#16463c"/>
+        <rect x="9" y="7" width="14" height="18" rx="2" fill="#ffffff"/>
+        <rect x="12" y="12" width="8" height="1.6" fill="#16463c"/>
+        <rect x="12" y="16" width="8" height="1.6" fill="#8adcab"/>
+        <rect x="12" y="20" width="5" height="1.6" fill="#c2564a"/>
+      </svg>
+      <div>Codacabana<span>Claims adjudication</span></div></div>
     <nav>
       <p class="navlabel">Overview</p>
-      <button data-view="result" aria-current="true">Result</button>
+      <button data-view="result" aria-current="true" title="Result">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="9" width="3" height="5"/><rect
+          x="6.5" y="5" width="3" height="9"/><rect x="11" y="2" width="3" height="12"/></svg>
+        <span>Result</span></button>
       <p class="navlabel">Evidence</p>
-      <button data-view="case">Case file</button>
-      <button data-view="engine">Decision engine</button>
+      <button data-view="case" title="Case file">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3.2" y="2" width="9.6" height="12"
+          rx="1.6" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="5.6" y="5.4"
+          width="4.8" height="1.2"/><rect x="5.6" y="8.4" width="4.8" height="1.2"/></svg>
+        <span>Case file</span></button>
+      <button data-view="engine" title="Decision engine">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4.5 9.5 8M4 11.5 9.5 8"
+          fill="none" stroke="currentColor" stroke-width="1.3"/><circle cx="3.4" cy="4.5" r="1.9"/>
+          <circle cx="3.4" cy="11.5" r="1.9"/><circle cx="12.4" cy="8" r="1.9"/></svg>
+        <span>Decision engine</span></button>
     </nav>
     <div class="railcard">
       <b id="feed-state"><span class="dot"></span>Connecting</b>
@@ -33,11 +52,8 @@
     <!-- ============ RESULT ============ -->
     <section class="view" id="view-result">
       <header>
-        <p class="eyebrow">Live from the tournament</p>
-        <h1>Every claim priced twice, by machine, in under ten seconds.</h1>
-        <p class="lede">We issue the invoice and we review it. The same engine plays both sides
-          against sixteen other teams, on cases it has never seen, with no human in the loop.
-          This is the running balance.</p>
+        <p class="eyebrow">Results</p>
+        <h1>Dashboard</h1>
       </header>
 
       <div class="hero">
@@ -56,7 +72,7 @@
       <section class="card">
         <div class="card-head">
           <div>
-            <h2>Net result, game by game</h2>
+            <h2>Net result, case by case</h2>
             <p class="card-note">Each case is scored against every other team in both roles.</p>
           </div>
         </div>
@@ -82,8 +98,7 @@
 
       <section class="card">
         <h2>Time to decide a case</h2>
-        <p class="card-note">Against the sixty seconds between the case unlocking and the
-          submission deadline. No case has been touched by a person.</p>
+        <p class="card-note">Against the sixty seconds between the case unlocking and the deadline.</p>
         <div id="chart-time"></div>
       </section>
     </section>
@@ -179,60 +194,27 @@
     <section class="view" id="view-engine" hidden>
       <header>
         <p class="eyebrow">Decision engine</p>
-        <h1>The model reads the policy. The maths sets the price.</h1>
-        <p class="lede">The assessment returns a belief about the fair value of a line, never a
-          single number. Two rules turn that belief into money: charge where expected income
-          peaks, and accept only while the line is more likely fair than not by two to one.
-          Move the belief and watch both move.</p>
+        <h1>Pipeline Overview</h1>
       </header>
 
-      <div class="grid2">
-        <div class="card">
-          <svg id="engine-plot" viewBox="0 0 620 300" width="100%" role="img"
-               aria-label="Belief about fair value with charge and limit marked"></svg>
-          <div class="outs">
-            <div class="a"><span>Charge a</span><b id="out-a">&mdash;</b></div>
-            <div class="b"><span>Limit b</span><b id="out-b">&mdash;</b></div>
-            <div><span>80% interval</span><b class="num" id="out-i" style="font-size:19px">&mdash;</b></div>
-          </div>
-        </div>
+      <div class="runbar">
+        <button class="chip run" id="pipe-run" disabled>Run the pipeline</button>
+        <span class="runstat" id="pipe-status">Drop a policy, a loss report and an invoice on the
+          first column, or click a card to choose a file.</span>
+        <span class="runclock num" id="pipe-clock"></span>
+      </div>
 
-        <div class="card">
-          <div class="controls">
-            <div class="ctl">
-              <label for="s-median">Median fair value<b><span id="v-median"></span> EUR</b></label>
-              <input type="range" id="s-median" min="20" max="1500" step="10" value="300">
-            </div>
-            <div class="ctl">
-              <label for="s-sigma">Uncertainty sigma<b id="v-sigma"></b></label>
-              <input type="range" id="s-sigma" min="0.1" max="0.8" step="0.01" value="0.35">
-            </div>
-            <div class="ctl">
-              <label for="s-cov">Probability the line is covered<b id="v-cov"></b></label>
-              <input type="range" id="s-cov" min="0" max="1" step="0.01" value="1">
-            </div>
-            <div class="ctl">
-              <label for="s-lim">How loosely counterparties accept<b id="v-lim"></b></label>
-              <input type="range" id="s-lim" min="0.1" max="0.9" step="0.01" value="0.3">
-            </div>
-          </div>
+      <div class="pipe" id="pipe">
+        <svg class="wires" id="wires" aria-hidden="true"></svg>
+      </div>
 
-          <p class="eyebrow" style="margin:30px 0 10px">Why the threshold is two thirds</p>
-          <table class="quad">
-            <thead><tr><th></th><th>Line is fair</th><th>Line is inflated</th></tr></thead>
-            <tbody>
-              <tr><th>Accept</th>
-                <td><b>Pay a</b>The correct outcome.</td>
-                <td class="bad"><b>Pay a</b>The whole charge leaks out.</td></tr>
-              <tr><th>Reject</th>
-                <td class="bad"><b>Pay 1.5 a</b>A wrongful rejection costs half again.</td>
-                <td><b>Pay nothing</b>The correct outcome.</td></tr>
-            </tbody>
-          </table>
-          <p class="lede" style="font-size:13px;margin-top:12px">Being wrong about a fair line
-            costs 0.5 a. Being wrong about an inflated one costs a. Rejecting is only worth it
-            below one chance in three, not one in two.</p>
+      <div class="card inspect" id="inspect">
+        <div class="card-head">
+          <h3 id="ins-title">Nothing selected</h3>
+          <span class="card-note" id="ins-note"></span>
         </div>
+        <div id="ins-body"><p class="msg">Pick any component to see what it read, what it
+          believed and what it passed on.</p></div>
       </div>
     </section>
 

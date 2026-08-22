@@ -115,7 +115,8 @@ uv run uvicorn c2f.web:app --port 8000
 
 Three views: **Result** (live KPIs and the income/costs balance), **Case file** (a played case
 as an annotated invoice, with the clause behind every coverage call and the sixty second
-clock), **Decision engine** (sliders driving `pricing.charge` and `pricing.limit` live).
+clock), **Decision engine** (the pipeline as a graph: upload a policy, a loss report, an
+invoice and a photo, and every component lights up with its own interim result as it runs).
 
 Notes:
 
@@ -126,4 +127,11 @@ Notes:
   points at a folder under `cases/`; the policy text and invoice renders are read from disk at
   request time and simply do not appear if that folder is absent.
 - "Run this case now" runs the real pipeline (parse, assess, calibrate, price, no submission).
-  It needs `GEMINI_API_KEY` in `.env` and disables itself with an explanation when there is none.
+  It needs a model key in `.env` and disables itself with an explanation when there is none.
+- Model keys: `GEMINI_API_KEY` takes the Gemini path. Without it every call goes straight to
+  `gpt-5.6-luna`, reading the OpenAI key from `OPENAI_KEY`, `OPEN_AI_API_KEY` or
+  `OPENAI_API_KEY`, whichever the machine already has.
+- The Decision engine posts the four uploaded documents to `POST /api/pipeline/run`, which stages
+  them under `out/uploads/` and streams one JSON event per pipeline step back as it happens, so
+  the three assessment calls visibly run at once. Same key requirement, same explanation without
+  one.

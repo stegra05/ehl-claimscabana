@@ -6,11 +6,17 @@ the page needs goes through this app on one origin. Run with:
     uv run uvicorn c2f.web:app --port 8000
 """
 
+import base64
+import binascii
 import json
 import os
+import queue
 import re
 import threading
 import time
+import uuid
+from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any
 
@@ -18,15 +24,17 @@ import numpy as np
 import pymupdf
 import requests
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
 from scipy.stats import norm
 
+from c2f import assess as assess_io
 from c2f import calibrate, llm, pricing
 from c2f import case as case_io
 from c2f.assess import assess
 from c2f.extract import extract
-from c2f.models import Estimate, Opponents
+from c2f.models import Case, Estimate, LineItem, Opponents
 
 TEAM = "Codacabana"
 LEADERBOARD = "https://c2f.public.quantco.cloud/leaderboard/api"
@@ -39,6 +47,10 @@ DATA = ROOT / "data"
 RUNS = (DATA / "runs.jsonl", OUT / "runs.jsonl")
 GAMES = (DATA / "games.jsonl", OUT / "games.jsonl")
 DECRYPTED = ROOT / "cases" / "cases"
+UPLOADS = OUT / "uploads"
+NO_KEY = "No model key on this machine. Set GEMINI_API_KEY or OPEN_AI_API_KEY in .env."
+# One upload is a policy, a description, an invoice PDF and a photo. Nothing legitimate is bigger.
+MAX_UPLOAD = 20 * 1024 * 1024
 # Upstream sets cache-control: max-age=5, so there is nothing to gain from polling faster.
 TTL = 5.0
 # Endpoints the page is allowed to reach, and whether they are scoped to our team.
@@ -186,12 +198,15 @@ def cases() -> dict:
 
 def _can_run() -> bool:
     """Running a case live needs a model key. Without one the button says so instead of failing."""
-    return bool(os.environ.get("GEMINI_API_KEY") or os.environ.get("OPENAI_KEY"))
+    return bool(os.environ.get("GEMINI_API_KEY") or llm.openai_key())
 
 
 def _case_dir(name: str) -> Path | None:
-    """Where a case's documents live: the folder c2f.run decrypted into, or the shared cases
-    folder. Returns None when we hold no documents for it."""
+    """Where a case's documents live: the folder c2f.run decrypted into, the shared cases folder,
+    or the staging folder of a file upload. Returns None when we hold no documents for it."""
+    if match := re.fullmatch(r"upload_([0-9a-f]{12})", name):
+        folder = UPLOADS / match.group(1)
+        return folder if folder.is_dir() else None
     game = _game_of(name)
     if game is None:
         return None
@@ -304,7 +319,7 @@ def run_case_live(name: str) -> dict:
     if folder is None:
         raise HTTPException(404, f"no documents on disk for {name}")
     if not _can_run():
-        raise HTTPException(503, "No model key on this machine. Set GEMINI_API_KEY in .env.")
+        raise HTTPException(503, NO_KEY)
     t0 = time.perf_counter()
     stages: list[dict] = []
 
@@ -393,6 +408,314 @@ def price(
         "survival": [float(x) for x in survival],
         "income": [float(x) for x in income / max(income.max(), 1e-9)],
     }
+
+
+# ---------------------------------------------------------------------- live pipeline
+
+
+class RunRequest(BaseModel):
+    """The four documents a case is made of, as uploaded by the browser."""
+
+    policy: str
+    description: str
+    invoice_pdf: str  # base64
+    image: str | None = None  # base64
+    image_name: str = "photo.png"
+
+
+@app.post("/api/pipeline/run")
+def pipeline_run(req: RunRequest) -> StreamingResponse:
+    """Run the real pipeline on uploaded documents, one JSON event per node as it happens.
+
+    The page draws the pipeline as a graph, so it needs to know when each step starts and what
+    it produced, not only the final answer. Newline delimited JSON over the one POST: an upload
+    cannot use EventSource, and a run id plus a second GET would be server state for nothing.
+    """
+    if not _can_run():
+        raise HTTPException(503, NO_KEY)
+    name, folder = _stage(req)
+    return StreamingResponse(_events(name, folder), media_type="application/x-ndjson")
+
+
+def _stage(req: RunRequest) -> tuple[str, Path]:
+    """Write the upload to out/uploads/<token> in the layout case_io.load expects."""
+    suffix = Path(req.image_name).suffix.lower()
+    if req.image and suffix not in case_io.IMAGE_SUFFIXES:
+        raise HTTPException(400, f"{suffix or 'that file'} is not an image we can read")
+    token = uuid.uuid4().hex[:12]
+    folder = UPLOADS / token
+    folder.mkdir(parents=True, exist_ok=True)
+    _prune()
+    (folder / "policy.txt").write_text(req.policy)
+    (folder / "description.txt").write_text(req.description)
+    (folder / "invoices.pdf").write_bytes(_decode(req.invoice_pdf, "invoice"))
+    if req.image:
+        (folder / f"photo{suffix}").write_bytes(_decode(req.image, "photo"))
+    return f"upload_{token}", folder
+
+
+def _prune(keep: int = 20) -> None:
+    """A pitch runs the same case over and over, and every run keeps a photo. Hold the last few."""
+    folders = sorted(UPLOADS.iterdir(), key=lambda f: f.stat().st_mtime, reverse=True)
+    for old in folders[keep:]:
+        for path in sorted(old.rglob("*"), reverse=True):
+            path.unlink() if path.is_file() else path.rmdir()
+        old.rmdir()
+
+
+def _decode(payload: str, what: str) -> bytes:
+    try:
+        raw = base64.b64decode(payload, validate=True)
+    except (binascii.Error, ValueError) as e:
+        raise HTTPException(400, f"the {what} is not valid base64") from e
+    if not raw or len(raw) > MAX_UPLOAD:
+        raise HTTPException(400, f"the {what} is empty or over {MAX_UPLOAD // 2**20} MB")
+    return raw
+
+
+def _events(name: str, folder: Path) -> Iterator[str]:
+    """Drive the pipeline on a worker thread and hand every event straight to the browser."""
+    q: queue.Queue = queue.Queue()
+
+    def emit(node: str, status: str, **fields: Any) -> None:
+        q.put({"node": node, "status": status, **fields})
+
+    def work() -> None:
+        try:
+            _pipeline(name, folder, emit)
+        except Exception as e:
+            # A failure is part of the picture: the page paints it on the node that broke.
+            emit("*", "error", message=_short(e))
+        finally:
+            q.put(None)
+
+    threading.Thread(target=work, daemon=True).start()
+    while (event := q.get()) is not None:
+        yield json.dumps(event) + "\n"
+
+
+def _short(e: Exception) -> str:
+    """A message fit for a node caption: no absolute paths, no essay."""
+    return f"{type(e).__name__}: {e}".replace(f"{ROOT}/", "")[:180]
+
+
+Emit = Callable[..., None]
+
+
+def _pipeline(name: str, folder: Path, emit: Emit) -> None:
+    """The same steps in the same order as c2f.run.run_case, reported node by node."""
+    llm.drain_calls()
+    t0 = time.perf_counter()
+
+    def done(node: str, started: float, summary: str, detail: Any = None) -> None:
+        emit(node, "done", seconds=round(time.perf_counter() - started, 2), summary=summary,
+             detail=detail)
+
+    policy = (folder / "policy.txt").read_text()
+    description = (folder / "description.txt").read_text()
+    pdf = folder / "invoices.pdf"
+    photo = next((f for f in folder.iterdir() if f.suffix.lower() in case_io.IMAGE_SUFFIXES), None)
+    emit("policy", "done", summary=f"{len(policy):,} characters of policy conditions")
+    emit("description", "done", summary=f"{len(description):,} characters of loss report")
+    emit("invoice", "done", summary=f"{pdf.stat().st_size / 1024:.0f} kB of PDF")
+    if photo:
+        emit("photo", "done", summary=f"{photo.stat().st_size / 1024:.0f} kB, {photo.suffix[1:]}")
+    else:
+        emit("photo", "skipped", summary="no photo, the assessment does not use one anyway")
+
+    started = time.perf_counter()
+    emit("load", "running")
+    case = case_io.load(folder, name)
+    pages = [p for p in case.image_paths if "_pages" in p]
+    photos = [p for p in case.image_paths if "_pages" not in p]
+    url = f"/pages/{name}/"
+    done(
+        "load",
+        started,
+        f"{len(pages)} invoice page{'s' if len(pages) != 1 else ''} rendered at 110 dpi",
+        {
+            "policy_chars": len(case.policy),
+            "description_chars": len(case.description),
+            "invoice_chars": len(case.invoice_text),
+            "pages": [url + Path(p).name for p in pages],
+            "photos": [url + Path(p).name for p in photos],
+            "description": case.description,
+        },
+    )
+
+    # The prompt context and the calibration do not depend on the invoice, so they are read
+    # while the table parser works. The one that matters is the assessment fan out below.
+    with ThreadPoolExecutor(2) as pool:
+        context = pool.submit(_context, emit)
+        items = _extract(case, emit)
+    extra, cal = context.result()
+
+    runs = _assessments(case, items, extra, emit)
+
+    started = time.perf_counter()
+    emit("aggregate", "running")
+    ests = assess_io.aggregate(runs)
+    done(
+        "aggregate",
+        started,
+        f"{len(runs)} runs combined in log space",
+        {"items": [e.model_dump() for e in ests]},
+    )
+
+    started = time.perf_counter()
+    emit("caps", "running")
+    flagged = {p: f for p, f in assess_io.flags(items).items() if f}
+    capped = assess_io.apply_caps(items, ests)
+    hard = [p for p, f in flagged.items() if assess_io.HARD_CAP_FLAGS.intersection(f)]
+    done(
+        "caps",
+        started,
+        f"{len(flagged)} item{'s' if len(flagged) != 1 else ''} flagged, "
+        f"{len(hard)} capped to {assess_io.CAP:.0%}",
+        {
+            "flags": {str(p): f for p, f in flagged.items()},
+            "hard": hard,
+            "items": [e.model_dump() for e in capped],
+        },
+    )
+
+    started = time.perf_counter()
+    emit("calibrate", "running")
+    text = {i.position: i.description for i in items}
+    priced = [cal.apply(e, text.get(e.position, "")) for e in capped]
+    moved = sum(1 for before, after in zip(capped, priced, strict=True)
+                if before.median != after.median)
+    done(
+        "calibrate",
+        started,
+        f"{moved} medians shifted, sigma floored at {cal.sigma_floor:.2f}",
+        {
+            "shifts": cal.as_dict(),
+            "items": [
+                {**after.model_dump(), "median_before": before.median, "sigma_before": before.sigma}
+                for before, after in zip(capped, priced, strict=True)
+            ],
+        },
+    )
+
+    started = time.perf_counter()
+    emit("price", "running")
+    subs = pricing.decide(priced, cal.spread)
+    charged, accepted = sum(s.charge for s in subs), sum(s.limit for s in subs)
+    done(
+        "price",
+        started,
+        f"{charged:,.0f} EUR charged, {accepted:,.0f} EUR accepted",
+        {
+            "spread": round(cal.spread, 3),
+            "reject_below": pricing.REJECT_BELOW,
+            "items": [
+                {
+                    "position": s.position,
+                    "description": text.get(s.position, ""),
+                    "charge": s.charge,
+                    "limit": s.limit,
+                    "median": e.median,
+                    "sigma": e.sigma,
+                    "p_covered": e.p_covered,
+                    "stated_value": e.stated_value,
+                    "reasoning": e.reasoning,
+                }
+                for s, e in zip(subs, priced, strict=True)
+            ],
+        },
+    )
+
+    emit(
+        "submission",
+        "done",
+        summary=f"{len(subs)} positions, ready to PUT",
+        detail={"submission": [s.model_dump() for s in subs], "sent": False},
+    )
+    calls = llm.drain_calls()
+    emit(
+        "*",
+        "finished",
+        seconds_total=round(time.perf_counter() - t0, 2),
+        tokens=sum((c["input_tokens"] or 0) + (c["output_tokens"] or 0) for c in calls),
+        calls=len(calls),
+    )
+
+
+def _context(emit: Emit) -> tuple[str, calibrate.Calibration]:
+    """Market prices, past verdicts and the calibration: everything not read off this case."""
+    started = time.perf_counter()
+    emit("prices", "running")
+    rows = assess_io.price_table().splitlines()[1:]
+    trades = sorted({r.split(",")[0] for r in rows if r})
+    emit("prices", "done", seconds=round(time.perf_counter() - started, 2),
+         summary=f"{len(rows)} market rows over {len(trades)} trades",
+         detail={"trades": trades, "rows": rows})
+
+    started = time.perf_counter()
+    emit("lessons", "running")
+    lines = [ln for ln in assess_io.lessons().splitlines() if ln]
+    extra = assess_io.lessons_block()
+    emit("lessons", "done", seconds=round(time.perf_counter() - started, 2),
+         summary=f"{len(lines)} verdicts recalled from reviewed games",
+         detail={"lines": lines})
+
+    started = time.perf_counter()
+    emit("calibration", "running")
+    cal = calibrate.calibration()
+    emit("calibration", "done", seconds=round(time.perf_counter() - started, 2),
+         summary=f"spread {cal.spread:.2f}, sigma floor {cal.sigma_floor:.2f}",
+         detail=cal.as_dict())
+    return extra, cal
+
+
+def _extract(case: Case, emit: Emit) -> list[LineItem]:
+    started = time.perf_counter()
+    emit("extract", "running")
+    before = len(llm.calls)
+    items = extract(case)
+    # extract() only calls the model when the deterministic table parser gives up.
+    fallback = len(llm.calls) > before
+    how = "read by the model" if fallback else "read straight off the PDF table"
+    emit("extract", "done", seconds=round(time.perf_counter() - started, 2),
+         summary=f"{len(items)} line items, {how}",
+         detail={"fallback": fallback, "items": [i.model_dump() for i in items]})
+    return items
+
+
+def _assessments(case: Case, items: list[LineItem], extra: str, emit: Emit) -> list[list]:
+    """The one step that really runs in parallel: three identical prompts, three nodes."""
+    for i in range(1, assess_io.RUNS + 1):
+        emit(f"assess-{i}", "running", summary=f"{llm.active_model()}, one prompt of the ensemble")
+
+    def once() -> tuple[list, float]:
+        started = time.perf_counter()
+        run = assess_io.assess_once(case, items, extra=extra)
+        return run, round(time.perf_counter() - started, 2)
+
+    runs, claimed = [], 0
+    with ThreadPoolExecutor(assess_io.RUNS) as pool:
+        futures = {pool.submit(once): i for i in range(1, assess_io.RUNS + 1)}
+        for future in as_completed(futures):
+            node = f"assess-{futures[future]}"
+            try:
+                run, seconds = future.result()
+            except Exception as e:
+                emit(node, "error", message=_short(e))
+                continue
+            runs.append(run)
+            # The calls land in llm.calls as they finish, in the same order we see them here.
+            made = [c for c in llm.calls if c["label"] == "assess"]
+            call = made[claimed] if claimed < len(made) else None
+            claimed += 1
+            covered = sum(1 for a in run if a.p_covered >= 0.5)
+            emit(node, "done", seconds=seconds,
+                 summary=f"{covered}/{len(run)} covered, {(call or {}).get('output_tokens') or 0}"
+                         " tokens out",
+                 detail={"call": call, "items": [a.model_dump() for a in run]})
+    if len(runs) < assess_io.MIN_RUNS:
+        raise RuntimeError(f"assessment produced {len(runs)}/{assess_io.RUNS} valid runs")
+    return runs
 
 
 app.mount("/", StaticFiles(directory=WEB, html=True), name="web")
