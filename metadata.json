@@ -1,0 +1,33 @@
+{
+  "cli_version": "0.10.2",
+  "checkpoint_id": "01M0MSTFPA6Y1HKNJ10WMHD0D8",
+  "strategy": "manual-commit",
+  "branch": "steffen/game-eval",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "c2f/assess.py",
+    "c2f/calibrate.py",
+    "c2f/fit.py",
+    "c2f/models.py",
+    "c2f/review.py",
+    "docs/evaluation.md",
+    "game1_2.md",
+    "tests/test_calibrate.py"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": ""
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 561,
+    "cache_creation_tokens": 7574,
+    "cache_read_tokens": 711405,
+    "output_tokens": 7033,
+    "api_call_count": 6
+  }
+}
