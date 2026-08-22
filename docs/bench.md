@@ -312,3 +312,35 @@ the live assessment from game 18 on.
 
 Caveats: one rep, so 5k differences on a single game are noise; games 1 to 9 are in the
 prompt as lessons for games 10 to 17 (leave-one-out only removes the scored game).
+
+## Experimental parallel product-price voice
+
+`price2` in `c2f/variants.py` starts one policy-blind product-price call alongside the three
+Gemini policy calls. It names a concrete market equivalent and returns a defensible gross
+maximum. It never sees the policy branch's prompt or numbers. Coverage, stated values and
+policy interpretation remain entirely with the three-call branch.
+
+The prompt-only watch fix removes the conflicting middle-tier row named "Wristwatch premium"
+and changes tier doubt from lower to higher. Replaying game 10 with the now-unambiguous 7000
+EUR luxury median adds 92049 settled net EUR. This is a counterfactual on the cached run, not
+a fresh model call.
+
+The merge is upward-only and euro-aware:
+
+```
+if base < 750 EUR or product_max <= base: merged = base
+otherwise: weight = base / (base + 1500 EUR)
+           merged = base * (product_max / base) ** weight
+```
+
+`uv run python -m c2f.bench --merge-sensitivity` scores the rule on settled net EUR with the
+calibration and field model both fit without the held-out game. Eighteen games have usable
+cached assessments; game 11 failed and is excluded. Because the new voice has no cached
+outputs yet, this check uses each cached run's largest p90 as a conservative maximum proxy,
+plus the explicit 15000 EUR luxury-watch high. It is a merge safety test, not an end-to-end
+claim that the new prompt wins.
+
+Nested leave-one-game-out selection improves 63850 to 69836 net EUR. The 750 EUR floor and
+1500 EUR pivot are selected in 14 of 18 folds. With that fixed rule, game 8 improves by 5784,
+game 10 by 72451, and game 17 changes by -31 EUR. No production wiring was changed because a
+real `price2` benchmark and latency measurement still require model credentials.

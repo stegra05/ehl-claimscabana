@@ -14,15 +14,22 @@ luna      base prompt on gpt-5.6-luna, reasoning high
 gpro      base prompt on gemini-3.1-pro-preview, thinking high
 retr      base plus verdicts of similar items from the other reviewed games as examples
 det       base plus deterministic keyword checks that cap p_covered
+price2    three policy voices plus a blind product-market maximum, all called in parallel
 """
 
-from concurrent.futures import ThreadPoolExecutor
+import math
+from concurrent.futures import ThreadPoolExecutor, TimeoutError, as_completed
 from typing import Literal
 
 from pydantic import BaseModel, Field
 
 from c2f.assess import (
+    DEADLINE,
     INSTRUCTIONS,
+    LUNA_EFFORT,
+    LUNA_MODEL,
+    MIN_RUNS,
+    SIGMA_MAX,
     ItemAssessment,
     aggregate,
     apply_caps,
@@ -323,6 +330,149 @@ def g3nt_luna(case, items, game_id) -> list[Estimate]:
     return assess(case, items, exclude_game=game_id, gemini_prices=False)
 
 
+# 12. independent product-market maximum
+
+PRODUCT_INSTRUCTIONS = """You are a product and services market-pricing specialist in
+Germany in 2026. Price every line item independently of insurance coverage. Do not interpret
+policy clauses, exclusions, depreciation, betterment, deductibles or claim eligibility.
+
+For each position:
+1. Name the concrete make and model stated in the description. If it is not stated, name a
+   specific current market equivalent at the highest quality tier that the wording can
+   reasonably support. Words such as premium, expensive, designer, luxury and high-end are
+   positive product-tier evidence. Do not silently replace them with an average product.
+2. Give the current gross retail unit price in EUR, including VAT.
+3. Give the defensible maximum gross total for the complete line item. Multiply by the stated
+   quantity. For labour, rental and other services, name the concrete service or equipment and
+   use the high end of a customary German 2026 invoice price. Return zero only when quantity is
+   zero.
+
+The maximum is the highest amount supported by a real current market equivalent, not a median
+and not an invented unlimited price. Keep the reason to at most eight words. Return exactly one
+entry for every position."""
+
+
+class ProductPrice(BaseModel):
+    position: int = Field(ge=1)
+    concrete_object: str = Field(
+        description="concrete make and model, or named specific market equivalent"
+    )
+    current_retail_unit_price: float = Field(ge=0)
+    gross_maximum: float = Field(ge=0)
+    reason: str = Field(description="at most eight words")
+
+
+class ProductPrices(BaseModel):
+    items: list[ProductPrice]
+
+
+def product_prices(case: Case, items: list[LineItem]) -> list[ProductPrice]:
+    """Blind price voice. It never receives the policy branch's prompt or numbers."""
+    text = (
+        f"DAMAGE DESCRIPTION:\n{case.description}\n\n"
+        f"LINE ITEMS:\n{chr(10).join(i.model_dump_json() for i in items)}"
+    )
+    result = structured(
+        PRODUCT_INSTRUCTIONS,
+        text,
+        ProductPrices,
+        effort=LUNA_EFFORT,
+        label="product_price",
+        model=LUNA_MODEL,
+    )
+    expected = {i.position for i in items}
+    returned = [p.position for p in result.items]
+    if len(returned) != len(set(returned)) or set(returned) != expected:
+        raise ValueError(f"product-price positions {returned}, expected {sorted(expected)}")
+    by_pos = {p.position: p for p in result.items}
+    return [by_pos[i.position] for i in items]
+
+
+# Selected by the leave-one-game-out net-EUR sensitivity sweep documented in docs/bench.md.
+PRODUCT_MERGE_FLOOR_EUR = 750.0
+PRODUCT_MERGE_PIVOT_EUR = 1500.0
+
+
+def merge_product_prices(
+    base: list[Estimate],
+    products: list[ProductPrice],
+    floor_eur: float = PRODUCT_MERGE_FLOOR_EUR,
+    pivot_eur: float = PRODUCT_MERGE_PIVOT_EUR,
+) -> list[Estimate]:
+    """Move upward toward the product maximum, with more weight on large base estimates.
+
+    The market voice is a maximum, so a symmetric mean would misread its meaning. It can only
+    raise the policy estimate. Items below the euro floor do not move. Above it, the weight
+    base / (base + pivot) lets a four-figure item move materially without taking the maximum
+    literally.
+    """
+    if floor_eur < 0 or pivot_eur <= 0:
+        raise ValueError("floor_eur must be non-negative and pivot_eur must be positive")
+    by_pos = {p.position: p for p in products}
+    out = []
+    for est in base:
+        product = by_pos.get(est.position)
+        if (
+            product is None
+            or est.stated_value
+            or est.median < floor_eur
+            or product.gross_maximum <= est.median
+        ):
+            out.append(est)
+            continue
+        weight = est.median / (est.median + pivot_eur)
+        disagreement = math.log(product.gross_maximum / est.median)
+        merged = est.median * math.exp(weight * disagreement)
+        out.append(
+            est.model_copy(
+                update={
+                    "median": round(merged, 2),
+                    "sigma": min(SIGMA_MAX, math.hypot(est.sigma, weight * disagreement)),
+                    "reasoning": (
+                        f"{est.reasoning} || PRODUCT MAX {product.gross_maximum:.0f}: "
+                        f"{product.concrete_object}"
+                    ),
+                }
+            )
+        )
+    return out
+
+
+def price2(case, items, game_id) -> list[Estimate]:
+    """Three policy voices and one blind market-price voice, all started together."""
+    extra = lessons_block(game_id)
+    executor = ThreadPoolExecutor(4)
+    policy_futures = [
+        executor.submit(assess_once, case, items, extra=extra, prices="ranges") for _ in range(3)
+    ]
+    product_future = executor.submit(product_prices, case, items)
+    executor.shutdown(wait=False)
+
+    policy_runs: list[list[ItemAssessment]] = []
+    product_run: list[ProductPrice] | None = None
+    futures = [*policy_futures, product_future]
+    try:
+        for future in as_completed(futures, timeout=DEADLINE):
+            try:
+                result = future.result()
+            except Exception as exc:
+                print(f"price2 voice failed: {exc!r}")
+                continue
+            if future is product_future:
+                product_run = result
+            else:
+                policy_runs.append(result)
+    except TimeoutError:
+        late = sum(not future.done() for future in futures)
+        print(f"price2 deadline: dropped {late} voice(s) after {DEADLINE:.0f} s")
+
+    if len(policy_runs) < MIN_RUNS:
+        raise RuntimeError(f"price2 produced {len(policy_runs)}/3 valid policy runs")
+    base = aggregate(policy_runs)
+    merged = merge_product_prices(base, product_run) if product_run else base
+    return apply_caps(items, merged)
+
+
 STRATEGIES = {
     "base": base,
     "ens3": ens3,
@@ -346,4 +496,5 @@ STRATEGIES = {
     "g3nt_luna": g3nt_luna,
     "g3r": g3r,
     "g3r_luna": g3r_luna,
+    "price2": price2,
 }

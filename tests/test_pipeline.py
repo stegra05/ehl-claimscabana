@@ -9,8 +9,9 @@ from pydantic import ValidationError
 from c2f import assess as assess_mod
 from c2f import case as case_io
 from c2f import extract as extract_mod
+from c2f import variants
 from c2f.assess import ItemAssessment, apply_caps, to_estimate
-from c2f.models import Estimate, LineItem
+from c2f.models import Case, Estimate, LineItem
 from c2f.pricing import UNCOVERED_CHARGE, decide
 from c2f.run import provisional_submission
 
@@ -167,3 +168,72 @@ def test_semantic_keywords_do_not_override_policy_assessment():
     estimates = [Estimate(position=i.position, p_covered=0.9, median=100, sigma=0.2) for i in items]
     capped = apply_caps(items, estimates)
     assert [e.p_covered for e in capped] == [0.9, 0.9, 0.9, assess_mod.CAP]
+
+
+def test_product_voice_is_blind_to_policy_and_other_prices(monkeypatch):
+    item = LineItem(position=1, description="premium wristwatch", quantity=1, unit="pcs")
+    case = Case(
+        case_id="blind",
+        policy="SECRET POLICY CLAUSE",
+        description="Watch stolen in a robbery",
+        invoice_text="",
+        invoice_pdf="",
+    )
+
+    def fake_product(instructions, text, schema, **kwargs):
+        assert "SECRET POLICY CLAUSE" not in text
+        assert "1392" not in text
+        assert "MAXIMUM" in instructions.upper()
+        return variants.ProductPrices(
+            items=[
+                variants.ProductPrice(
+                    position=1,
+                    concrete_object="Omega Seamaster Diver 300M",
+                    current_retail_unit_price=7200,
+                    gross_maximum=7200,
+                    reason="Current premium steel sports watch",
+                )
+            ]
+        )
+
+    monkeypatch.setattr(variants, "structured", fake_product)
+    result = variants.product_prices(case, [item])
+    assert result[0].concrete_object == "Omega Seamaster Diver 300M"
+    assert result[0].gross_maximum == 7200
+
+
+def test_product_merge_is_upward_only_and_euro_aware():
+    small = Estimate(position=1, p_covered=0.9, median=50, sigma=0.2)
+    large = Estimate(position=2, p_covered=0.9, median=2000, sigma=0.2)
+    stated = Estimate(position=3, p_covered=1, median=400, sigma=0.2, stated_value=400)
+    products = [
+        variants.ProductPrice(
+            position=1,
+            concrete_object="small item",
+            current_retail_unit_price=100,
+            gross_maximum=100,
+            reason="high retail",
+        ),
+        variants.ProductPrice(
+            position=2,
+            concrete_object="premium item",
+            current_retail_unit_price=8000,
+            gross_maximum=8000,
+            reason="high retail",
+        ),
+        variants.ProductPrice(
+            position=3,
+            concrete_object="stated item",
+            current_retail_unit_price=900,
+            gross_maximum=900,
+            reason="high retail",
+        ),
+    ]
+    merged = variants.merge_product_prices([small, large, stated], products)
+    assert merged[0] == small
+    assert merged[1].median > 4000
+    assert merged[1].p_covered == large.p_covered
+    assert merged[2] == stated
+
+    lower_max = products[0].model_copy(update={"gross_maximum": 30})
+    assert variants.merge_product_prices([small], [lower_max])[0] == small

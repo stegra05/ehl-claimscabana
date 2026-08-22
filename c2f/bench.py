@@ -19,6 +19,7 @@ of every run go to out/bench/<strategy>/<game>_<rep>.json for later analysis.
 """
 
 import argparse
+import csv
 import json
 import math
 import time
@@ -30,6 +31,7 @@ from statistics import median
 
 from c2f import accept, calibrate, llm, variants
 from c2f import case as case_io
+from c2f.assess import Z90
 from c2f.extract import extract
 from c2f.models import Estimate, LineItem
 from c2f.pricing import decide
@@ -38,6 +40,7 @@ DATA = Path(__file__).resolve().parent.parent / "data"
 GAMES = Path("out/games.jsonl") if Path("out/games.jsonl").exists() else DATA / "games.jsonl"
 OUT = Path("out/bench")
 N_OPP = 16
+RUNS = DATA / "runs.jsonl"
 
 
 def truth() -> dict[int, dict]:
@@ -192,6 +195,211 @@ def oracle(game: dict) -> list[Estimate]:
     return out
 
 
+def cached_estimates(game: dict) -> list[Estimate] | None:
+    """The live estimates stored with ground truth, or None when that round failed."""
+    if any(it.get("p_covered") is None or it.get("median") is None for it in game["items"]):
+        return None
+    return [
+        Estimate(
+            position=it["position"],
+            p_covered=it["p_covered"],
+            median=it["median"],
+            sigma=it.get("sigma") or 0.5,
+            stated_value=it.get("stated_value"),
+            kind=it.get("kind") or "service",
+            trade=it.get("trade") or "",
+        )
+        for it in game["items"]
+    ]
+
+
+def cached_upper_prices() -> dict[tuple[int, int], float]:
+    """Largest p90 from each cached raw assessment, keyed by game and position."""
+    out: dict[tuple[int, int], float] = {}
+    if not RUNS.exists():
+        return out
+    for line in RUNS.read_text().splitlines():
+        run = json.loads(line)
+        game_id = run.get("game_id")
+        if not game_id:
+            continue
+        for voice in run.get("assessment_raw") or []:
+            items = voice.get("items", []) if isinstance(voice, dict) else voice
+            for item in items:
+                key = game_id, item["position"]
+                out[key] = max(out.get(key, 0.0), item.get("price_p90") or 0.0)
+    return out
+
+
+def watch_tiers() -> tuple[float, float]:
+    """Luxury-watch median and high from the prompt table."""
+    with (DATA / "prices.csv").open() as f:
+        for row in csv.DictReader(f):
+            if row["item"].casefold() == "wristwatch luxury":
+                return float(row["median"]), float(row["high"])
+    raise ValueError("prices.csv has no Wristwatch luxury row")
+
+
+def cached_product_proxy(
+    game: dict, ests: list[Estimate], upper: dict[tuple[int, int], float]
+) -> list[variants.ProductPrice]:
+    """Offline merge sensitivity input, not a claim about the new voice's output.
+
+    Cached p90 values exercise broad upward moves without another model call. The explicit
+    premium-watch prompt fix uses the now-unambiguous luxury tier. Missing raw p90 values are
+    reconstructed from the cached estimate's sigma.
+    """
+    _, watch_high = watch_tiers()
+    items = {it["position"]: it for it in game["items"]}
+    out = []
+    for est in ests:
+        item = items[est.position]
+        maximum = upper.get(
+            (game["game_id"], est.position), est.median * math.exp(Z90 * est.sigma)
+        )
+        desc = item["description"].casefold()
+        if "watch" in desc and "premium" in desc:
+            maximum = max(maximum, watch_high)
+        out.append(
+            variants.ProductPrice(
+                position=est.position,
+                concrete_object="cached upper-price proxy",
+                current_retail_unit_price=(
+                    maximum / item["quantity"] if (item.get("quantity") or 0) > 0 else 0.0
+                ),
+                gross_maximum=maximum,
+                reason="offline sensitivity proxy",
+            )
+        )
+    return out
+
+
+def calibrated_scores(
+    games: dict[int, dict], by_game: dict[int, list[Estimate]]
+) -> dict[int, dict]:
+    """Score estimates with their own leave-one-game-out calibration."""
+    medians = {
+        (game_id, est.position): est for game_id, ests in by_game.items() for est in ests
+    }
+    out = {}
+    for game_id, ests in by_game.items():
+        game = games[game_id]
+        items = {it["position"]: it for it in game["items"]}
+        cal = calibrate.calibration(exclude_game=game_id, medians=medians)
+        adjusted = [
+            cal.apply(
+                est,
+                LineItem(
+                    position=est.position,
+                    description=items[est.position]["description"],
+                    quantity=items[est.position].get("quantity") or 0,
+                    unit=items[est.position].get("unit") or "",
+                ),
+            )
+            for est in ests
+        ]
+        out[game_id] = score(game, adjusted, accept.fit(exclude_game=game_id))
+    return out
+
+
+def merge_sensitivity(games: dict[int, dict]) -> None:
+    """Offline nested-LOO net-EUR check for the merge rule and prompt-only watch fix."""
+    base = {game_id: cached_estimates(game) for game_id, game in games.items()}
+    base = {game_id: ests for game_id, ests in base.items() if ests is not None}
+    upper = cached_upper_prices()
+
+    watch_median, _ = watch_tiers()
+    prompt_fixed = {game_id: [est.model_copy() for est in ests] for game_id, ests in base.items()}
+    for game_id, ests in prompt_fixed.items():
+        items = {it["position"]: it for it in games[game_id]["items"]}
+        prompt_fixed[game_id] = [
+            est.model_copy(update={"median": watch_median})
+            if "watch" in items[est.position]["description"].casefold()
+            and "premium" in items[est.position]["description"].casefold()
+            and not est.stated_value
+            else est
+            for est in ests
+        ]
+    raw_base = {
+        game_id: score(games[game_id], ests, accept.fit(exclude_game=game_id))
+        for game_id, ests in base.items()
+    }
+    raw_fixed = {
+        game_id: score(games[game_id], ests, accept.fit(exclude_game=game_id))
+        for game_id, ests in prompt_fixed.items()
+    }
+    prompt_delta = sum(s["net"] for s in raw_fixed.values()) - sum(
+        s["net"] for s in raw_base.values()
+    )
+    game_10 = ""
+    if 10 in raw_fixed:
+        game_10 = f" (game 10 {raw_fixed[10]['net'] - raw_base[10]['net']:+.0f})"
+    print(f"prompt-only watch-tier counterfactual: {prompt_delta:+.0f} net EUR{game_10}")
+
+    floors = (0.0, 100.0, 250.0, 500.0, 750.0, 1000.0, 1250.0, 1500.0, 2000.0)
+    pivots = (100.0, 250.0, 500.0, 750.0, 1000.0, 1500.0, 2000.0, 5000.0)
+    candidates: dict[tuple[float, float], dict[int, dict]] = {}
+    for floor in floors:
+        for pivot in pivots:
+            merged = {
+                game_id: variants.merge_product_prices(
+                    ests,
+                    cached_product_proxy(games[game_id], ests, upper),
+                    floor_eur=floor,
+                    pivot_eur=pivot,
+                )
+                for game_id, ests in base.items()
+            }
+            candidates[floor, pivot] = calibrated_scores(games, merged)
+
+    base_scores = calibrated_scores(games, base)
+    selected = {}
+    selected_parameters = {}
+    for held_out in base:
+        parameter = max(
+            candidates,
+            key=lambda p: sum(
+                result["net"]
+                for game_id, result in candidates[p].items()
+                if game_id != held_out
+            ),
+        )
+        selected_parameters[held_out] = parameter
+        selected[held_out] = candidates[parameter][held_out]
+
+    fixed = candidates[
+        variants.PRODUCT_MERGE_FLOOR_EUR, variants.PRODUCT_MERGE_PIVOT_EUR
+    ]
+    base_net = sum(result["net"] for result in base_scores.values())
+    loo_net = sum(result["net"] for result in selected.values())
+    fixed_net = sum(result["net"] for result in fixed.values())
+    print(
+        f"cached maximum proxy, nested LOO: base {base_net:.0f}, merge {loo_net:.0f}, "
+        f"delta {loo_net - base_net:+.0f} net EUR"
+    )
+    counts: dict[tuple[float, float], int] = defaultdict(int)
+    for parameter in selected_parameters.values():
+        counts[parameter] += 1
+    print(
+        "nested LOO selections: "
+        + ", ".join(
+            f"floor={floor:.0f}/pivot={pivot:.0f} x{count}"
+            for (floor, pivot), count in sorted(counts.items(), key=lambda x: -x[1])
+        )
+    )
+    print(
+        f"fixed floor={variants.PRODUCT_MERGE_FLOOR_EUR:.0f}, "
+        f"pivot={variants.PRODUCT_MERGE_PIVOT_EUR:.0f}: {fixed_net:.0f}, "
+        f"delta {fixed_net - base_net:+.0f} net EUR"
+    )
+    for game_id in (game_id for game_id in (8, 10, 17) if game_id in fixed):
+        print(
+            f"game {game_id}: base {base_scores[game_id]['net']:.0f}, "
+            f"fixed {fixed[game_id]['net']:.0f}, "
+            f"delta {fixed[game_id]['net'] - base_scores[game_id]['net']:+.0f}"
+        )
+
+
 def run(strategy: str, game: dict, rep: int) -> dict:
     path = OUT / strategy / f"{game['game_id']}_{rep}.json"
     if path.exists():
@@ -285,6 +493,11 @@ def main() -> None:
     p.add_argument("--report", action="store_true")
     p.add_argument("--rows", action="store_true", help="print per-item rows")
     p.add_argument(
+        "--merge-sensitivity",
+        action="store_true",
+        help="offline nested-LOO net-EUR sensitivity check using cached upper prices",
+    )
+    p.add_argument(
         "--calibrated",
         action="store_true",
         help="apply the calibration fitted on the strategy's own runs of the other games",
@@ -293,6 +506,9 @@ def main() -> None:
     games = truth()
     if a.games:
         games = {g: games[g] for g in a.games}
+    if a.merge_sensitivity:
+        merge_sensitivity(games)
+        return
     strats = a.strategies or ["oracle", *variants.STRATEGIES]
     if not a.report:
         jobs = [(s, g, r) for s in strats for g in games.values() for r in range(a.reps)]
