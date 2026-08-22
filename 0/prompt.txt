@@ -1,0 +1,46 @@
+Build a second pricing voice that runs in parallel with the existing assessment and
+merges with it, on a new branch branch off main.
+
+PROBLEM. c2f/assess.py fires 3 Gemini calls on the SAME prompt and aggregates them.
+That halves random spread but does nothing about correlated bias, where all three
+take the same wrong reasoning path. Game 10, "Compensation for stolen watch (premium
+replacement model, upgrade on the one taken)": all three runs found the betterment
+clause, used it to cut the price, and returned medians of 1200-1500 with only 0.105
+log-space disagreement. A charge of 7225 was proven fair. That one item cost 95,431.
+Across the reviewed games we left 310,700 of income on the table charging fair but
+too low. The model reasoned about policy clauses and never asked what a premium
+wristwatch actually costs.
+
+WHAT TO BUILD. A second branch that prices every position from a genuinely different
+angle, fired concurrently with the existing 3 calls so it adds no wall-clock time.
+It must NOT re-run the same prompt. It should:
+  - name the concrete object first (make, model, current retail price), then give the
+    gross total. Product pricing, not clause interpretation.
+  - return a defensible MAXIMUM, not a median. Loss is asymmetric: 5x low on a 7000
+    EUR item cost 95,431; 30% high on a 50 EUR item costs almost nothing.
+  - stay blind to the other branch's numbers so the disagreement is real.
+Then merge the two views per position. The merge rule is the crux and must be
+euro-aware, not a symmetric average: disagreement on a large item is expensive in one
+direction only. Justify whatever rule you pick with the benchmark, not with intuition.
+
+ALSO FIX (prompt-only, no latency, do this first and measure it separately):
+  - data/prices.csv has a row literally named "Wristwatch premium" at 1800 while
+    c2f/assess.py instructs that the word "premium" means the luxury tier at 7000. The
+    literal row match wins and lands on 1800. Rename the middle tier or drop "premium"
+    from that keyword list.
+  - the same instruction says "when in doubt between tiers take the lower one". That is
+    backwards for the items carrying 74% of the lost euros.
+
+CONSTRAINTS.
+  - Read AGENTS.md, docs/math.md and docs/bench.md first. One minute from case release
+    to submission; the pipeline must stay well under 20s. Parallel is fine, a serial
+    step is not.
+  - Build it as a strategy in c2f/variants.py and score it with c2f/bench.py, leave-one-
+    game-out, on NET EUROS settled, never on log-residual or pinball loss. Overcharging
+    is not free: game 17 had 5 fraud items of 20. Check game 8 specifically, docs/bench.md
+    says it is the case that contradicts sweeps.
+  - Ground truth is in data/games.jsonl (t_lo/t_hi per item) and data/runs.jsonl (cached
+    per-run LLM output, including game 10's watch assessment, so you can test offline
+    without spending a live round).
+  - Do not promote it into prod until it wins the bench. PR against main, one teammate
+    reviews.
