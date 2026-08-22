@@ -1,44 +1,48 @@
 # Research notes
 
-Working ideas. Replace with decisions as we make them.
+Derived from `docs/GAME_DESCRIPTION.md`. Replace with decisions as we make them.
 
 ## Problem shape
 
-Per line item we choose two numbers under uncertainty about `t` (fair value) and about opponents' `a` and `b`. Income and costs are decoupled, so the two sides can be optimized separately, except that both depend on our estimate of `t`.
+Per line item we need a posterior over `t` (fair gross total). Given that posterior, `a` and `b` are two independent one-dimensional decisions. Opponent behaviour only enters the issuer side (whether fraud would be accepted) and can be learned from round logs.
 
-## 1. Estimate `t`
+## 1. Coverage first
 
-Everything depends on a good posterior over `t` per line item. Candidates:
+`t = 0` for uncovered items. For every line item decide: covered by `policy.txt`, related to `description.txt`, plausible quantity given description and images. If not covered: `a = 0`, `b = 0`. This is a classification task for an LLM with the policy and description as context. Errors here dominate everything else, so show the reasoning in the UI and let a human override.
 
-- Price tables for German trades (Handwerker, Bodenleger, Sanitär), e.g. unit rates per m² / lfm.
-- LLM extraction of line items plus policy constraints (coverage, deductible, caps) from `policy.txt`.
-- Consistency checks: quantities vs. damage description and photo (18 m² laminate for a whole living room is plausible, 180 is not).
-- Use revealed `t` from past rounds to calibrate.
+## 2. Estimate `t` for covered items
 
-Output: a distribution for `t`, not a point estimate.
+`t` is what a claims expert would accept as gross total. Inputs: line item description, quantity, unit, German trade price ranges (Bodenleger, Sanitär, Maler, Elektro, Kfz), policy caps. Output: a distribution, e.g. lognormal with median and spread. Sources:
 
-## 2. Issuer side (charge `a`)
+- Hand-built price table per trade and unit (EUR per m², lfm, h, piece) in a CSV we can edit during the event.
+- LLM estimate as a second opinion, asked for low/median/high.
+- Calibration from revealed `t` in past rounds if the API exposes it.
 
-Expected revenue = `a * P(a <= t) * P(opponent accepts a)`. Opponent acceptance depends on their `b`. Optimization problem over a single variable given our posterior over `t` and a model of opponents' `b`. Closed form or grid search, no LP needed here.
+## 3. Issuer: choose `a`
 
-## 3. Insurance side (acceptance limit `b`)
+Expected income per opponent: `a * [P(t >= a) + P(t < a) * P(b_opp >= a)]` (ignoring the cap).
 
-Expected cost = payout if `a_opp <= b` plus (payout + penalty) if `a_opp > b` and `b < t`. Newsvendor-style: the penalty asymmetry pushes `b` above our median estimate of `t`. Again a one-dimensional problem given the posterior over `t` and the distribution of opponents' `a`.
+- Against careful opponents `P(b_opp >= a)` is small for `a > t`, so maximize `a * P(t >= a)`. With a lognormal posterior this lands below the median; the tighter the posterior, the closer to it.
+- Against opponents with systematically high `b`, pricing above our `t` estimate becomes profitable. Decide per opponent once we have logs. Until then: no fraud.
+- Grid search over `a`, no solver needed.
 
-## 4. Game theory
+## 4. Insurance: choose `b`
 
-- Repeated game against the same opponents. Track every opponent's `a` and `b` per round and model them (aggressive pricer, conservative insurer, etc.).
-- Equilibrium intuition: if everybody prices at `t`, nobody gains. Edge comes from a sharper `t` estimate and from exploiting opponents that are systematically off.
-- Check whether opponents adapt to our behaviour; if yes, avoid being predictable on `a`.
+For an incoming charge `a`: accepting costs `a`, rejecting costs `1.5a * P(t >= a)`. Reject when `P(t >= a) < 2/3`. So `b` = the value where our posterior says `P(t >= b) = 2/3`, i.e. the **lower third quantile of `t`**. This is below the median: the 0.5a penalty is smaller than the full `a` we save by rejecting fraud. The decision is pointwise in `a`, so it does not depend on what opponents submit.
 
-## 5. Where LP fits
+Sanity check with the example in the rules: `t = 100`, uniform posterior on [80, 120] gives `b = 93`. A charge of 100 would be rejected and cost 150 instead of 100, but charges of 110 and 120 are rejected for free. Whether that is right depends on how opponents actually price, so revisit once we see real `a` distributions.
 
-- If `a`/`b` are per invoice with a total constraint (e.g. policy cap), allocation across line items becomes an LP.
-- Portfolio view: maximize expected net over all opponents subject to a risk budget on penalties.
-- Otherwise keep to simple 1-D optimization; do not build an LP for its own sake.
+## 5. Game theory
 
-## 6. Tooling under the 1-minute constraint
+- Repeated game, same opponents every round. Log every opponent's `a` and `b` per item and per round.
+- Rational opponents set `b` below `t`, so fair pricing is the safe baseline and fraud is only profitable against detectable sloppiness.
+- Rational opponents price `a` just under `t`. Our `b` at the lower third quantile will wrongly reject some of those. If the leaderboard shows that most opponents price fairly, shift `b` up: the 2/3 rule assumes `a` is equally likely on both sides of `t`, which it is not if opponents are careful.
+- Do not bother with equilibrium computation. Opponent modelling from logs is the whole game-theoretic content.
 
-- Everything must run in well under 60 s: pre-built price tables, one LLM call max, precomputed opponent models.
-- A CLI or tiny web UI: paste case, get recommended `a` and `b` with confidence, submit manually.
-- Log every round (inputs, our submission, outcome) for calibration.
+## 6. Where LP fits
+
+Only if a constraint couples line items, e.g. a policy cap on the total payout. Then allocate the cap across items to maximize expected income. Without such a constraint everything is independent and an LP adds nothing.
+
+## 7. Tooling under one minute
+
+Pipeline: fetch key, decrypt, extract text from `invoices.pdf`, one LLM call for coverage plus price ranges, deterministic `a`/`b` from the posterior, show in the UI, human adjusts, submit. Target: proposal on screen within 20 seconds. Pre-warm everything: price table loaded, API key in env, model prompts cached.
