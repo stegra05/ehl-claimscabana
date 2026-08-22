@@ -13,6 +13,7 @@ class Case(BaseModel):
     policy: str
     description: str
     invoice_text: str
+    invoice_pdf: str
     image_paths: list[str] = []  # invoice page renders and case photos
 
 
