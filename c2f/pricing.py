@@ -23,6 +23,13 @@ UNCOVERED_CHARGE = 175.0
 # Known t (value stated in policy or description): charge exactly t, accept up to t plus a
 # small margin so a fair charge of exactly t is never rejected.
 STATED_LIMIT_MARGIN = 0.01
+# Valuables and art without a stated value (a "premium" watch, a "high-value" painting) have
+# no upper anchor: games 10 and 12 put t at 5x and 3x our median and the tight limit rejected
+# nine fair charges each (19.5k and 6.6k in penalties). Over the reviewed valuables items,
+# accepting everything would have cost 16k against 28k with the 0.91 rule; 4x sits where
+# penalties are gone and the fraud we would pay is still bounded by the field's own prices.
+VALUABLES_TRADE = "wertsachen_kunst"
+VALUABLES_LIMIT_MULT = 4.0
 DEFAULT_OPPONENTS = Opponents()
 # Quadrature over log t and the grid of candidate charges, in log space around the median.
 _QUANTILES = (np.arange(200) + 0.5) / 200
@@ -80,6 +87,8 @@ def limit(est: Estimate, spread: float = DEFAULT_SPREAD, own_charge: float | Non
         return round(est.stated_value * (1 + STATED_LIMIT_MARGIN), 2)
     if est.p_covered <= REJECT_BELOW:
         return 0.0
+    if est.trade == VALUABLES_TRADE:
+        return round(est.median * VALUABLES_LIMIT_MULT, 2)
     effective_spread = min(spread, SPREAD_CAP)
     quantile = REJECT_BELOW / est.p_covered
     base_limit = round(float(est.median * np.exp(-effective_spread * norm.ppf(quantile))), 2)

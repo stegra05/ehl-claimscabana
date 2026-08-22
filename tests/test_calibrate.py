@@ -1,14 +1,15 @@
 from c2f import calibrate
-from c2f.models import Estimate
+from c2f.models import Estimate, LineItem
 
 
 def test_shift_per_kind_and_sigma_floor(monkeypatch):
     monkeypatch.setattr(
         calibrate,
         "residuals",
-        lambda exclude_game=None: (
+        lambda exclude_game=None, medians=None: (
             {"service": [0.5, 0.3, 0.7, 0.5, 0.5], "goods": [-0.2, -0.1]},
             {"sanitaer": [0.3, 0.4, 0.5]},
+            {("sanitaer", "h"): [0.0, 0.0, 0.0]},
         ),
     )
     cal = calibrate.calibration()
@@ -20,3 +21,8 @@ def test_shift_per_kind_and_sigma_floor(monkeypatch):
     assert cal.apply(e).sigma == cal.sigma_floor
     stated = Estimate(position=2, p_covered=1, median=100, sigma=0.1, stated_value=100)
     assert cal.apply(stated).median == 100
+    # trade x unit bucket beats the trade shift, which beats the kind shift
+    assert cal.shift("service", "sanitaer") > 0.3
+    assert cal.shift("service", "sanitaer", unit="hrs") < cal.shift("service", "sanitaer")
+    item = LineItem(position=3, description="Pipe repair", quantity=2, unit="h")
+    assert cal.apply(e, item).trade == "sanitaer"

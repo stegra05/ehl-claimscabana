@@ -1,16 +1,23 @@
 """Assessment: coverage and fair gross price per line item, combined into Estimates.
 
-Three parallel Gemini calls on the same prompt, aggregated in log space (docs/bench.md: the
-ensemble halves the run-to-run spread). The prompt carries the verdicts of earlier reviewed
-games (retrieval, +25% net) and no photo (the photos carry no item evidence and lower the
-prices). Keyword caps catch ancillary fees and duplicate equipment the expert never pays.
+Four blind voices in parallel: three Gemini calls with the price table as low/high ranges
+and one GPT-5.6 Luna call without the table, aggregated by the median in log space. With the
+table's median column the Gemini calls anchored on it and repeated one another's mistakes
+(games 1 to 17: when all three agreed within 5% the median error was larger than when they
+disagreed); Luna prices services near the expert but goods high, and the median damps either
+outlier. Bench over 17 games: +24% net against three Gemini with the full table
+(docs/bench.md). Luna is slow on output tokens, so it answers a lean schema without
+reasoning and the aggregation goes ahead with the Gemini voices once the deadline passes.
+The prompt carries the verdicts of earlier reviewed games (retrieval, +25% net) and no
+photo. Keyword caps catch ancillary fees and duplicate equipment the expert never pays.
 """
 
 import csv
 import json
 import math
 import re
-from concurrent.futures import ThreadPoolExecutor, as_completed
+import statistics
+from concurrent.futures import ThreadPoolExecutor, TimeoutError, as_completed
 from pathlib import Path
 from typing import Literal
 
@@ -22,7 +29,11 @@ from c2f.models import Case, Estimate, LineItem
 DATA = Path(__file__).resolve().parent.parent / "data"
 PRICES = DATA / "prices.csv"
 GAMES = Path("out/games.jsonl") if Path("out/games.jsonl").exists() else DATA / "games.jsonl"
-RUNS = 3
+GEMINI_RUNS = 3
+LUNA_MODEL = "gpt-5.6-luna"
+LUNA_RUNS = 1
+LUNA_EFFORT = "none"
+DEADLINE = 15.0  # seconds; voices still running after that are dropped
 MIN_RUNS = 2
 MAX_LESSONS = 40
 
@@ -32,7 +43,7 @@ SIGMA_MIN = 0.2
 SIGMA_MAX = 0.5
 Z90 = 1.2816  # 10% / 90% quantiles of a normal
 
-last_raw: list[dict] = []  # the LLM's own numbers (p10, p90, trade, reasoning) of the last call
+last_raw: list[dict] = []  # per voice: model and the LLM's own numbers of the last assessment
 
 INSTRUCTIONS = """You are a senior insurance claims expert (property, motor, theft, liability)
 reviewing an invoice against a policy and a damage description. Documents may be English or
@@ -97,9 +108,37 @@ class Assessment(BaseModel):
     items: list[ItemAssessment]
 
 
-def price_table() -> str:
+class LeanItemAssessment(BaseModel):
+    """The same judgement with a one-line reason: output tokens are what make Luna slow."""
+
+    position: int = Field(ge=1)
+    p_covered: float = Field(ge=0, le=1)
+    price_p10: float = Field(ge=0)
+    price_median: float = Field(ge=0)
+    price_p90: float = Field(ge=0)
+    stated_value: float | None
+    kind: Literal["service", "goods"]
+    reason: str = Field(description="at most eight words")
+
+
+class LeanAssessment(BaseModel):
+    items: list[LeanItemAssessment]
+
+    def full(self) -> "Assessment":
+        return Assessment(
+            items=[
+                ItemAssessment(**a.model_dump(exclude={"reason"}), trade="", reasoning=a.reason)
+                for a in self.items
+            ]
+        )
+
+
+def price_table(ranges_only: bool = False) -> str:
     with PRICES.open() as f:
-        return "\n".join(",".join(row) for row in csv.reader(f))
+        rows = list(csv.reader(f))
+    if ranges_only:
+        rows = [[r[0], r[1], r[2], r[3], r[5]] for r in rows]
+    return "\n".join(",".join(row) for row in rows)
 
 
 def lessons(exclude_game: int | None = None) -> str:
@@ -144,17 +183,38 @@ def assess_once(
     instructions: str = INSTRUCTIONS,
     model: str | None = None,
     effort: str = "low",
+    prices: bool | str = True,
+    lean: bool = False,
 ) -> list[ItemAssessment]:
+    """prices: True for the full table, "ranges" for low and high only, False for none."""
     text = (
         f"POLICY:\n{policy if policy is not None else case.policy}\n\n"
         f"DAMAGE DESCRIPTION:\n{case.description}\n\n"
         f"LINE ITEMS:\n{chr(10).join(i.model_dump_json() for i in items)}\n\n"
         f"{extra}"
-        f"MARKET PRICES (gross EUR, trade,item,unit,low,median,high):\n{price_table()}"
     )
-    result = structured(
-        instructions, text, Assessment, list(photos), effort=effort, label="assess", model=model
-    )
+    if prices == "ranges":
+        text += (
+            "MARKET PRICE RANGES (gross EUR, trade,item,unit,low,high; the low end is a bargain "
+            "offer, a claims expert accepts customary invoice levels up to the high end):\n"
+            f"{price_table(ranges_only=True)}"
+        )
+    elif prices:
+        text += f"MARKET PRICES (gross EUR, trade,item,unit,low,median,high):\n{price_table()}"
+    if lean:
+        result = structured(
+            instructions,
+            text,
+            LeanAssessment,
+            list(photos),
+            effort=effort,
+            label="assess",
+            model=model,
+        ).full()
+    else:
+        result = structured(
+            instructions, text, Assessment, list(photos), effort=effort, label="assess", model=model
+        )
     expected = {i.position for i in items}
     returned = [a.position for a in result.items]
     if len(returned) != len(set(returned)) or set(returned) != expected:
@@ -173,31 +233,62 @@ def lessons_block(exclude_game: int | None = None) -> str:
     )
 
 
-def assess(case: Case, items: list[LineItem], exclude_game: int | None = None) -> list[Estimate]:
+def assess(
+    case: Case,
+    items: list[LineItem],
+    exclude_game: int | None = None,
+    gemini_runs: int = GEMINI_RUNS,
+    luna_runs: int = LUNA_RUNS,
+    gemini_prices: bool | str = "ranges",
+) -> list[Estimate]:
     extra = lessons_block(exclude_game)
-    with ThreadPoolExecutor(RUNS) as ex:
-        futures = [ex.submit(assess_once, case, items, extra=extra) for _ in range(RUNS)]
-        runs = []
-        errors = []
-        for future in as_completed(futures):
+    ex = ThreadPoolExecutor(gemini_runs + luna_runs)
+    futures = {
+        ex.submit(assess_once, case, items, extra=extra, prices=gemini_prices): "gemini"
+        for _ in range(gemini_runs)
+    }
+    for _ in range(luna_runs):
+        f = ex.submit(
+            assess_once,
+            case,
+            items,
+            extra=extra,
+            model=LUNA_MODEL,
+            effort=LUNA_EFFORT,
+            prices=False,
+            lean=True,
+        )
+        futures[f] = LUNA_MODEL
+    # no context manager: shutdown must not wait for a voice that missed the deadline
+    ex.shutdown(wait=False)
+    runs, raw, errors = [], [], []
+    try:
+        for future in as_completed(futures, timeout=DEADLINE):
             try:
-                runs.append(future.result())
+                run = future.result()
             except Exception as e:
-                errors.append(repr(e))
+                errors.append(f"{futures[future]}: {e!r}")
+                continue
+            runs.append(run)
+            raw.append({"model": futures[future], "items": [a.model_dump() for a in run]})
+    except TimeoutError:
+        late = [name for f, name in futures.items() if not f.done()]
+        errors.append(f"dropped after {DEADLINE:.0f} s: {late}")
+        print(f"assessment deadline: dropped {late}")
     if len(runs) < MIN_RUNS:
-        raise RuntimeError(f"assessment produced {len(runs)}/{RUNS} valid runs: {errors}")
-    last_raw[:] = [[a.model_dump() for a in run] for run in runs]
+        raise RuntimeError(f"assessment produced {len(runs)}/{len(futures)} valid runs: {errors}")
+    last_raw[:] = raw
     return apply_caps(items, aggregate(runs))
 
 
 def aggregate(runs: list[list[ItemAssessment]]) -> list[Estimate]:
-    """Mean p_covered, geometric mean median, sigma widened by the spread between runs."""
+    """Mean p_covered, median of the medians in log space, sigma widened by the spread."""
     out = []
     for per_item in zip(*runs, strict=True):
         ests = [to_estimate(a) for a in per_item]
         logs = [math.log(e.median) for e in ests if e.median > 0]
         if logs:
-            mu = sum(logs) / len(logs)
+            mu = statistics.median(logs)
             between = sum((x - mu) ** 2 for x in logs) / len(logs)
             within = sum(e.sigma**2 for e in ests) / len(ests)
             sigma, median = min(math.sqrt(within + between), SIGMA_MAX), math.exp(mu)

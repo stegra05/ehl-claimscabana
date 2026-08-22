@@ -289,8 +289,38 @@ def combo(case, items, game_id) -> list[Estimate]:
 
 
 def prod(case, items, game_id) -> list[Estimate]:
-    """The live assessment, leave one game out."""
+    """The live assessment, leave one game out (same as g3r_luna)."""
     return assess(case, items, exclude_game=game_id)
+
+
+def g3(case, items, game_id) -> list[Estimate]:
+    """Three Gemini with the full table, no Luna (the live assessment up to game 17)."""
+    return assess(case, items, exclude_game=game_id, luna_runs=0, gemini_prices=True)
+
+
+def g3_luna(case, items, game_id) -> list[Estimate]:
+    """Three Gemini with the full table plus Luna."""
+    return assess(case, items, exclude_game=game_id, gemini_prices=True)
+
+
+def g3nt(case, items, game_id) -> list[Estimate]:
+    """Three Gemini without the price table, no Luna."""
+    return assess(case, items, exclude_game=game_id, luna_runs=0, gemini_prices=False)
+
+
+def g3r(case, items, game_id) -> list[Estimate]:
+    """Three Gemini with the table as low/high ranges only, no Luna."""
+    return assess(case, items, exclude_game=game_id, luna_runs=0, gemini_prices="ranges")
+
+
+def g3r_luna(case, items, game_id) -> list[Estimate]:
+    """Three Gemini with the table as ranges plus Luna."""
+    return assess(case, items, exclude_game=game_id, gemini_prices="ranges")
+
+
+def g3nt_luna(case, items, game_id) -> list[Estimate]:
+    """Three Gemini without the price table plus Luna."""
+    return assess(case, items, exclude_game=game_id, gemini_prices=False)
 
 
 STRATEGIES = {
@@ -310,4 +340,10 @@ STRATEGIES = {
     "decomp": decomp,
     "combo": combo,
     "prod": prod,
+    "g3": g3,
+    "g3_luna": g3_luna,
+    "g3nt": g3nt,
+    "g3nt_luna": g3nt_luna,
+    "g3r": g3r,
+    "g3r_luna": g3r_luna,
 }

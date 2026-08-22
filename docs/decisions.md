@@ -209,3 +209,31 @@ Append-only log of decisions and why. Date, decision, reason, alternative reject
     -0.26; the median is +0.02. Service moves from +0.15 to +0.22. Widening sigma instead was
     rejected: above `SIGMA_MAX` the charge grid bets on fraud income in the tail and charges
     more, not less (median 1000: sigma 0.5 gives 855, sigma 1.0 gives 1563).
+34. **GPT-5.6 Luna is a fourth blind voice, not a verifier.** After game 17 (net -44k) the
+    losses were median errors in both directions, not the limit rule: replaying all incoming
+    charges against `b = k x median` gets worse for every k above 0.91. A verifier that sees
+    the pricer's answer anchors on it, and two round trips break the latency budget. Luna
+    answers the same prompt without the price table, in parallel, on a lean schema (one
+    eight-word reason per item: output tokens made it 15 to 19 s, the lean schema takes 8 s
+    at reasoning `none`). Voices still running at 15 s are dropped. Rejected: one pricer
+    plus three sequential verifiers.
+35. **Price table as low/high ranges, no median column.** Three Gemini calls with the full
+    table agreed within 5% on 41 of 118 items and were wrong by more than 0.4 in log space
+    on half of them (game 17: 82.8 m2 x 9 EUR = 745 three times, `t >= 1690`). Bench over
+    17 games, leave-one-out calibrated: full table 139k, ranges 145k, no table 148k; with
+    Luna 130k, 164k, 148k. Ranges plus Luna wins raw and calibrated. Rejected: dropping the
+    table (loses the luxury tier on valuables, games 10 and 12).
+36. **Aggregate voices by the median in log space, not the mean.** Four voices with one
+    outlier (Luna on goods, a Gemini voice on an anchored m2 line) need a robust centre.
+37. **Calibration shifts per trade x invoice unit, shrunk towards the trade shift.** Hourly
+    lines are right (residual spread 0.2 around 0) while flat drying rates sit at +0.41,
+    plumbing pieces at +0.42 and drying pieces at -0.43; the per-trade median averaged them
+    to 0. Rejected: unit-rate prompting (the errors are in flat and piece amounts, not in
+    hourly rates).
+38. **Valuables without a stated value get `b = 4 x median`.** Games 10 and 12: t at 5x and
+    3x our median, the 0.91 rule rejected nine fair charges each (19.5k and 6.6k). Over all
+    reviewed valuables items accept-all would have cost 16k against 28k.
+39. **The bench calibrates each variant on its own runs of the other games.** Residuals of
+    the live prompt applied to a different prompt double count what that prompt already
+    fixed (game 10 watch: +0.57 shift on top of a corrected 7000 median made the charge
+    unresolvable).

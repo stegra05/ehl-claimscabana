@@ -99,7 +99,7 @@ def review(game_id: int, team: str) -> dict:
             ),
         }
     est = {e["position"]: e for e in run["estimates"]} if run else {}
-    desc = {i["position"]: i["description"] for i in run["items"]} if run else {}
+    line = {i["position"]: i for i in run["items"]} if run else {}
     ours = teams[team]["items"]
     out_items = []
     for p in sorted({t["line_item_index"] for t in tx}):
@@ -120,7 +120,9 @@ def review(game_id: int, team: str) -> dict:
         out_items.append(
             {
                 "position": p,
-                "description": desc.get(p, ""),
+                "description": line.get(p, {}).get("description", ""),
+                "quantity": line.get(p, {}).get("quantity"),
+                "unit": line.get(p, {}).get("unit", ""),
                 "a": it["a"],
                 "b": sub[p]["limit"] if p in sub else None,
                 "verdict": it["verdict"],
