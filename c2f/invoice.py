@@ -21,7 +21,7 @@ def parse(pdf: Path) -> list[LineItem]:
     for page in pymupdf.open(pdf):
         items += _parse_page(page.get_text("words"), page.rect.height)
     positions = [i.position for i in items]
-    if not items or positions != list(range(1, len(items) + 1)):
+    if not items or any(b <= a for a, b in zip(positions, positions[1:], strict=False)):
         raise ValueError(f"unrecognised invoice table, positions {positions}")
     return items
 
