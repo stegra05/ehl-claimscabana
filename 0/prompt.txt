@@ -1,0 +1,9 @@
+Keinen Pull Request, berichte mir bitte. Wir arbeiten hier noch weiter
+
+---
+
+open pr
+
+---
+
+Was für naive Heuristiken könnte es geben? Baue fünf strategien, die später als benchmarks benutzt werden können
