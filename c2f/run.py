@@ -79,8 +79,8 @@ def run_case(game_id: int, dry: bool, local_dir: Path | None = None) -> None:
     estimates = assess(case, items)
     clock.step("assessed " + " ".join(f"{c['model']}" for c in llm.calls if c["label"] == "assess"))
     cal = calibrate.calibration()
-    item_desc = {i.position: i.description for i in items}
-    priced = [cal.apply(e, item_desc.get(e.position, "")) for e in estimates]
+    by_pos = {i.position: i for i in items}
+    priced = [cal.apply(e, by_pos.get(e.position)) for e in estimates]
     clock.step("calibrated")
     ui.kv(cal.as_dict())
     subs = decide(priced, cal.spread)

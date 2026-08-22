@@ -286,3 +286,29 @@ of them come back fair, worth about 6000 of income on one run.
 
 Coverage, not price, is now the binding constraint: the assessment is at bias -0.13 on the
 items it does classify correctly.
+
+## Games 1 to 17: voices and the price table
+
+Single rep per game, settled against the real field, sum of net over the 17 games. Variants
+(`c2f/variants.py`): `g3` three Gemini 3.7 Flash with the full price table (live up to game
+17); `g3_luna` plus GPT-5.6 Luna, lean schema, reasoning none, no table; `g3r` three Gemini
+with the table as low/high ranges; `g3r_luna` ranges plus Luna; `g3nt` three Gemini without
+the table; `g3nt_luna` without the table plus Luna. Calibrated means the trade x unit shifts
+fitted leave-one-out on the variant's own runs (decision 39).
+
+| variant   | raw net | calibrated net | sec median / max |
+| --------- | ------: | -------------: | ---------------: |
+| g3        |  131914 |         138626 |       6.8 / 11.7 |
+| g3_luna   |  143029 |         129943 |       8.0 / 12.0 |
+| g3r       |  154112 |         144900 |       6.4 / 15.0 |
+| g3r_luna  |  162540 |         163587 |       7.6 / 13.1 |
+| g3nt      |  110783 |         148244 |       4.8 / 12.5 |
+| g3nt_luna |  123912 |         147751 |       8.4 / 15.0 |
+
+Per game the table decides games 10 and 12 (valuables: +20k to +35k with it) and game 17
+(m2 rates: -29k with the full table, -10k without, -22k with ranges). Luna adds 8 to 11k on
+top of every Gemini setup raw. `g3r_luna` is the only variant best in both columns and is
+the live assessment from game 18 on.
+
+Caveats: one rep, so 5k differences on a single game are noise; games 1 to 9 are in the
+prompt as lessons for games 10 to 17 (leave-one-out only removes the scored game).
