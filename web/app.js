@@ -609,6 +609,7 @@ loaders.engine = async () => {
   $("pipe").querySelectorAll("[data-file]").forEach((input) =>
     input.addEventListener("change", () => take(input.dataset.file, input.files[0])));
   INPUTS.forEach(dropTarget);
+  $("pipe-folder-input").addEventListener("change", (e) => takeFolder(e.target.files));
   $("pipe-run").addEventListener("click", runPipeline);
   addEventListener("resize", drawWires);
   drawWires();
@@ -657,6 +658,31 @@ async function take(id, file) {
   setNode(id, { status: "done", summary: describe(id, file) });
   if (openNode === id) inspect(id);
   ready();
+}
+
+/* A case folder holds exactly the four documents under known names, so picking the folder is
+   the same as picking the four files. _pages holds our own renders, not case material. */
+async function takeFolder(files) {
+  const list = [...files].filter((f) => !f.webkitRelativePath.split("/").includes("_pages"));
+  const first = (test) => list.find(test);
+  const found = {
+    policy: first((f) => /^policy.*\.txt$/i.test(f.name)),
+    description: first((f) => /^description.*\.txt$/i.test(f.name)),
+    invoice: first((f) => /\.pdf$/i.test(f.name)),
+    photo: first((f) => /\.(png|jpe?g|webp)$/i.test(f.name)),
+  };
+  verdict = "";
+  INPUTS.forEach((id) => {
+    upload[id] = undefined;
+    setNode(id, { status: "idle", summary: "" });
+  });
+  for (const id of INPUTS) if (found[id]) await take(id, found[id]);
+
+  const folder = ((files[0] || {}).webkitRelativePath || "").split("/")[0] || "That folder";
+  const missing = ["policy", "description", "invoice"].filter((id) => !found[id]);
+  $("pipe-status").textContent = missing.length
+    ? `${folder} has no ${missing.map((id) => node[id].label.toLowerCase()).join(", no ")}.`
+    : `${folder}: ${INPUTS.filter((id) => found[id]).length} documents in.`;
 }
 
 function describe(id, file) {

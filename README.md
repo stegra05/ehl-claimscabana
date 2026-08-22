@@ -131,6 +131,9 @@ Notes:
 - Model keys: `GEMINI_API_KEY` takes the Gemini path. Without it every call goes straight to
   `gpt-5.6-luna`, reading the OpenAI key from `OPENAI_KEY`, `OPEN_AI_API_KEY` or
   `OPENAI_API_KEY`, whichever the machine already has.
+- "Load a case folder" on the Decision engine takes any case folder off disk and fills all four
+  inputs from it: `policy*.txt`, `description*.txt`, the PDF and the first photo, skipping the
+  `_pages` renders. Individual files can still be chosen or dropped one at a time.
 - The Decision engine posts the four uploaded documents to `POST /api/pipeline/run`, which stages
   them under `out/uploads/` and streams one JSON event per pipeline step back as it happens, so
   the three assessment calls visibly run at once. Same key requirement, same explanation without
