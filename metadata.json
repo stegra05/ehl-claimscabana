@@ -1,0 +1,42 @@
+{
+  "cli_version": "0.10.2",
+  "checkpoint_id": "01M0MQQZXFSZR9QYQE8PQ8FF5A",
+  "strategy": "manual-commit",
+  "branch": "steffen/pipeline",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "README.md",
+    "c2f/assess.py",
+    "c2f/llm.py",
+    "c2f/run.py",
+    "docs/decisions.md",
+    "samples/car_glass/_pages/page1.png",
+    "samples/car_glass/description.txt",
+    "samples/car_glass/invoices.pdf",
+    "samples/car_glass/policy.txt",
+    "samples/sum_insured_cap/_pages/page1.png",
+    "samples/sum_insured_cap/description.txt",
+    "samples/sum_insured_cap/invoices.pdf",
+    "samples/sum_insured_cap/policy.txt",
+    "samples/water_damage_craftsman/_pages/page1.png",
+    "samples/water_damage_craftsman/description.txt",
+    "samples/water_damage_craftsman/invoices.pdf",
+    "samples/water_damage_craftsman/policy.txt"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 307,
+    "cache_creation_tokens": 9792,
+    "cache_read_tokens": 1141309,
+    "output_tokens": 6218,
+    "api_call_count": 5
+  }
+}
