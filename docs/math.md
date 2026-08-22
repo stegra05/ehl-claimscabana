@@ -138,6 +138,18 @@ posterior was overconfident by more than half, and the limit is where that costs
 | 0.8         | 0.76     | 0.48         |
 | <= 2/3      | any      | 0            |
 
+The analytical rule is followed by a final tail invariant. For an item without an exact
+document value, `b` is capped at EUR 3,000 after every optional post-processor. For an exact
+stated value, the ceiling is the stated value plus the 1% margin. This is a threshold for each
+incoming opponent charge, not an aggregate spend cap: several charges below the threshold can
+still cost far more than EUR 3,000 on one item.
+
+The EUR 3,000 constant is a retrospective circuit breaker, not a fitted Bayes parameter. Its
+exact replay gain through game 31 is entirely game 27 and becomes zero when that game is
+removed. Games 1 to 20 independently selected a nearby EUR 2,500 cap, which gained EUR
+45,396.88 on games 21 to 31. No completed live submission has yet exercised the guard, and the
+stated-value ceiling depends on the assessment finding the exact value correctly.
+
 Backtest over games 1 to 8, leave-one-game-out, our `b` settled against every charge the
 field actually sent us: 25693 EUR of review losses against 28243 for the shipped conjugate
 rule and 30696 for rejecting everything. The old rule was **worse than blanket rejection**.

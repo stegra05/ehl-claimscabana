@@ -63,3 +63,19 @@ def test_unknown_or_broken_plugin_never_interrupts_baseline(monkeypatch):
     result, report = plugins.apply(baseline, estimates)
     assert result == baseline
     assert report["errors"] == {plugins.ADAPTIVE_REVIEW: "RuntimeError"}
+
+
+def test_plugin_cannot_bypass_the_final_tail_guard(monkeypatch):
+    baseline, estimates = inputs()
+    monkeypatch.setenv(plugins.ENV, plugins.ADAPTIVE_REVIEW)
+    monkeypatch.setattr(plugins.reviewer_feedback, "load_history", lambda: [])
+    monkeypatch.setattr(
+        plugins.reviewer_feedback,
+        "apply",
+        lambda submissions, _estimates, _history: [
+            submission.model_copy(update={"limit": 9000}) for submission in submissions
+        ],
+    )
+    result, report = plugins.apply(baseline, estimates)
+    assert result[0].limit == plugins.pricing.MAX_UNSTATED_LIMIT
+    assert report["changes"][0]["limit_after"] == plugins.pricing.MAX_UNSTATED_LIMIT

@@ -14,9 +14,9 @@ cost_digest splits each side into the two things that get conflated:
              excess is the avoidable part. Verified against every row whose issuer charge is
              recoverable from the reviewed game log.
 
-The issuer side is the mirror image and is valued the same way: a fair charge of ours that a
-reviewer rejected pays us 1.5a, not a, so `income` must apply the same multiplier the cost
-side does or `net` compares an event against itself at two different prices.
+The issuer receives a on a fair charge whether the reviewer accepts or wrongly rejects it.
+The extra 0.5a in a wrongful rejection is a reviewer cost paid to the lawyer, not issuer
+income. Fraud income is the capped settlement returned as `amount`.
 
 limit_digest replays every incoming charge against a candidate b. Each charge is known fair
 or fraud (c2f/review.py recovered the verdict), so the insurer cost of any limit is exact:
@@ -81,9 +81,9 @@ def cost_digest(deadline: float | None = None) -> None:
         rows = eval_client.fetch_transactions(game["id"])
         issued = [r for r in rows if r["issuer"] == eval_client.TEAM]
         reviewed = [r for r in rows if r["reviewer"] == eval_client.TEAM]
-        # Both sides value a rejected-but-paid row at 1.5a: we owe it as reviewer, we are owed
-        # it as issuer. amount is a on such a row, never the settlement.
-        income = sum(r["amount"] for r in issued if r["accepted"]) + 1.5 * sum(
+        # The issuer always receives a on a fair charge. The extra 0.5a after a wrongful
+        # rejection goes to the lawyer and is a reviewer cost, not issuer income.
+        income = sum(r["amount"] for r in issued if r["accepted"]) + sum(
             r["amount"] for r in issued if not r["accepted"] and r["amount"] > 0
         )
         accepted = sum(r["amount"] for r in reviewed if r["accepted"])

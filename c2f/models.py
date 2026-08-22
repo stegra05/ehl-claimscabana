@@ -17,10 +17,18 @@ class Case(BaseModel):
     image_paths: list[str] = []  # invoice page renders and case photos
 
 
+class ValueScenario(BaseModel):
+    """One conditional fair-value hypothesis for a covered line item."""
+
+    value: float = Field(ge=0)
+    probability: float = Field(ge=0, le=1)
+
+
 class Estimate(BaseModel):
     """Belief about the fair gross total t of one line item.
 
-    t = 0 with probability 1 - p_covered, else lognormal(median, sigma).
+    t = 0 with probability 1 - p_covered. Conditional fair value is either the explicit
+    scenario distribution, when present, or lognormal(median, sigma).
     """
 
     position: int
@@ -31,6 +39,7 @@ class Estimate(BaseModel):
     kind: str = "service"  # service (labour, rental, fees) or goods (replacement product)
     trade: str = ""  # LLM-assessed trade (maler, sanitaer, ...), matches data/prices.csv;
     # used as the bucket key for market-consensus tracking (c2f/eval_ingest.py)
+    scenarios: list[ValueScenario] = Field(default_factory=list)
     reasoning: str = ""
 
 

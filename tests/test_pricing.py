@@ -3,9 +3,11 @@ from scipy.stats import lognorm
 from c2f.models import Estimate
 from c2f.pricing import (
     COVERED_CHARGE_MULT,
+    MAX_UNSTATED_LIMIT,
     UNCOVERED_CHARGE,
     UNCOVERED_CHARGE_MULT,
     charge,
+    guard_limits,
     limit,
 )
 
@@ -98,10 +100,24 @@ def test_uninsured_case_charges_market_median_and_rejects_all():
     assert subs[2].charge == UNCOVERED_CHARGE and subs[2].limit == 0.0  # nothing to scale
 
 
-def test_valuables_limit_is_wide():
-    from c2f.pricing import VALUABLES_LIMIT_MULT, limit
-
+def test_unstated_limits_have_a_tail_guard():
     watch = Estimate(position=1, p_covered=1.0, median=1400, sigma=0.5, trade="wertsachen_kunst")
-    assert limit(watch) == 1400 * VALUABLES_LIMIT_MULT
+    assert limit(watch, own_charge=10000) == MAX_UNSTATED_LIMIT
     stated = watch.model_copy(update={"stated_value": 420.0})
     assert limit(stated) < 430
+
+
+def test_tail_guard_is_reapplied_after_post_processing():
+    from c2f.models import Submission
+
+    submissions = [
+        Submission(position=1, charge=100, limit=9000),
+        Submission(position=2, charge=420, limit=9000),
+        Submission(position=3, charge=100, limit=9000),
+    ]
+    estimates = [
+        Estimate(position=1, p_covered=1, median=100, sigma=0.2),
+        Estimate(position=2, p_covered=1, median=420, sigma=0.2, stated_value=420),
+    ]
+    guarded = guard_limits(submissions, estimates)
+    assert [submission.limit for submission in guarded] == [MAX_UNSTATED_LIMIT, 424.2, 3000]
