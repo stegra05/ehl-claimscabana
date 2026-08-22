@@ -15,7 +15,8 @@ https://tum-ai.notion.site/Welcome-to-the-Munich-EHL-Hackathon-3b47306bfd6280d2b
 QuantCo **Claim to Fame**: set a charge price `a` and an acceptance limit `b` per invoice line item, one minute per case, matched against every other team in both roles.
 
 - [docs/challenge.md](docs/challenge.md): rules condensed, what follows from the payoff table, open questions
-- [docs/research.md](docs/research.md): strategy notes (coverage, `t` estimation, `a`/`b` rules, opponent modelling)
+- [docs/math.md](docs/math.md): derivation of the `a`/`b` rules, tables, simulation, calibration plan
+- [docs/research.md](docs/research.md): leaderboard API, price sources, domain rules, extraction and LLM calibration references
 - [docs/GAME_DESCRIPTION.md](docs/GAME_DESCRIPTION.md): official rules
 - Leaderboard: https://c2f.public.quantco.cloud/leaderboard/
 
@@ -51,7 +52,7 @@ uv run ruff check . && uv run ruff format .
 
 Hard constraint: proposal for `a` and `b` within 20 seconds of case release, submit before 60.
 
-Code lives in `c2f/`: `models.py` (case, estimate, submission), `pricing.py` (turns a posterior over `t` into `a` and `b`). Decrypt, PDF parsing, LLM estimate and submit follow once we have the API handbook.
+Code lives in `c2f/`: `models.py` (case, estimate, opponent model, submission), `pricing.py` (turns a posterior over `t` into `a` and `b`), `simulate.py` (Monte Carlo tournament, `uv run python -m c2f.simulate`). Price table in `data/prices.csv`. Decrypt, PDF parsing, LLM estimate and submit follow once we have the API handbook.
 
 ## Coding agents
 

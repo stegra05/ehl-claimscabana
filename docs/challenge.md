@@ -41,9 +41,16 @@ Net money plus a short strategy write-up shortly before the end. Top teams prese
 
 No cross-team coordination, no key sharing, no probing the platform. Everything inside the team is allowed, including LLMs and manual work.
 
+## Schedule and data after rounds
+
+100 games, Sat 15:00 to Sun 11:50 local, one every 12.6 minutes (leaderboard API, see
+`docs/research.md`). After each game the leaderboard exposes every team's charge per item
+and whether it was accepted, plus per-team counters for wrongful accepts, rejections and
+penalties. `t` is never exposed.
+
 ## Open questions
 
-- API handbook: submission JSON schema, how line items are identified, timing of key release.
-- Do we learn `t` or opponents' `a`/`b` after a round (leaderboard tabs "Transactions", "Matchup" suggest yes)?
+- API handbook: submission JSON schema, timing of key release, whether `team` in the
+  transactions endpoint must be our own name.
 - Absolute floor of the cap `c`.
 - Policy format: deductible, per-item caps, exclusions.

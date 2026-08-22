@@ -1,0 +1,46 @@
+trade,item,unit,low,median,high
+maler,Wand streichen 2x,m2,10,15,22
+maler,Decke streichen 2x,m2,12,17,24
+maler,Raufaser tapezieren,m2,12,19,30
+maler,Spachteln Q2-Q3,m2,14,24,34
+maler,Tuer lackieren,Stk,140,180,215
+maler,Stundensatz Geselle,h,50,65,90
+bodenleger,Laminat verlegen schwimmend (Arbeit),m2,18,28,42
+bodenleger,Sockelleiste montieren,lfm,6,8,12
+bodenleger,Altbelag entfernen,m2,5,9,15
+fliesen,Fliesen verlegen Standard,m2,54,70,100
+trockenbau,Trockenbauwand 2x beplankt inkl. Daemmung,m2,60,85,125
+trockenbau,Stundensatz,h,50,65,85
+sanitaer,Stundensatz Geselle,h,65,85,130
+sanitaer,Stundensatz Notdienst,h,110,160,220
+sanitaer,Rohrbruch reparieren Pauschale,Stk,180,400,700
+sanitaer,Wasserhahn tauschen (Arbeit),Stk,100,150,220
+sanitaer,WC tauschen (Arbeit),Stk,180,240,300
+elektro,Stundensatz Geselle,h,55,80,115
+elektro,Steckdose UP setzen,Stk,80,120,250
+dachdecker,Stundensatz,h,55,75,105
+dachdecker,Dachziegel ersetzen nach Sturm,Stk,10,15,25
+schreiner,Stundensatz,h,55,75,95
+schreiner,Innentuer inkl. Zarge montiert,Stk,300,450,850
+glaser,Isolierglas 2-fach ersetzen inkl. Einbau,m2,150,250,400
+schluesseldienst,Tueroeffnung einfach tagsueber,Stk,70,110,150
+schluesseldienst,Tueroeffnung nachts/WE,Stk,120,180,250
+schluesseldienst,Schliesszylinder tauschen inkl. Zylinder,Stk,80,150,300
+trocknung,Bautrockner Miete,Tag,20,40,95
+trocknung,Leckortung Pauschale,Stk,150,300,450
+allgemein,Anfahrtspauschale,Stk,20,35,60
+allgemein,Entsorgung Container 3 m3,Stk,150,220,300
+allgemein,Entsorgung Mischabfall,t,150,200,250
+kfz,Stundensatz Mechanik,h,150,168,225
+kfz,Stundensatz Karosserie,h,175,207,280
+kfz,Stundensatz Lack,h,195,230,290
+kfz,Stossstange lackieren,Stk,200,330,600
+kfz,Stossstange hinten ersetzen inkl. Lack,Stk,500,900,1700
+kfz,Kotfluegel lackieren,Stk,240,350,500
+kfz,Tuer lackieren,Stk,300,500,800
+kfz,Windschutzscheibe ersetzen ohne Kamera,Stk,250,450,700
+kfz,Windschutzscheibe ersetzen mit Kamera inkl. Kalibrierung,Stk,800,1100,1800
+kfz,Aussenspiegel ersetzen,Stk,150,300,600
+kfz,Verbringungskosten,Stk,80,120,150
+kfz,UPE-Aufschlag,pct,0,10,15
+kfz,Kleinteile-Pauschale,pct,0,2,3
