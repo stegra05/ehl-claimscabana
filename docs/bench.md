@@ -113,7 +113,7 @@ unaffected room). With 3 photos this is thin evidence; the direction is consiste
 ### 6. Deterministic checks (`det`): keep the ancillary-fee cap as a safety net, expect nothing
 
 Keyword rules evaluated on all 27 reviewed items: "ancillary" (vehicle, shipping,
-warranty, liability) fired on 7 items, all 7 are known `t = 0`. "duplicate" (dryer next
+warranty, liability) fired on 7 items: 6 known `t = 0`, one (game 3 vehicle costs) fraud at 100. "duplicate" (dryer next
 to a drying line) fired on the two double-billed items. "preventive" fired on one item
 that nobody got paid for. The "betterment" rule was wrong: the premium skirting was paid
 at the standard grade, so upgrades are covered at a lower price, not uncovered; removed.
