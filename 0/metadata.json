@@ -1,0 +1,56 @@
+{
+  "cli_version": "0.10.2",
+  "checkpoint_id": "01M0MECHG9N52ZJ792S1ZHWN4X",
+  "session_id": "42187fb0-255d-4b29-ada5-8f7226996b80",
+  "strategy": "manual-commit",
+  "created_at": "2026-08-22T09:56:23.919786Z",
+  "branch": "steffen/challenge-setup",
+  "checkpoints_count": 2,
+  "files_touched": [
+    "GAME_DESCRIPTION.md",
+    "README.md",
+    "docs/challenge.md",
+    "docs/research.md"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-fable-5",
+  "turn_id": "85cd52787202",
+  "checkpoint_transcript_start": 38,
+  "transcript_lines_at_start": 38,
+  "compact_transcript_start": 5,
+  "token_usage": {
+    "input_tokens": 206,
+    "cache_creation_tokens": 9781,
+    "cache_read_tokens": 221808,
+    "output_tokens": 6979,
+    "api_call_count": 4
+  },
+  "session_metrics": {
+    "turn_count": 2
+  },
+  "initial_attribution": {
+    "calculated_at": "2026-08-22T09:56:23.861732Z",
+    "agent_lines": 75,
+    "agent_removed": 49,
+    "human_added": 0,
+    "human_modified": 0,
+    "human_removed": 0,
+    "total_committed": 75,
+    "total_lines_changed": 124,
+    "agent_percentage": 100,
+    "metric_version": 2
+  },
+  "prompt_attributions": [
+    {
+      "checkpoint_number": 1,
+      "user_lines_added": 184,
+      "user_lines_removed": 0,
+      "agent_lines_added": 0,
+      "agent_lines_removed": 0,
+      "user_added_per_file": {
+        ".claude/settings.local.json": 7,
+        "GAME_DESCRIPTION.md": 177
+      }
+    }
+  ]
+}

@@ -1,0 +1,5 @@
+Also was ist teil davon: t estimaten zentral? Dann leicht drunter, leicht drüber? Hilft Game Theory / Linear Programming dabei?
+
+---
+
+GAME_DESCRIPTION ist full drin, was sind noch wichtige details? Kannst du bitte alle Docs updaten? Und update Agent instructions, baue sinnvolle hooks, Python, next.js, shadcn, tailwind. Run changes by me, let me opt in (especially on hooks, agent instructions).
