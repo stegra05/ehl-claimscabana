@@ -2,6 +2,25 @@ from c2f import calibrate
 from c2f.models import Estimate, LineItem
 
 
+def test_items_without_positive_fair_evidence_do_not_calibrate_price():
+    item = {
+        "median": 100.0,
+        "stated_value": None,
+        "t_lo": 0.0,
+        "t_hi": 80.0,
+    }
+    assert calibrate.residual(item) is None
+
+
+def test_calibration_config_is_validated():
+    try:
+        calibrate.CalibrationConfig(min_local_items=0)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("invalid sparse-data threshold was accepted")
+
+
 def test_shift_per_kind_and_sigma_floor(monkeypatch):
     monkeypatch.setattr(
         calibrate,

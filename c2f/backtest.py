@@ -137,7 +137,11 @@ def cost(limit: float, item: Item) -> float:
     return total
 
 
-def shipped(items: list[Item], cal: calibrate.Calibration) -> dict[int, Submission]:
+def shipped(
+    items: list[Item],
+    cal: calibrate.Calibration,
+    charge_policy: pricing.ChargePolicy | None = None,
+) -> dict[int, Submission]:
     """What `c2f.pricing.decide` submits for one game, given calibrated estimates.
 
     Priced per game, because `decide` looks at the whole case to spot an uninsured one.
@@ -155,23 +159,35 @@ def shipped(items: list[Item], cal: calibrate.Calibration) -> dict[int, Submissi
         for i in items
         if i.estimate
     ]
-    by_position = {s.position: s for s in pricing.decide(priced, cal.spread)}
+    by_position = {
+        s.position: s for s in pricing.decide(priced, cal.spread, charge_policy=charge_policy)
+    }
     return by_position
 
 
-def evaluate(rows: list[Item], policy=None) -> dict:
-    """Net money of a policy, walked forward: each game is priced by a calibration and a field
-    model fitted only on the other games.
+def evaluate(
+    rows: list[Item],
+    policy=None,
+    *,
+    before_only: bool = False,
+    charge_policy: pricing.ChargePolicy | None = None,
+) -> dict:
+    """Net money of a policy using leave-one-out or genuinely historical fits.
 
     `policy` maps (Item, Calibration) to (a, b). None means the shipped `pricing.decide`.
+    `before_only=True` is the production-shaped check: game N sees only games below N.
     """
     income_total = cost_total = 0.0
     per_game: dict[int, float] = {}
     for game in sorted({r.game for r in rows}):
-        cal = calibrate.calibration(exclude_game=game)
-        field = accept.fit(exclude_game=game)
+        cal = (
+            calibrate.calibration(before_game=game)
+            if before_only
+            else calibrate.calibration(exclude_game=game)
+        )
+        field = accept.fit(before_game=game) if before_only else accept.fit(exclude_game=game)
         here = [r for r in rows if r.game == game]
-        default = shipped(here, cal) if policy is None else {}
+        default = shipped(here, cal, charge_policy) if policy is None else {}
         for item in here:
             if policy is not None:
                 a, b = policy(item, cal)
@@ -188,6 +204,23 @@ def evaluate(rows: list[Item], policy=None) -> dict:
         "net": income_total - cost_total,
         "per_game": per_game,
     }
+
+
+def tune_charge_policy(
+    rows: list[Item],
+    candidates: list[pricing.ChargePolicy],
+    *,
+    minimum_gain: float = 5000.0,
+) -> tuple[pricing.ChargePolicy, dict]:
+    """Choose a charge config on a production-shaped backtest, with a materiality guard."""
+    baseline = pricing.DEFAULT_CHARGE_POLICY
+    baseline_result = evaluate(rows, before_only=True, charge_policy=baseline)
+    scored = [(evaluate(rows, before_only=True, charge_policy=p), p) for p in candidates]
+    best_result, best_policy = max(scored, key=lambda pair: pair[0]["net"])
+    gain = best_result["net"] - baseline_result["net"]
+    if gain < minimum_gain:
+        return baseline, {"gain": gain, "result": baseline_result}
+    return best_policy, {"gain": gain, "result": best_result}
 
 
 def replay(rows: list[Item]) -> dict:
@@ -208,6 +241,7 @@ def report(label: str, result: dict, base: dict | None = None) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--games", type=int, nargs="*")
+    parser.add_argument("--tune-charges", action="store_true")
     args = parser.parse_args()
     rows = load(args.games)
     field = accept.fit()
@@ -224,7 +258,16 @@ def main() -> None:
     }
     oracle["net"] = oracle["income"] - oracle["cost"]
     report("oracle: a = b = t_lo", oracle, base)
-    report("shipped policy (walk forward)", evaluate(rows), base)
+    report("shipped policy (leave one game out)", evaluate(rows), base)
+    report("shipped policy (past games only)", evaluate(rows, before_only=True), base)
+    if args.tune_charges:
+        candidates = [
+            pricing.ChargePolicy(uncovered_multiplier=u, covered_multiplier=c)
+            for u in (0.45, 0.55, 0.65, 0.75, 0.85, 1.0, 1.25, 1.5)
+            for c in (0.75, 0.8, 0.85, 0.9, 0.95, 1.0, 1.05, 1.1)
+        ]
+        recommended, evidence = tune_charge_policy(rows, candidates)
+        print(f"\nrecommended charge policy {recommended} ({evidence['gain']:+.0f} vs default)")
 
 
 if __name__ == "__main__":

@@ -51,7 +51,9 @@ class Field:
         return {"q": round(self.q, 3), "bias": round(self.bias, 3), "sd": round(self.sd, 3)}
 
 
-def observations(exclude_game: int | None = None) -> list[tuple[float, int, int, float]]:
+def observations(
+    exclude_game: int | None = None, before_game: int | None = None
+) -> list[tuple[float, int, int, float]]:
     """(charge, accepting reviewers, reviewers, field price level) per fraud charge."""
     out = []
     games = games_path()
@@ -60,6 +62,8 @@ def observations(exclude_game: int | None = None) -> list[tuple[float, int, int,
     for line in games.read_text().splitlines():
         g = json.loads(line)
         if g["game_id"] == exclude_game:
+            continue
+        if before_game is not None and g["game_id"] >= before_game:
             continue
         charges: dict[str, list[float]] = {}
         for team in g["teams"].values():
@@ -80,16 +84,18 @@ def observations(exclude_game: int | None = None) -> list[tuple[float, int, int,
     return out
 
 
-def fit(exclude_game: int | None = None) -> Field:
+def fit(exclude_game: int | None = None, before_game: int | None = None) -> Field:
     """Refitted whenever a game is reviewed: the play loop runs for hours and the field moves."""
     games = games_path()
     stamp = games.stat().st_mtime_ns if games.exists() else 0
-    return _fit(exclude_game, str(games), stamp)
+    return _fit(exclude_game, before_game, str(games), stamp)
 
 
 @cache
-def _fit(exclude_game: int | None, _path: str, _stamp: int) -> Field:
-    obs = observations(exclude_game)
+def _fit(
+    exclude_game: int | None, before_game: int | None, _path: str, _stamp: int
+) -> Field:
+    obs = observations(exclude_game, before_game)
     if len(obs) < MIN_CHARGES:
         return Field(*DEFAULT)
     x = np.array([math.log(a / m) for a, _, _, m in obs])

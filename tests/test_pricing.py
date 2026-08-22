@@ -6,6 +6,7 @@ from c2f.pricing import (
     MAX_UNSTATED_LIMIT,
     UNCOVERED_CHARGE,
     UNCOVERED_CHARGE_MULT,
+    ChargePolicy,
     charge,
     guard_limits,
     limit,
@@ -36,6 +37,14 @@ def test_covered_items_are_charged_what_we_think_they_are_worth():
     uncovered = Estimate(position=1, p_covered=0.0, median=100.0, sigma=0.2)
     assert charge(covered) == COVERED_CHARGE_MULT * 100.0
     assert charge(uncovered) < charge(covered)
+
+
+def test_charge_policy_is_injectable_without_changing_legacy_defaults():
+    covered = Estimate(position=1, p_covered=1.0, median=100.0, sigma=0.2)
+    doubtful = Estimate(position=2, p_covered=0.4, median=100.0, sigma=0.2)
+    policy = ChargePolicy(coverage_gate=0.6, uncovered_multiplier=0.5, covered_multiplier=0.9)
+    assert charge(covered, policy=policy) == 90.0
+    assert charge(doubtful, policy=policy) == 50.0
 
 
 def test_coverage_doubt_outranks_a_stated_value():

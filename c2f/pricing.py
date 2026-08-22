@@ -3,6 +3,8 @@
 Derivations and numbers in docs/math.md.
 """
 
+from dataclasses import dataclass
+
 import numpy as np
 from scipy.stats import norm
 
@@ -14,15 +16,27 @@ REJECT_BELOW = 2 / 3
 # for covered items, avoiding severe 50% rejection penalties against fair competitors.
 DEFAULT_SPREAD = 0.22
 SPREAD_CAP = 0.22
-# Coverage doubt: an uncovered item has t = 0, so P(t >= a) <= p_covered. Below 2/3 reject all.
-# Charging an uncovered item costs nothing directly: rejected fraud pays 0 and there is no
-# issuer penalty, and about a fifth of the field pays (c2f/accept.py measures the share).
-CHARGE_MIN_P_COVERED = 0.5
-# Below the gate the charge scales with the item instead of being a flat 175 EUR. A flat amount
-# is wasted on a 30 EUR item and leaves most of a 2000 EUR one behind. Over the 100 reviewed
-# items below the gate this is +36878 of income, better on 76 of them and worse on 21, and
-# leave-one-game-out picks 0.75 in 23 of 27 folds (c2f/backtest.py, docs/decisions.md 41).
-UNCOVERED_CHARGE_MULT = 0.75
+
+
+@dataclass(frozen=True)
+class ChargePolicy:
+    """Configurable issuer policy selected and validated by the settlement backtest."""
+
+    coverage_gate: float = 0.5
+    uncovered_multiplier: float = 0.75
+    covered_multiplier: float = 1.0
+
+    def __post_init__(self) -> None:
+        if not 0 <= self.coverage_gate <= 1:
+            raise ValueError("coverage_gate must be between 0 and 1")
+        if self.uncovered_multiplier < 0 or self.covered_multiplier < 0:
+            raise ValueError("charge multipliers cannot be negative")
+
+
+DEFAULT_CHARGE_POLICY = ChargePolicy()
+# Compatibility aliases. New code should inject a ChargePolicy instead of monkeypatching them.
+CHARGE_MIN_P_COVERED = DEFAULT_CHARGE_POLICY.coverage_gate
+UNCOVERED_CHARGE_MULT = DEFAULT_CHARGE_POLICY.uncovered_multiplier
 # Only for an item the assessment priced at 0: there is nothing to scale, so the old flat
 # charge stays as the fallback.
 UNCOVERED_CHARGE = 175.0
@@ -33,7 +47,7 @@ UNCOVERED_CHARGE = 175.0
 # and worse in 8, median +899 per game, and leave-one-game-out picks 1.00 in 22 of 27 folds.
 # Through game 31 the shallow optimum moves among 0.90, 0.95 and 1.05, but none gains the
 # 5,000 EUR required to retune a live constant (docs/decisions.md decision 55).
-COVERED_CHARGE_MULT = 1.00
+COVERED_CHARGE_MULT = DEFAULT_CHARGE_POLICY.covered_multiplier
 # Known t (value stated in policy or description): charge exactly t, accept up to t plus a
 # small margin so a fair charge of exactly t is never rejected.
 STATED_LIMIT_MARGIN = 0.01
@@ -56,7 +70,11 @@ VALUABLES_LIMIT_MULT = 4.0
 FLOOR_CHARGE = 250.0
 
 
-def charge(est: Estimate, uninsured_case: bool = False) -> float:
+def charge(
+    est: Estimate,
+    uninsured_case: bool = False,
+    policy: ChargePolicy | None = None,
+) -> float:
     """A fixed multiple of the calibrated median, chosen by which side of the coverage gate
     the item falls on.
 
@@ -78,6 +96,11 @@ def charge(est: Estimate, uninsured_case: bool = False) -> float:
     a per-item spread we do not have: the LLM's own sigma moved neither decision on any
     reviewed game.
     """
+    policy = policy or ChargePolicy(
+        coverage_gate=CHARGE_MIN_P_COVERED,
+        uncovered_multiplier=UNCOVERED_CHARGE_MULT,
+        covered_multiplier=COVERED_CHARGE_MULT,
+    )
     if uninsured_case:
         if est.stated_value:
             return round(est.stated_value, 2)
@@ -86,15 +109,15 @@ def charge(est: Estimate, uninsured_case: bool = False) -> float:
         return UNCOVERED_CHARGE
 
     if est.median <= 0:
-        return UNCOVERED_CHARGE if est.p_covered < CHARGE_MIN_P_COVERED else 0.0
+        return UNCOVERED_CHARGE if est.p_covered < policy.coverage_gate else 0.0
     # The gate is decided before the stated value, as it always was. A stated value is a
     # statement about t given coverage; below the gate we believe t = 0 whatever the papers
     # say, and the fraud bet belongs at our own price level, not at a figure nine times it.
-    if est.p_covered < CHARGE_MIN_P_COVERED:
-        return round(UNCOVERED_CHARGE_MULT * est.median, 2)
+    if est.p_covered < policy.coverage_gate:
+        return round(policy.uncovered_multiplier * est.median, 2)
     if est.stated_value:
         return round(est.stated_value, 2)
-    return round(COVERED_CHARGE_MULT * est.median, 2)
+    return round(policy.covered_multiplier * est.median, 2)
 
 
 def limit(
@@ -159,11 +182,20 @@ def guard_limits(submissions: list[Submission], estimates: list[Estimate]) -> li
     return out
 
 
-def decide(estimates: list[Estimate], spread: float = DEFAULT_SPREAD) -> list[Submission]:
-    uninsured_case = bool(estimates) and all(e.p_covered < CHARGE_MIN_P_COVERED for e in estimates)
+def decide(
+    estimates: list[Estimate],
+    spread: float = DEFAULT_SPREAD,
+    charge_policy: ChargePolicy | None = None,
+) -> list[Submission]:
+    policy = charge_policy or ChargePolicy(
+        coverage_gate=CHARGE_MIN_P_COVERED,
+        uncovered_multiplier=UNCOVERED_CHARGE_MULT,
+        covered_multiplier=COVERED_CHARGE_MULT,
+    )
+    uninsured_case = bool(estimates) and all(e.p_covered < policy.coverage_gate for e in estimates)
     out = []
     for e in estimates:
-        c = charge(e, uninsured_case=uninsured_case)
+        c = charge(e, uninsured_case=uninsured_case, policy=policy)
         b = limit(e, spread, own_charge=c)
         out.append(Submission(position=e.position, charge=c, limit=b))
     return guard_limits(out, estimates)

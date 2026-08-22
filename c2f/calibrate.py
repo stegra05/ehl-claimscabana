@@ -26,16 +26,38 @@ import json
 import math
 import re
 import statistics
+from dataclasses import dataclass
 
-from c2f.assess import SIGMA_MAX, flags
+from c2f.assess import SIGMA_MAX
 from c2f.models import Estimate, LineItem
 from c2f.paths import games_path
 from c2f.pricing import DEFAULT_SPREAD
 
-MAX_SHIFT = 0.8
-MIN_ITEMS = 5
-MIN_TRADE_ITEMS = 3
-SHRINKAGE_K = 3.0
+
+@dataclass(frozen=True)
+class CalibrationConfig:
+    """Tunable calibration policy, kept explicit so sparse-data choices are testable."""
+
+    max_shift: float = 0.8
+    min_kind_items: int = 5
+    min_local_items: int = 3
+    shrinkage_items: float = 3.0
+
+    def __post_init__(self) -> None:
+        if self.max_shift <= 0:
+            raise ValueError("max_shift must be positive")
+        if self.min_kind_items < 1 or self.min_local_items < 1:
+            raise ValueError("minimum item counts must be positive")
+        if self.shrinkage_items < 0:
+            raise ValueError("shrinkage_items cannot be negative")
+
+
+DEFAULT_CONFIG = CalibrationConfig()
+# Compatibility aliases for callers that imported the old module constants.
+MAX_SHIFT = DEFAULT_CONFIG.max_shift
+MIN_ITEMS = DEFAULT_CONFIG.min_kind_items
+MIN_TRADE_ITEMS = DEFAULT_CONFIG.min_local_items
+SHRINKAGE_K = DEFAULT_CONFIG.shrinkage_items
 
 TRADE_PATTERNS = [
     (
@@ -130,12 +152,14 @@ class Calibration:
         trade_shifts: dict[str, float] | None = None,
         unit_shifts: dict[tuple[str, str], float] | None = None,
         spread: float = DEFAULT_SPREAD,
+        sample_counts: dict[str, int] | None = None,
     ) -> None:
         self.shifts = shifts or {}
         self.trade_shifts = trade_shifts or {}
         self.unit_shifts = unit_shifts or {}
         self.spread = spread  # measured log error of our medians, the input to pricing.limit
         self.sigma_floor = min(spread, SIGMA_MAX)
+        self.sample_counts = sample_counts or {}
 
     def shift(self, kind: str, trade: str = "", description: str = "", unit: str = "") -> float:
         tr = infer_trade(description, trade)
@@ -167,10 +191,11 @@ class Calibration:
             "unit_shifts": {f"{t}/{u}": round(v, 3) for (t, u), v in self.unit_shifts.items()},
             "spread": round(self.spread, 3),
             "sigma_floor": round(self.sigma_floor, 3),
+            "sample_counts": self.sample_counts,
         }
 
 
-def residual(it: dict) -> float | None:
+def residual(it: dict, lo: float | None = None, hi: float | None = None) -> float | None:
     """Midpoint of the observed interval for log(t / median), or the single bound we have.
 
     t_lo is the highest fair charge anyone made and t_hi the lowest charge rejected as fraud,
@@ -179,24 +204,39 @@ def residual(it: dict) -> float | None:
     m = it.get("median")
     if not m or it.get("stated_value"):
         return None
-    lo, hi = it["t_lo"], it["t_hi"]
-    # a fraud verdict on an item nobody gets paid for is a coverage error, not a price error
-    item = LineItem(position=it["position"], description=it["description"], quantity=1, unit="")
-    if lo == 0 and (flags([item])[it["position"]] or (hi is not None and hi <= 50)):
+    lo = it["t_lo"] if lo is None else lo
+    hi = it["t_hi"] if hi is None else hi
+    # Without a positive fair charge, t may be zero. log(t / m) is then undefined and an
+    # upper fraud bound cannot distinguish a coverage miss from a low covered price.
+    if lo <= 0:
         return None
     if lo > 0 and hi:
         return (math.log(lo / m) + math.log(hi / m)) / 2
     if lo > 0:
         return math.log(lo / m)
-    if hi and it["verdict"] == "fraud":
-        return math.log(hi / m)
     return None
+
+
+def observed_bounds(game: dict, it: dict) -> tuple[float, float | None]:
+    """Rebuild price bounds from opponents so our own bid cannot calibrate our estimator."""
+    lo, hi = 0.0, math.inf
+    us = game["team"]
+    for team, record in game["teams"].items():
+        other = record["items"].get(str(it["position"]))
+        if team == us or not other or not other.get("a"):
+            continue
+        if other.get("verdict") == "fair":
+            lo = max(lo, other["a"])
+        elif other.get("verdict") == "fraud":
+            hi = min(hi, other["a"])
+    return lo, None if hi == math.inf else hi
 
 
 def residuals(
     exclude_game: int | None = None,
+    before_game: int | None = None,
 ) -> tuple[dict[str, list[float]], dict[str, list[float]], dict[tuple[str, str], list[float]]]:
-    """Residuals per kind, trade and trade x unit over every reviewed game but exclude_game."""
+    """Residuals per kind, trade and unit, optionally restricted to earlier games."""
     kind_out: dict[str, list[float]] = {}
     trade_out: dict[str, list[float]] = {}
     unit_out: dict[tuple[str, str], list[float]] = {}
@@ -207,8 +247,11 @@ def residuals(
         g = json.loads(line)
         if g["game_id"] == exclude_game:
             continue
+        if before_game is not None and g["game_id"] >= before_game:
+            continue
         for it in g["items"]:
-            r = residual(it)
+            lo, hi = observed_bounds(g, it)
+            r = residual(it, lo, hi)
             if r is not None:
                 k = it.get("kind") or "service"
                 kind_out.setdefault(k, []).append(r)
@@ -219,29 +262,40 @@ def residuals(
     return kind_out, trade_out, unit_out
 
 
-def shrink(local: list[float], prior: float) -> float:
-    lam = len(local) / (len(local) + SHRINKAGE_K)
+def shrink(
+    local: list[float], prior: float, config: CalibrationConfig = DEFAULT_CONFIG
+) -> float:
+    lam = len(local) / (len(local) + config.shrinkage_items)
     s = lam * statistics.median(local) + (1 - lam) * prior
-    return max(min(s, MAX_SHIFT), -MAX_SHIFT)
+    return max(min(s, config.max_shift), -config.max_shift)
 
 
-def calibration(exclude_game: int | None = None) -> Calibration:
+def calibration(
+    exclude_game: int | None = None,
+    before_game: int | None = None,
+    config: CalibrationConfig = DEFAULT_CONFIG,
+) -> Calibration:
     """Point calibration over the reviewed games; the interval-censored fit regressed."""
-    kind_groups, trade_groups, unit_groups = residuals(exclude_game)
+    groups = (
+        residuals(exclude_game)
+        if before_game is None
+        else residuals(exclude_game, before_game=before_game)
+    )
+    kind_groups, trade_groups, unit_groups = groups
     kind_shifts = {
-        kind: max(min(statistics.median(values), MAX_SHIFT), -MAX_SHIFT)
+        kind: max(min(statistics.median(values), config.max_shift), -config.max_shift)
         for kind, values in kind_groups.items()
-        if len(values) >= MIN_ITEMS
+        if len(values) >= config.min_kind_items
     }
     trade_shifts = {}
     for trade, values in trade_groups.items():
-        if len(values) >= MIN_TRADE_ITEMS:
+        if len(values) >= config.min_local_items:
             base_kind = "goods" if trade in ("elektronik", "wertsachen_kunst") else "service"
-            trade_shifts[trade] = shrink(values, kind_shifts.get(base_kind, 0.0))
+            trade_shifts[trade] = shrink(values, kind_shifts.get(base_kind, 0.0), config)
     unit_shifts = {
-        key: shrink(values, trade_shifts[key[0]])
+        key: shrink(values, trade_shifts[key[0]], config)
         for key, values in unit_groups.items()
-        if len(values) >= MIN_TRADE_ITEMS and key[0] in trade_shifts
+        if len(values) >= config.min_local_items and key[0] in trade_shifts
     }
     centred = [
         value - kind_shifts.get(kind, 0.0)
@@ -249,9 +303,15 @@ def calibration(exclude_game: int | None = None) -> Calibration:
         for value in values
     ]
     if not centred:
-        return Calibration()
+        return Calibration(sample_counts={"residuals": 0})
     spread = math.sqrt(sum(value * value for value in centred) / len(centred))
-    return Calibration(kind_shifts, trade_shifts, unit_shifts, spread)
+    counts = {
+        "residuals": len(centred),
+        "kinds": len(kind_shifts),
+        "trades": len(trade_shifts),
+        "trade_units": len(unit_shifts),
+    }
+    return Calibration(kind_shifts, trade_shifts, unit_shifts, spread, counts)
 
 
 if __name__ == "__main__":
