@@ -35,6 +35,12 @@ class Estimate(BaseModel):
     kind: str = "service"  # service (labour, rental, fees) or goods (replacement product)
     trade: str = ""  # LLM-assessed trade (maler, sanitaer, ...), matches data/prices.csv;
     # used as the bucket key for the per-item submission log (c2f/eval_ingest.py)
+    llm_median: float | None = None
+    grounded_median: float | None = None
+    grounded_supported_median: float | None = None
+    grounded_confidence: float = 0.0
+    grounded_eligible: bool = False
+    grounded_sources: list[str] = []
     reasoning: str = ""
 
 

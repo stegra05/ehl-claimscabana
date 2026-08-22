@@ -9,7 +9,8 @@ from pydantic import ValidationError
 from c2f import assess as assess_mod
 from c2f import case as case_io
 from c2f import extract as extract_mod
-from c2f.assess import ItemAssessment, apply_caps, to_estimate
+from c2f.assess import ItemAssessment, aggregate, apply_caps, to_estimate
+from c2f.grounded import CatalogComponent
 from c2f.models import Estimate, LineItem
 from c2f.pricing import FLOOR_CHARGE, decide
 from c2f.run import provisional_submission
@@ -151,6 +152,69 @@ def test_aggregate_votes_on_the_policy_cap():
     assert agreed.cap_kind == "per_item_sublimit" and agreed.cap == 3100.0
     [split] = assess_mod.aggregate([voice("per_item_sublimit", None), voice("agreed_value", None)])
     assert split.cap_kind == "none" and split.cap is None
+
+
+def test_assessment_uses_consensus_catalogue_support():
+    component = CatalogComponent(
+        trade="elektronik",
+        item="Klimageraet Split-Geraet Ersatz Standard",
+        unit="Stk",
+        quantity=1,
+        confidence=1,
+    )
+    assessments = [
+        ItemAssessment(
+            position=1,
+            p_covered=1,
+            price_p10=160,
+            price_median=200,
+            price_p90=240,
+            stated_value=None,
+            cap_kind="none",
+            cap_amount=None,
+            trade="elektronik",
+            kind="goods",
+            catalog_components=[component],
+            reasoning="matched exact catalogue row",
+        )
+        for _ in range(2)
+    ]
+    estimate = aggregate([[assessments[0]], [assessments[1]]])[0]
+    assert estimate.median == 200
+    assert estimate.grounded_supported_median > 200
+    assert estimate.grounded_eligible
+    assert estimate.grounded_confidence == 1
+    assert estimate.grounded_sources == [
+        "elektronik/Klimageraet Split-Geraet Ersatz Standard 1 Stk"
+    ]
+
+
+def test_exact_stated_value_overrides_catalogue_support():
+    component = CatalogComponent(
+        trade="elektronik",
+        item="Klimageraet Split-Geraet Ersatz Standard",
+        unit="Stk",
+        quantity=1,
+        confidence=1,
+    )
+    assessment = ItemAssessment(
+        position=1,
+        p_covered=1,
+        price_p10=420,
+        price_median=420,
+        price_p90=420,
+        stated_value=420,
+        cap_kind="none",
+        cap_amount=None,
+        trade="elektronik",
+        kind="goods",
+        catalog_components=[component],
+        reasoning="document states the exact value",
+    )
+    estimate = aggregate([[assessment], [assessment]])[0]
+    assert estimate.median == 420
+    assert estimate.stated_value == 420
+    assert not estimate.grounded_eligible
 
 
 def test_line_item_rejects_non_positive_position():

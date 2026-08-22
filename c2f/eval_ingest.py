@@ -138,8 +138,13 @@ def record_submission(
                 "unit": i.unit if i else "",
                 "kind": e.kind if e else "",
                 "median": e.median if e else None,
+                "llm_median": e.llm_median if e else None,
                 "sigma": e.sigma if e else None,
                 "p_covered": e.p_covered if e else None,
+                "grounded_median": e.grounded_median if e else None,
+                "grounded_supported_median": e.grounded_supported_median if e else None,
+                "grounded_confidence": e.grounded_confidence if e else 0.0,
+                "grounded_eligible": e.grounded_eligible if e else False,
             },
         )
     item_store.save()

@@ -155,6 +155,15 @@ class Calibration:
         return est.model_copy(
             update={
                 "median": round(est.median * factor, 2),
+                "llm_median": round(est.llm_median * factor, 2) if est.llm_median else None,
+                "grounded_median": (
+                    round(est.grounded_median * factor, 2) if est.grounded_median else None
+                ),
+                "grounded_supported_median": (
+                    round(est.grounded_supported_median * factor, 2)
+                    if est.grounded_supported_median
+                    else None
+                ),
                 "sigma": max(est.sigma, self.sigma_floor),
                 "trade": trade,
             }

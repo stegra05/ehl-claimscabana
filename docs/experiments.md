@@ -80,7 +80,38 @@ game 17 (m2 rates, -29k with the full table, -22k with ranges, -10k without).
 Agreement was evidence of a shared anchor, not of accuracy. This is what motivated the range
 table and the blind fourth voice.
 
-### 1.4 Price table recalibration after game 17
+### 1.4 Grounded catalogue support
+
+The range-table voices may now cite exact catalogue rows and quantities without supplying
+prices themselves. Code validates the rows, calculates their totals from `data/prices.csv`,
+and requires at least two voices to cite the same exact components with confidence of at
+least 0.7. The accepted candidate receives a 25% log-space weight, and a correction larger
+than 2x is clipped first. It can therefore move the current estimate by at most about 19%.
+The blend is logged in shadow mode and does not change the submitted price.
+
+Historical runs did not record catalogue citations, so an honest retrospective replay is not
+possible. A fuzzy-match proxy found only eight plausible historical matches: catalogue prices
+were closer on five and current estimates on two, but two semantic false matches were severe.
+This is why fuzzy retrieval is not used in production. Unknown rows, renamed rows, one-voice
+matches, low-confidence matches and disagreements leave the current estimate unchanged.
+
+Every run logs the calibrated LLM median, raw catalogue candidate, shadow-blended median,
+confidence, sources and eligibility. After settlement, `python -m c2f.grounded` compares all
+three. Promote only after at least 20 eligible items over five games show lower median error,
+a positive conservative net, wins on at least 60% of affected games and no harmful tail.
+
+A held-out directional check manually mapped 27 direct catalogue matches from games 18 to 26;
+the current table was last changed after game 17. The 25% blend reduced median absolute log
+error from 0.320 to 0.315 and improved conservative mapped-item net by 5,595 EUR, including a
+3,090 EUR better worst game. Catalogue-only pricing worsened median error to 0.351. This is not
+a promotion test because historical runs cannot reproduce whether two voices would have
+selected each mapping. Only 27 of 77 held-out items were catalogue-eligible, the blend improved
+three of six affected games and worsened three, and the two strongest games explain essentially
+all of the net gain. A stress test applying the allowed upward correction across games 18 to 27
+lost 9,075 EUR, with a 9,493 EUR worst-game regression. This supports shadow evaluation of the
+narrow blend and rejects both catalogue replacement and immediate live activation.
+
+### 1.5 Price table recalibration after game 17
 
 Every covered historical item was matched by hand to its row and compared against the observed
 per-unit `t` bounds. Hourly rates, Spachteln, Trockenbau, Spuelkasten, Klimageraet,

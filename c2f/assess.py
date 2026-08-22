@@ -23,6 +23,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
 
+from c2f.grounded import CatalogComponent, support_price
 from c2f.llm import structured
 from c2f.models import Case, Estimate, LineItem
 from c2f.paths import games_path
@@ -88,6 +89,13 @@ German. For each line item decide:
    any other stated ceiling; "none" otherwise. cap_amount is that ceiling as a gross EUR
    total for the line item when the documents state the number; null when they show a
    placeholder such as [amount] or no number at all.
+4. catalog_components: cite only MARKET PRICE RANGE rows that directly price the scope of
+   this invoice line. Copy trade, item and unit exactly from the table. Set quantity to the
+   number of catalogue units needed for this line. A component may be cited only when its
+   scope is actually billed by this line, so do not add installation, travel or disposal to
+   a product-only line. Use multiple components only when the line itself bundles them.
+   Return an empty list when there is no direct row. Never invent or approximately rename a
+   row. confidence is your confidence that the cited row and quantity directly match.
 Be calibrated: the 10-90 interval should contain the true expert value 80% of the time.
 Return one entry per item with the same position numbers."""
 
@@ -118,6 +126,7 @@ class ItemAssessment(BaseModel):
         description="service: labour, craftsman work, rental, fees; goods: a replacement "
         "product or part with a retail price"
     )
+    catalog_components: list[CatalogComponent] = []
     reasoning: str
 
     @model_validator(mode="after")
@@ -294,23 +303,43 @@ def aggregate(runs: list[list[ItemAssessment]]) -> list[Estimate]:
         else:
             median, sigma = 0.0, SIGMA_MAX
         stated = [e.stated_value for e in ests if e.stated_value]
+        stated_value = stated[0] if len(stated) * 2 >= len(ests) else None
         cap_kinds = [e.cap_kind for e in ests]
         cap_kind = max(set(cap_kinds), key=cap_kinds.count)
         caps = [e.cap for e in ests if e.cap]
+        grounded = support_price(
+            median,
+            sigma,
+            [assessment.catalog_components for assessment in per_item],
+        )
+        grounded_eligible = grounded.used and stated_value is None
+        llm_median = median
         kinds = [e.kind for e in ests]
         trades = [e.trade for e in ests if e.trade]
+        catalog_reason = "exact stated value" if stated_value else grounded.reason
         out.append(
             Estimate(
                 position=ests[0].position,
                 p_covered=sum(e.p_covered for e in ests) / len(ests),
                 median=round(median, 2),
                 sigma=sigma,
-                stated_value=stated[0] if len(stated) * 2 >= len(ests) else None,
+                stated_value=stated_value,
                 cap_kind=cap_kind if cap_kinds.count(cap_kind) * 2 > len(ests) else "none",
                 cap=round(statistics.median(caps), 2) if len(caps) * 2 >= len(ests) else None,
                 kind=max(set(kinds), key=kinds.count),
                 trade=max(set(trades), key=trades.count) if trades else "",
-                reasoning=" | ".join(voice_summary(e) for e in ests) + " || " + ests[0].reasoning,
+                llm_median=round(llm_median, 2),
+                grounded_median=grounded.candidate_median,
+                grounded_supported_median=(
+                    grounded.supported_median if grounded_eligible else None
+                ),
+                grounded_confidence=grounded.confidence,
+                grounded_eligible=grounded_eligible,
+                grounded_sources=list(grounded.sources),
+                reasoning=f"catalog: {catalog_reason} || "
+                + " | ".join(voice_summary(e) for e in ests)
+                + " || "
+                + ests[0].reasoning,
             )
         )
     return out
