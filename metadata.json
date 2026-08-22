@@ -1,0 +1,31 @@
+{
+  "cli_version": "0.10.2",
+  "checkpoint_id": "01M0ND3REA2600HC2EW7H1VX81",
+  "strategy": "manual-commit",
+  "branch": "julian/pricing-feedback",
+  "checkpoints_count": 2,
+  "files_touched": [
+    ".githooks/pre-commit",
+    ".gitignore",
+    "c2f/pricing.py",
+    "c2f/run.py",
+    "c2f/scoreboard.py",
+    "tests/test_scoreboard.py"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 98,
+    "cache_creation_tokens": 142099,
+    "cache_read_tokens": 4571748,
+    "output_tokens": 52205,
+    "api_call_count": 48
+  }
+}

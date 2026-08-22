@@ -1,0 +1,85 @@
+{
+  "cli_version": "0.10.2",
+  "checkpoint_id": "01M0ND3REA2600HC2EW7H1VX81",
+  "session_id": "a3c43404-7212-4e4a-8c77-4f09fee89e2d",
+  "strategy": "manual-commit",
+  "created_at": "2026-08-22T18:53:14.02433Z",
+  "branch": "julian/pricing-feedback",
+  "checkpoints_count": 2,
+  "save_step_count": 1,
+  "files_touched": [
+    ".githooks/pre-commit",
+    ".gitignore",
+    "c2f/pricing.py",
+    "c2f/run.py",
+    "c2f/scoreboard.py",
+    "tests/test_scoreboard.py"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-fable-5",
+  "turn_id": "9904e866b60f",
+  "compact_transcript_start": 0,
+  "token_usage": {
+    "input_tokens": 98,
+    "cache_creation_tokens": 142099,
+    "cache_read_tokens": 4571748,
+    "output_tokens": 52205,
+    "api_call_count": 48
+  },
+  "skill_events_version": 1,
+  "skill_events": [
+    {
+      "id": "prompt-skill-claude-code-self-code-review-2026-08-22T18:38:53.815572Z",
+      "event_type": "prompt_invocation",
+      "skill": {
+        "name": "self-code-review"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "prompt_slash_command",
+        "confidence": "explicit"
+      },
+      "turn_id": "38eba73203aa",
+      "timestamp": "2026-08-22T18:38:53.815572Z",
+      "native": {
+        "command": "/self-code-review"
+      },
+      "collapse": {
+        "target": "user_message",
+        "label": "/self-code-review",
+        "default_collapsed": true
+      }
+    }
+  ],
+  "session_metrics": {
+    "turn_count": 2
+  },
+  "initial_attribution": {
+    "calculated_at": "2026-08-22T18:53:14.000187Z",
+    "agent_lines": 253,
+    "agent_removed": 76,
+    "human_added": 0,
+    "human_modified": 0,
+    "human_removed": 0,
+    "total_committed": 253,
+    "total_lines_changed": 329,
+    "agent_percentage": 100,
+    "metric_version": 2
+  },
+  "prompt_attributions": [
+    {
+      "checkpoint_number": 1,
+      "user_lines_added": 0,
+      "user_lines_removed": 0,
+      "agent_lines_added": 0,
+      "agent_lines_removed": 0
+    },
+    {
+      "checkpoint_number": 2,
+      "user_lines_added": 0,
+      "user_lines_removed": 0,
+      "agent_lines_added": 253,
+      "agent_lines_removed": 76
+    }
+  ]
+}
