@@ -1,0 +1,34 @@
+{
+  "cli_version": "0.10.2",
+  "checkpoint_id": "01M0MWEVTNCX2JD0Y7F5TPG1KJ",
+  "strategy": "manual-commit",
+  "branch": "steffen/strategy-bench",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "c2f/assess.py",
+    "c2f/bench.py",
+    "c2f/calibrate.py",
+    "c2f/variants.py",
+    "docs/architecture.md",
+    "docs/bench.md",
+    "docs/decisions.md",
+    "docs/evaluation.md",
+    "tests/test_calibrate.py"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 1425,
+    "cache_creation_tokens": 34326,
+    "cache_read_tokens": 3753226,
+    "output_tokens": 20032,
+    "api_call_count": 18
+  }
+}
