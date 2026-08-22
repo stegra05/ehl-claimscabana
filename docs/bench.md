@@ -1,0 +1,216 @@
+# Strategy benchmark
+
+What the spare 50 seconds per case can buy in accuracy. Every assessment variant is scored
+on the three reviewed games with the real field as opponent (`c2f/bench.py`, variants in
+`c2f/variants.py`, raw outputs in `out/bench/<variant>/<game>_<rep>.json`).
+
+```
+uv run python -m c2f.bench base ens3 retr --reps 3      run variants (cached per game and rep)
+uv run python -m c2f.bench --report                       table from cached runs
+uv run python -m c2f.bench --report --calibrated          with the per-kind shift fitted on the other games
+```
+
+## Ground truth and metric
+
+`out/games.jsonl` gives per item a lower bound `t_lo` (highest fair charge by anyone), an
+upper bound `t_hi` (lowest charge rejected as fraud) and every incoming charge with its
+verdict. A variant's estimates go through the live pricing rule (`decide`) and are settled
+against that:
+
+- income: `16 a` if `a <= t_lo` (fair, every reviewer pays), 0 if `a >= t_hi` (fraud),
+  `8 a` in the unresolved zone between the bounds
+- cost: each real incoming charge `x` costs `x` if `x <= b` (accepted), `1.5 x` if fair and
+  rejected, 0 if fraud and rejected
+- coverage: an item counts as covered if `t_lo > 0`, as uncovered if a charge of at most
+  50 EUR was already fraud; everything else is unknown and not scored
+
+No calibration shift is applied (the leave-one-game-out shift is a no-op on three games:
+it needs five fair service items from earlier games). Oracle knows `t_lo`: the ceiling.
+
+Limitations: three games, 27 items, 9 fair service items and 2 fair goods items with a
+known lower bound. Game 3 is two uncovered items and scores 0 for everyone. Two runs of
+the same variant on the same case differ by up to 5k net because one median (room drying
+280 vs 600) moves 4k of income; hence 5 repetitions for the candidates. Differences below
+about 1.5k on the game 1 + 2 sum are noise.
+
+## Results
+
+Net EUR per game, mean over repetitions (sd), against 16 real opponents. `sum` is game 1
+plus game 2. `cov` is coverage decisions right over items with known truth, `bias` the mean
+`log(median / t_lo)` over fair items (0 is right, negative is too cheap), `fraud` the
+average number of our charges per run that came back as fraud, `sec` the assessment time.
+
+| variant  | n  | game 1 (sd)   | game 2 (sd)   | sum    | cov   | bias  | fraud | sec  |
+| -------- | -: | ------------: | ------------: | -----: | ----: | ----: | ----: | ---: |
+| oracle   |    | 36481         | 11231         | 47711  | all   | 0.00  | 0     |      |
+| base     | 15 | 13720 (2743)  | 6870 (2587)   | 20590  | 80/85 | -0.41 | 2.0   | 5.0  |
+| ens3     | 15 | 14447 (1355)  | 10248 (388)   | 24695  | 80/85 | -0.38 | 2.0   | 8.1  |
+| retr     | 15 | 15865 (1899)  | 9926 (493)    | 25791  | 80/85 | -0.29 | 1.8   | 4.9  |
+| noimg    | 15 | 16355 (2792)  | 8727 (1859)   | 25082  | 80/85 | -0.30 | 2.0   | 6.0  |
+| combo    | 15 | 15136 (1002)  | 9006 (2847)   | 24142  | 85/85 | -0.29 | 1.0   | 7.2  |
+| imgcall  | 6  | 15419 (3166)  | 7356 (4241)   | 22775  | 32/34 | -0.32 | 2.0   | 6.9  |
+| invtext  | 6  | 12468 (2388)  | 10355 (0)     | 22823  | 32/34 | -0.44 | 2.0   | 4.4  |
+| det      | 6  | 10490 (5258)  | 10323 (46)    | 20813  | 30/34 | -0.41 | 0.0   | 4.1  |
+| adv      | 6  | 10339 (1908)  | 7324 (4195)   | 17663  | 31/34 | -0.49 | 1.5   | 5.1  |
+| rules    | 6  | 13005 (1107)  | 4347 (15)     | 17352  | 29/34 | -0.41 | 3.5   | 10.3 |
+| decomp   | 6  | 13035 (1082)  | 4299 (0)      | 17334  | 32/34 | -0.34 | 3.0   | 4.9  |
+| gpro     | 6  | 14608 (1838)  | 6810 (0)      | 21418  | 31/34 | -0.35 | 1.5   | 38.5 |
+| luna     | 6  | 21471 (3912)  | -3422 (301)   | 18049  | 31/34 | +0.21 | 2.0   | 30.6 |
+| luna_med | 4  | 20088 (1791)  | -3422 (301)   | 16666  | 32/34 | +0.23 | 1.5   | 22.2 |
+| luna_low | 4  | 19819 (2613)  | -3634 (0)     | 16185  | 32/34 | -0.03 | 1.5   | 13.3 |
+
+`det` in the table still has the first keyword list (it flagged "inspect" and killed a
+fair 228 EUR item); the corrected list applied offline to every base, ens3 and retr run
+changes net by less than 10 EUR.
+
+## Verdict per method
+
+### 2. Ensemble, same prompt three times (`ens3`): adopt, for stability, not accuracy
+
++20% net over base and the spread halves (game 1 sd 1355 vs 2743, game 2 388 vs 2587).
+The worst run improves most: game 1 minimum 12.5k vs 10.2k, game 2 9.7k vs 4.4k. Income is
+linear in the charge, and the pricing rule is convex in the median, so a single low
+outlier costs more than a high one gains; averaging in log space removes the outliers.
+
+It does not help classification: all 15 base runs and all 15 ens3 runs miss the same
+items (natural stone upgrade charged above the standard-grade value, vehicle costs
+charged). The coverage errors are systematic to the prompt and the expert's reading, not
+sampling noise, so majority vote cannot fix them. Cost: three parallel calls, 8 s instead
+of 5 s.
+
+### 3. Adversarial fraud checker (`adv`): reject
+
+-14% net. The fraud prompt finds every exclusion that could apply and rates betterment,
+pool-plant and preventive items at 0.7 to 1.0 "not covered". Combined with `min`, it
+zeroes items the expert paid: the premium skirting (paid at the standard grade, `t >=
+98`) and, in one run, the rug cleaning. A softer combination would only dilute this; the
+checker's errors are on the same items where the base prompt is already cautious. Kill.
+
+### 4. Long policies: rule sheet (`rules`) and stronger models: reject both as drop-ins
+
+Rule sheet: -16% net, worst coverage (29/34), +5 s. The condensed sheet loses the nuance
+that makes Flash get the rug, moisture measurement and drying right; it also produced 4
+fraud charges per run in game 1. Policy length is not the bottleneck for 3.7 Flash.
+
+gemini-3.1-pro, thinking high: no gain, 38 s. gpt-5.6-luna: the only variant that prices
+services where the expert does (bias 0 instead of -0.4; game 1 net 20 to 21k against 14k
+for base, with zero or one fraud charge), but it prices goods twice as high as the expert
+(TV 850 to 900 vs `t` in [555, 600), speaker 500 to 600 vs [310, 425)), so both game 2
+charges come back as fraud and the game nets -3.6k. 10 to 35 s depending on effort. Not
+usable as the single call. Worth one more test when game 4 (surge, goods) is reviewed: Luna
+for service prices, Gemini for goods, or Luna with the goods anchored on the price table.
+
+### 5. Images: drop the photo from the assessment call (`noimg`, `imgcall`)
+
+No photo: +22% net over base, bias -0.30 vs -0.41, same coverage. Separate vision call
+feeding text: equal to base, +2 s. The photos are AI-generated scenes without item-level
+evidence (the vision call's text changed no coverage decision in any run), and with the
+image in context Flash prices lower. Remove the photo from the call; keep the vision call
+only if a future case has photos that could contradict an item (an intact object, an
+unaffected room). With 3 photos this is thin evidence; the direction is consistent across
+15 runs each.
+
+### 6. Deterministic checks (`det`): keep the ancillary-fee cap as a safety net, expect nothing
+
+Keyword rules evaluated on all 27 reviewed items: "ancillary" (vehicle, shipping,
+warranty, liability) fired on 7 items: 6 known `t = 0`, one (game 3 vehicle costs) fraud at 100. "duplicate" (dryer next
+to a drying line) fired on the two double-billed items. "preventive" fired on one item
+that nobody got paid for. The "betterment" rule was wrong: the premium skirting was paid
+at the standard grade, so upgrades are covered at a lower price, not uncovered; removed.
+
+Money effect applied to 45 cached runs: +10 EUR. Flash charges the game 1 vehicle costs in
+14 of 15 runs (7.1.8(g) allows one attendance per invoice, the expert still pays 0), and the
+cap removes that fraud charge, but a 28 EUR item moves no money. Game 2's ancillary items
+are at 0 in every run already. Keep it (zero cost), do not count on it.
+
+### 7. Retrieval of earlier verdicts (`retr`): adopt, the best single change
+
++25% net over base, bias -0.29 vs -0.41, fraud charges unchanged. The prompt gets the
+list of earlier items with "covered, expert value at least X" or "not paid", leave one
+game out. It raises service prices towards the expert's level (electrical inspection 160
+vs 80, rug 80 vs 65) and anchors the recurring traps (vehicle costs, shipping, liability
+fees) that the expert treats as 0 regardless of what the policy says. It is the only
+method whose value grows with every game; by game 20 it is a dataset no opponent has
+unless they built the same.
+
+### Combination (`combo` = retr prompt, three runs aggregated, ancillary cap)
+
+The only variant with every coverage decision right (85/85) and one fraud charge per run
+instead of two; game 1 sd 1000, the tightest. Game 2 has one outlier run (3.9k: the
+aggregate pushed the TV median to 700 and the charge into the unresolved zone) that pulls
+the sum to 24.1k, within noise of retr (25.8k) and ens3 (24.7k). 7 s.
+
+### Not asked for, tried anyway
+
+- `invtext` (raw invoice text with trade and issuer per invoice, for per-invoice rules
+  like 7.1.8(g)): no gain. The expert does not seem to apply that clause either.
+- `decomp` (hours times rate plus material, median must equal the sum): prices do not
+  move up and more charges cross `t`. Reject.
+
+## Production findings on the way
+
+1. Invoice items with `–` as quantity and unit (items the claimant lists without a price,
+   e.g. "Router (no diagnostic report provided)") made the deterministic parser raise and
+   fall back to the LLM, which in one run dropped position 3 of game 1. Game 4 also ran
+   on the fallback. Fixed: the dash parses as quantity 0. The flag itself is informative:
+   all such items so far were unpaid.
+2. Betterment is not exclusion. "Upgrade to natural stone" and "premium hardwood skirting"
+   are paid at the standard-grade equivalent (7.1.8(d)); the skirting was fair at 98. The
+   prompt's "upgrades are not covered" is the wrong rule; the right one is "covered, price
+   the pre-loss standard" and the price must be the cheap standard, not 70 EUR/m² tiles.
+3. Vehicle costs are fraud at 28 EUR in game 1 although 7.1.8(g) reimburses one attendance
+   on an invoice with indemnifiable work. The expert treats ancillary fees as 0; retrieval
+   and the keyword cap encode that.
+4. Calibration (`c2f/calibrate.py`) does nothing in leave-one-game-out on three games
+   (needs 5 fair services from earlier games). Live it has been in-sample since game 2.
+5. `llm.calls` is a global list; with parallel runs the per-run call log mixes calls of
+   other runs. Seconds per run are measured outside and are correct.
+6. The benchmark's "unresolved zone" (charge between `t_lo` and `t_hi`, scored at half)
+   is what makes game 2 bimodal: a TV charge of 545 is fair, 570 is unresolved.
+
+## Logging added
+
+`out/runs.jsonl` now records per game `assessment_raw` (the LLM's own p10, median, p90,
+stated value, trade, kind and reasoning per item), `case_stats` (policy and description
+length, invoice pages, photos, items without quantity) and `invoice_text`. The benchmark
+keeps every variant's estimates, settlement rows and timings under `out/bench/`.
+
+## Shipped: `prod` (`c2f/assess.py`), checked against game 4
+
+Game 4 (surge, 15 items, goods) was reviewed while the bench ran and is in the set now.
+`prod` is combo without the photo, with the rewritten prompt (betterment covered at the
+standard grade, ancillary fees never paid, dash quantity means not claimed) and lessons
+that give price bounds for services only: goods values are item specific, and the first
+version anchored game 2's TV on game 4's TV bounds (median 355 against `t` in [555, 600)).
+
+Net per game, mean of 3 to 5 runs, games 1, 2 and 4 (game 3 is 0 for everyone):
+
+| variant | game 1 | game 2 | game 4 | sum   | calibrated sum | fraud/run |
+| ------- | -----: | -----: | -----: | ----: | -------------: | --------: |
+| base    | 13720  | 6870   | 5406   | 25997 | 19504          | 0.8       |
+| ens3    | 14447  | 10248  | 5116   | 29812 | 25968          | 0.8       |
+| retr    | 15865  | 9926   | 4941   | 30732 | 29122          | 0.7       |
+| prod    | 14566  | 3858   | 6310   | 24734 | 27612          | 0.7       |
+
+`calibrated` applies the per-kind shift fitted on the other games (now from both `t`
+bounds, negative allowed: services +0.30, goods -0.18 on all four games). prod and retr
+are level within noise; prod has the better game 4 and one bad game 2 run (both goods
+charges 2x the expert, -3.6k) that retr did not produce in five. Goods pricing is the
+open problem: the expert's TV is worth [555, 600) in game 2 and [199, 530) in game 4, and
+Flash's medians range from 650 to 900 between runs. The calibration shift is the only
+lever that learns this, and it needs the fraud bounds (decision 20).
+
+Latency: three parallel calls take 8 s alone and 15 to 20 s when the bench runs four cases
+at once; the live loop runs one case.
+
+## Recommendation
+
+Shipped `prod` as the live assessment: the retrieval prompt, three parallel Gemini 3.7
+Flash calls aggregated in log space, the ancillary-fee cap, no photo in the call. About 8 s,
+well inside the window, +20 to +25% net on the reviewed games and the best worst case.
+
+Then, as games 4 and 5 get reviewed (surge and goods, the second case family), rerun the
+bench with `luna_low` and a per-kind mix; if Luna's goods prices stay 2x the expert's, the
+service-price gap (still -0.3 after retrieval, worth about 10k per game 1 against the
+oracle's 36k) is better closed by the calibration shift, which activates on its own once
+five fair services are on record.

@@ -1,7 +1,16 @@
-"""LLM call 2: coverage and fair gross price per line item, combined into Estimates."""
+"""Assessment: coverage and fair gross price per line item, combined into Estimates.
+
+Three parallel Gemini calls on the same prompt, aggregated in log space (docs/bench.md: the
+ensemble halves the run-to-run spread). The prompt carries the verdicts of earlier reviewed
+games (retrieval, +25% net) and no photo (the photos carry no item evidence and lower the
+prices). Keyword caps catch ancillary fees and duplicate equipment the expert never pays.
+"""
 
 import csv
+import json
 import math
+import re
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Literal
 
@@ -11,6 +20,8 @@ from c2f.llm import structured
 from c2f.models import Case, Estimate, LineItem
 
 PRICES = Path(__file__).resolve().parent.parent / "data" / "prices.csv"
+GAMES = Path("out/games.jsonl")
+RUNS = 3
 
 # LLM intervals are overconfident (docs/research.md); widen them and never go below a floor.
 SIGMA_INFLATION = 1.0
@@ -18,17 +29,23 @@ SIGMA_MIN = 0.2
 SIGMA_MAX = 0.5
 Z90 = 1.2816  # 10% / 90% quantiles of a normal
 
+last_raw: list[dict] = []  # the LLM's own numbers (p10, p90, trade, reasoning) of the last call
+
 INSTRUCTIONS = """You are a senior insurance claims expert (property, motor, theft, liability)
 reviewing an invoice against a policy and a damage description. Documents may be English or
 German. For each line item decide:
 1. p_covered in [0, 1]: is the item covered by the policy text AND caused by the described
    event? Check the insured event, conditions of cover, exclusions and duties literally.
    Items unrelated to the event, excluded, wear, pre-existing damage, cosmetic work beyond
-   the damaged area, upgrades or betterment ("premium", "high-quality", "upgrade to"), or
-   quantities implausible for the event are not covered. Equipment or labour already
-   included in another line item (e.g. drying devices next to a room drying item) is billed
-   twice: the duplicate is not covered. Vehicle, travel or small ancillary fees are doubtful
-   unless the policy names them.
+   the damaged area, preventive or precautionary work on undamaged parts, or quantities
+   implausible for the event are not covered. Equipment or labour already included in
+   another line item (e.g. drying devices next to a room drying item) is billed twice: the
+   duplicate is not covered. Vehicle, travel, shipping, installation, warranty, liability,
+   administration and similar ancillary fees are never paid by this expert, whatever the
+   policy says about attendance charges. An item listed without a quantity is not claimed.
+   Upgrades and betterment ("premium", "high-quality", "upgrade to") of a damaged part ARE
+   covered, but only at the price of the cheapest standard-grade equivalent of what was
+   there before (e.g. basic ceramic tiles, softwood skirting); price them accordingly.
 2. the fair gross total price in EUR (incl. VAT) for the whole line item (quantity times
    unit price) that a claims expert would accept as the MAXIMUM reasonable amount: median,
    10% and 90% quantile. Apply the policy's indemnity rules (market value, replacement
@@ -67,16 +84,157 @@ def price_table() -> str:
         return "\n".join(",".join(row) for row in csv.reader(f))
 
 
-def assess(case: Case, items: list[LineItem]) -> list[Estimate]:
-    photos = [p for p in case.image_paths if "_pages" not in p]
+def lessons(exclude_game: int | None = None) -> str:
+    """Verdicts of reviewed games as one line per item, for the prompt."""
+    if not GAMES.exists():
+        return ""
+    lines = []
+    for line in GAMES.read_text().splitlines():
+        g = json.loads(line)
+        if g["game_id"] == exclude_game:
+            continue
+        for it in g["items"]:
+            verdicts = [it["verdict"]] + [x["verdict"] for x in it["incoming"]]
+            goods = it.get("kind") == "goods"  # goods values are item specific: no anchor
+            if it["t_lo"] > 0 and goods:
+                lines.append(f"- '{it['description']}': covered")
+            elif it["t_lo"] > 0 and it["t_hi"]:
+                lines.append(
+                    f"- '{it['description']}': covered, expert value between "
+                    f"{it['t_lo']:.0f} and {it['t_hi']:.0f} EUR"
+                )
+            elif it["t_lo"] > 0:
+                lines.append(
+                    f"- '{it['description']}': covered, expert value at least {it['t_lo']:.0f} EUR"
+                )
+            elif "fraud" in verdicts:
+                hi = (
+                    f" (a charge of {it['t_hi']:.0f} EUR was already rejected as excessive)"
+                    if it["t_hi"]
+                    else ""
+                )
+                lines.append(f"- '{it['description']}': not paid{hi}")
+    return "\n".join(lines)
+
+
+def assess_once(
+    case: Case,
+    items: list[LineItem],
+    policy: str | None = None,
+    photos: list[str] = (),
+    extra: str = "",
+    instructions: str = INSTRUCTIONS,
+    model: str | None = None,
+    effort: str = "low",
+) -> list[ItemAssessment]:
     text = (
-        f"POLICY:\n{case.policy}\n\nDAMAGE DESCRIPTION:\n{case.description}\n\n"
+        f"POLICY:\n{policy if policy is not None else case.policy}\n\n"
+        f"DAMAGE DESCRIPTION:\n{case.description}\n\n"
         f"LINE ITEMS:\n{chr(10).join(i.model_dump_json() for i in items)}\n\n"
+        f"{extra}"
         f"MARKET PRICES (gross EUR, trade,item,unit,low,median,high):\n{price_table()}"
     )
-    result = structured(INSTRUCTIONS, text, Assessment, photos, effort="low", label="assess")
+    result = structured(
+        instructions, text, Assessment, list(photos), effort=effort, label="assess", model=model
+    )
     by_pos = {a.position: a for a in result.items}
-    return [to_estimate(by_pos[i.position]) for i in items]
+    return [by_pos[i.position] for i in items]
+
+
+def lessons_block(exclude_game: int | None = None) -> str:
+    text = lessons(exclude_game)
+    if not text:
+        return ""
+    return (
+        "VERDICTS OF THE SAME CLAIMS EXPERT ON EARLIER, UNRELATED CLAIMS (same policy style; "
+        f"use them to calibrate coverage and price levels):\n{text}\n\n"
+    )
+
+
+def assess(case: Case, items: list[LineItem], exclude_game: int | None = None) -> list[Estimate]:
+    extra = lessons_block(exclude_game)
+    with ThreadPoolExecutor(RUNS) as ex:
+        runs = list(ex.map(lambda _: assess_once(case, items, extra=extra), range(RUNS)))
+    last_raw[:] = [[a.model_dump() for a in run] for run in runs]
+    return apply_caps(items, aggregate(runs))
+
+
+def aggregate(runs: list[list[ItemAssessment]]) -> list[Estimate]:
+    """Mean p_covered, geometric mean median, sigma widened by the spread between runs."""
+    out = []
+    for per_item in zip(*runs, strict=True):
+        ests = [to_estimate(a) for a in per_item]
+        logs = [math.log(e.median) for e in ests if e.median > 0]
+        if logs:
+            mu = sum(logs) / len(logs)
+            between = sum((x - mu) ** 2 for x in logs) / len(logs)
+            within = sum(e.sigma**2 for e in ests) / len(ests)
+            sigma, median = min(math.sqrt(within + between), SIGMA_MAX), math.exp(mu)
+        else:
+            median, sigma = 0.0, SIGMA_MAX
+        stated = [e.stated_value for e in ests if e.stated_value]
+        kinds = [e.kind for e in ests]
+        out.append(
+            Estimate(
+                position=ests[0].position,
+                p_covered=sum(e.p_covered for e in ests) / len(ests),
+                median=round(median, 2),
+                sigma=sigma,
+                stated_value=stated[0] if len(stated) * 2 >= len(ests) else None,
+                kind=max(set(kinds), key=kinds.count),
+                reasoning=" | ".join(f"p={e.p_covered:.2f} m={e.median:.0f}" for e in ests)
+                + " || "
+                + ests[0].reasoning,
+            )
+        )
+    return out
+
+
+# Keyword caps. On the reviewed games every ancillary fee and every duplicate drying device
+# was t = 0 (docs/bench.md). Betterment is deliberately absent: upgrades are paid at the
+# standard grade.
+ANCILLARY = re.compile(
+    r"\b(vehicle|travel|fahrt|anfahrt|shipping|versand|warranty|garantie|liability|haftung|"
+    r"administration|bearbeitung|handling)\b",
+    re.I,
+)
+EQUIPMENT = re.compile(r"\b(dryer|fan|trockner|ventilator|lüfter|dehumidifier|entfeuchter)\b", re.I)
+DRYING_SERVICE = re.compile(r"\b(room drying|raumtrocknung|trocknung|drying)\b", re.I)
+PREVENTIVE = re.compile(r"\b(preventive|precautionary|vorsorglich|vorbeugend)\b", re.I)
+CAP = 0.3
+
+
+def flags(items: list[LineItem]) -> dict[int, list[str]]:
+    out: dict[int, list[str]] = {i.position: [] for i in items}
+    has_drying = any(
+        DRYING_SERVICE.search(i.description) and not EQUIPMENT.search(i.description) for i in items
+    )
+    for i in items:
+        d = i.description
+        if ANCILLARY.search(d):
+            out[i.position].append("ancillary")
+        if has_drying and EQUIPMENT.search(d):
+            out[i.position].append("duplicate")
+        if PREVENTIVE.search(d):
+            out[i.position].append("preventive")
+        if i.quantity == 0:
+            out[i.position].append("no quantity")
+    return out
+
+
+def apply_caps(items: list[LineItem], ests: list[Estimate]) -> list[Estimate]:
+    f = flags(items)
+    return [
+        e.model_copy(
+            update={
+                "p_covered": min(e.p_covered, CAP),
+                "reasoning": f"CAP {f[e.position]} || {e.reasoning}",
+            }
+        )
+        if f.get(e.position)
+        else e
+        for e in ests
+    ]
 
 
 def to_estimate(a: ItemAssessment) -> Estimate:

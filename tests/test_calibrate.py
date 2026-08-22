@@ -6,7 +6,7 @@ def test_shift_per_kind_and_sigma_floor(monkeypatch):
     monkeypatch.setattr(
         calibrate,
         "residuals",
-        lambda: {"service": [0.5, 0.3, 0.7, 0.5, 0.5], "goods": [-0.2, -0.1]},
+        lambda exclude_game=None: {"service": [0.5, 0.3, 0.7, 0.5, 0.5], "goods": [-0.2, -0.1]},
     )
     cal = calibrate.calibration()
     assert abs(cal.shift("service") - 0.5) < 1e-9

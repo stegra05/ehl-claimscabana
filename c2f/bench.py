@@ -1,0 +1,240 @@
+"""Benchmark assessment strategies on finished games with leaderboard ground truth.
+
+For every reviewed game in out/games.jsonl we know per item the verdict of our charge, the
+t bounds (t_lo = highest fair charge by anyone, t_hi = lowest fraud charge) and every
+incoming charge with its verdict. A strategy maps (case, items) to Estimates; we price them
+with the live pricing rule and settle against the real field:
+
+  income  16 a if a <= t_lo (fair, everyone pays), 0 if a >= t_hi (fraud), 8 a in between
+  cost    per incoming charge x: x if x <= b (accepted), 1.5 x if fair and rejected, else 0
+
+No calibration shift is applied, so the numbers measure the raw assessment. Raw LLM outputs
+of every run go to out/bench/<strategy>/<game>_<rep>.json for later analysis.
+
+  uv run python -m c2f.bench base ens3 adv        run strategies on all reviewed games
+  uv run python -m c2f.bench --games 1 2 base      subset of games
+  uv run python -m c2f.bench --report              table from the cached runs only
+"""
+
+import argparse
+import json
+import math
+import time
+from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+from c2f import calibrate, llm, variants
+from c2f import case as case_io
+from c2f.extract import extract
+from c2f.models import Estimate
+from c2f.pricing import decide
+
+GAMES = Path("out/games.jsonl")
+OUT = Path("out/bench")
+N_OPP = 16
+
+
+def truth() -> dict[int, dict]:
+    games = {}
+    for line in GAMES.read_text().splitlines():
+        g = json.loads(line)
+        games[g["game_id"]] = g
+    return games
+
+
+def covered_truth(it: dict) -> bool | None:
+    """True if some charge was fair, False if a charge of at most 50 EUR was already fraud.
+
+    A fraud verdict on a large charge only says t is below it, not that t is 0.
+    """
+    if it["t_lo"] > 0:
+        return True
+    if it["t_hi"] is not None and it["t_hi"] <= 50:
+        return False
+    return None
+
+
+def settle(it: dict, a: float, b: float) -> tuple[float, float, str]:
+    t_lo, t_hi = it["t_lo"], it["t_hi"]
+    if a <= 0:
+        income, tag = 0.0, "zero"
+    elif a <= t_lo:
+        income, tag = N_OPP * a, "fair"
+    elif t_hi is not None and a >= t_hi:
+        income, tag = 0.0, "FRAUD"
+    else:
+        income, tag = N_OPP * a / 2, "unknown"
+    cost = 0.0
+    for x in it["incoming"]:
+        if x["a"] is None:
+            continue
+        if x["a"] <= b:
+            cost += x["a"]
+        elif x["verdict"] == "fair":
+            cost += 1.5 * x["a"]
+    return income, cost, tag
+
+
+def score(game: dict, ests: list[Estimate]) -> dict:
+    subs = {s.position: s for s in decide(ests)}
+    by_pos = {e.position: e for e in ests}
+    rows, income, cost, pay = [], 0.0, 0.0, 0.0
+    cov_ok = cov_n = 0
+    log_err = []
+    for it in game["items"]:
+        e, s = by_pos[it["position"]], subs[it["position"]]
+        inc, c, tag = settle(it, s.charge, s.limit)
+        # cost that any reviewer pays: accepted fair charges; subtract to isolate mistakes
+        base = sum(x["a"] for x in it["incoming"] if x["a"] and x["verdict"] == "fair")
+        income += inc
+        cost += c
+        pay += base
+        truth_cov = covered_truth(it)
+        if truth_cov is not None:
+            cov_n += 1
+            cov_ok += (e.p_covered >= 0.5) == truth_cov
+        if it["t_lo"] > 0 and e.median > 0:
+            log_err.append(math.log(e.median / it["t_lo"]))
+        rows.append(
+            {
+                "position": it["position"],
+                "description": it["description"],
+                "truth": truth_cov,
+                "t_lo": it["t_lo"],
+                "t_hi": it["t_hi"],
+                "p": round(e.p_covered, 2),
+                "median": round(e.median, 2),
+                "sigma": round(e.sigma, 2),
+                "a": s.charge,
+                "b": s.limit,
+                "tag": tag,
+                "income": round(inc, 2),
+                "cost": round(c, 2),
+            }
+        )
+    return {
+        "income": round(income, 2),
+        "cost": round(cost, 2),
+        "mistake_cost": round(cost - pay, 2),
+        "net": round(income - cost, 2),
+        "cov_ok": cov_ok,
+        "cov_n": cov_n,
+        "log_err": log_err,
+        "rows": rows,
+    }
+
+
+def oracle(game: dict) -> list[Estimate]:
+    """Knows t_lo: charges it and accepts up to it (upper bound for any strategy)."""
+    out = []
+    for it in game["items"]:
+        t = it["t_lo"]
+        out.append(
+            Estimate(
+                position=it["position"],
+                p_covered=1.0 if t > 0 else 0.0,
+                median=t,
+                sigma=0.2,
+                stated_value=t if t > 0 else None,
+            )
+        )
+    return out
+
+
+def run(strategy: str, game: dict, rep: int) -> dict:
+    path = OUT / strategy / f"{game['game_id']}_{rep}.json"
+    if path.exists():
+        return json.loads(path.read_text())
+    case_dir = Path(f"out/case_{game['game_id']:02d}/files")
+    case = case_io.load(case_dir, f"case_{game['game_id']:02d}")
+    items = extract(case)
+    llm.drain_calls()
+    t0 = time.perf_counter()
+    if strategy == "oracle":
+        ests = oracle(game)
+    else:
+        ests = variants.STRATEGIES[strategy](case, items, game["game_id"])
+    seconds = round(time.perf_counter() - t0, 2)
+    rec = {
+        "strategy": strategy,
+        "game_id": game["game_id"],
+        "rep": rep,
+        "seconds": seconds,
+        "llm_calls": llm.drain_calls(),
+        "estimates": [e.model_dump() for e in ests],
+        "score": score(game, ests),
+    }
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(rec, indent=1))
+    return rec
+
+
+def report(strats: list[str], games: dict[int, dict], calibrated: bool = False) -> None:
+    print(
+        f"{'strategy':<12} {'game':>4} {'rep':>3} {'net':>8} {'income':>8} {'mist':>7} "
+        f"{'cov':>6} {'bias':>6} {'fraud':>5} {'sec':>5}"
+    )
+    agg: dict[str, list] = defaultdict(list)
+    for s in strats:
+        for gid in sorted(games):
+            for p in sorted((OUT / s).glob(f"{gid}_*.json")):
+                r = json.loads(p.read_text())
+                ests = [Estimate(**e) for e in r["estimates"]]
+                if calibrated:
+                    cal = calibrate.calibration(exclude_game=gid)
+                    ests = [cal.apply(e) for e in ests]
+                sc = score(games[gid], ests)  # rescore, cached score may be stale
+                bias = sum(sc["log_err"]) / len(sc["log_err"]) if sc["log_err"] else float("nan")
+                fraud = sum(row["tag"] == "FRAUD" for row in sc["rows"])
+                print(
+                    f"{s:<12} {gid:>4} {r['rep']:>3} {sc['net']:>8.0f} {sc['income']:>8.0f} "
+                    f"{sc['mistake_cost']:>7.0f} {sc['cov_ok']:>2}/{sc['cov_n']:<3} "
+                    f"{bias:>+6.2f} {fraud:>5} {r['seconds']:>5.1f}"
+                )
+                agg[s].append(sc)
+    print()
+    for s, scs in agg.items():
+        n_games = len({id(x) for x in scs})
+        net = sum(x["net"] for x in scs) / max(n_games, 1)
+        cov = sum(x["cov_ok"] for x in scs), sum(x["cov_n"] for x in scs)
+        errs = [e for x in scs for e in x["log_err"]]
+        bias = sum(errs) / len(errs) if errs else float("nan")
+        print(f"{s:<12} net/run {net:>8.0f}  coverage {cov[0]}/{cov[1]}  bias {bias:+.2f}")
+
+
+def main() -> None:
+    p = argparse.ArgumentParser()
+    p.add_argument("strategies", nargs="*")
+    p.add_argument("--games", type=int, nargs="*")
+    p.add_argument("--reps", type=int, default=1)
+    p.add_argument("--report", action="store_true")
+    p.add_argument("--rows", action="store_true", help="print per-item rows")
+    p.add_argument(
+        "--calibrated",
+        action="store_true",
+        help="apply the per-kind median shift fitted on the other games before pricing",
+    )
+    a = p.parse_args()
+    games = truth()
+    if a.games:
+        games = {g: games[g] for g in a.games}
+    strats = a.strategies or ["oracle", *variants.STRATEGIES]
+    if not a.report:
+        jobs = [(s, g, r) for s in strats for g in games.values() for r in range(a.reps)]
+        with ThreadPoolExecutor(4) as ex:
+            recs = list(ex.map(lambda j: run(*j), jobs))
+        if a.rows:
+            for rec in recs:
+                print(f"\n== {rec['strategy']} game {rec['game_id']} rep {rec['rep']}")
+                for row in rec["score"]["rows"]:
+                    print(
+                        f"  {row['position']:>2} {row['description'][:38]:<38} "
+                        f"truth={str(row['truth']):<5} p={row['p']:<4} med={row['median']:>8} "
+                        f"t_lo={row['t_lo']:>7} a={row['a']:>8} b={row['b']:>8} {row['tag']}"
+                    )
+    report(strats, games, a.calibrated)
+
+
+if __name__ == "__main__":
+    main()

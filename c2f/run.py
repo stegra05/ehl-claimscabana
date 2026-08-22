@@ -20,6 +20,7 @@ from pathlib import Path
 import requests
 
 from c2f import api, calibrate, fit, llm, review
+from c2f import assess as assess_mod
 from c2f import case as case_io
 from c2f.assess import assess
 from c2f.extract import extract
@@ -88,7 +89,16 @@ def run_case(game_id: int, dry: bool, local_dir: Path | None = None) -> None:
         "llm_calls": llm.drain_calls(),
         "opponents": opp.model_dump(),
         "calibration": cal.as_dict(),
+        "case_stats": {
+            "policy_chars": len(case.policy),
+            "description_chars": len(case.description),
+            "invoice_pages": sum("_pages" in p for p in case.image_paths),
+            "photos": sum("_pages" not in p for p in case.image_paths),
+            "items_without_quantity": sum(i.quantity == 0 for i in items),
+        },
+        "invoice_text": case.invoice_text,
         "items": [i.model_dump() for i in items],
+        "assessment_raw": list(assess_mod.last_raw),
         "estimates": [e.model_dump() for e in estimates],
         "priced": [e.model_dump() for e in priced],
         "submission": [s.model_dump() for s in subs],

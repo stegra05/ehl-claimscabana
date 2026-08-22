@@ -83,3 +83,25 @@ charged something this time. Run with the game 1 code.
   error404 lost 7696 in costs, mostly on the same items.
 - The gap to error404 (income 45935 vs 33066) is still the height of fair charges: their
   speaker charge was 310 and TV 555, ours 287 and 533, and they were paid by 16 teams each.
+
+## Game 4 (Sat 15:38, surge damage to TV, speakers and AV receiver, 15 items)
+
+Rank 2 of 17, net 27644 (income 45487, costs 17843). Leader error404 ai net 48769. Run
+with the game 1 code (the parser fell back to the LLM because of dash quantities).
+
+- Goods were priced above t this time: TV charged 546, fraud, t in [199, 530); speaker
+  358, fraud, t in [229.5, 335); AV receiver 390 fair with t >= 532.5. In game 2 the same
+  kind of TV had t in [555, 600). The expert's goods prices vary by case; our median for
+  the TV (700) and speaker (450) were too high, the receiver (500) too low.
+- Diagnostic inspection and surge report charged 208, fraud at 45: the expert treats
+  report and inspection fees on this case family like ancillary fees. Vehicle costs
+  charged again (46, fraud).
+- Review costs were the damage: wrong accepts 1199 (TV), 1536 (speaker), 721 (diagnostic
+  report), 225 (vehicle costs); penalties 527 on the receiver. Our `b` for goods sat 25%
+  above a median that was itself above t.
+- Ten items correctly at 0, including every dash-quantity item.
+
+Changes after game 4 (branch `steffen/strategy-bench`): assessment rebuilt on the
+benchmark (decision 18), calibration with both bounds and negative shifts (decision 20),
+dash quantities (decision 21). With games 1 to 4 the fitted shifts are services +0.30,
+goods -0.18.
