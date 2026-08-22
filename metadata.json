@@ -1,0 +1,38 @@
+{
+  "cli_version": "0.10.2",
+  "checkpoint_id": "01M0NEG6SDH02KHYKKTA1S92TF",
+  "strategy": "manual-commit",
+  "branch": "steffen/measured-pricing",
+  "checkpoints_count": 1,
+  "files_touched": [
+    ".githooks/pre-commit",
+    ".gitignore",
+    "c2f/bucket_estimator.py",
+    "c2f/eval_ingest.py",
+    "c2f/evaluate.py",
+    "c2f/pricing.py",
+    "c2f/run.py",
+    "c2f/scoreboard.py",
+    "data/eval_items.csv",
+    "state/eval/items.csv",
+    "tests/test_eval_client.py",
+    "tests/test_eval_ingest.py",
+    "tests/test_scoreboard.py"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 8,
+    "cache_creation_tokens": 179579,
+    "cache_read_tokens": 534658,
+    "output_tokens": 2531,
+    "api_call_count": 4
+  }
+}
