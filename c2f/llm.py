@@ -15,7 +15,7 @@ load_dotenv()
 MODEL = os.environ.get("C2F_MODEL", "gemini-3.7-flash")
 FALLBACK = os.environ.get("C2F_FALLBACK_MODEL", "gpt-5.6-luna")
 MIME = {"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "webp": "image/webp"}
-GEMINI_TRIES = 2  # the free tier key has a small request quota; do not burn it on retries
+GEMINI_TRIES = 4  # paid tier now; retry 503s briefly before falling back to Luna
 
 calls: list[dict] = []  # one record per LLM call: model, label, tokens, seconds
 _gemini: genai.Client | None = None
