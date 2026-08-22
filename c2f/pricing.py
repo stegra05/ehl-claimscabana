@@ -140,7 +140,7 @@ def limit(
 
 
 def guard_limits(submissions: list[Submission], estimates: list[Estimate]) -> list[Submission]:
-    """Reapply the flat fail-closed invariant if the adaptive filter itself fails.
+    """Reapply the tail invariant after any optional submission post-processor.
 
     Missing estimates are treated as unstated. An explicit positive document value is exempt
     from the flat cap but remains bounded to that known value plus its margin. This bounds the
