@@ -75,33 +75,35 @@ handled in the parser. Positions are the printed POS numbers; they are the submi
 
 ## 4. Assessment (`assess.py`, `llm.py`)
 
-One structured Gemini call per case returns, per line item, a coverage probability and a
-price interval. Coverage check and price check are two questions in one prompt so the
-model sees policy, damage description, items and photos together.
+Three parallel Gemini calls on the same prompt return, per line item, a coverage
+probability and a price interval; the runs are aggregated in log space. The prompt carries
+the verdicts of every reviewed game (`out/games.jsonl`) and no photo. Chosen on the
+strategy benchmark in `docs/bench.md`.
 
 ```mermaid
 flowchart TD
     POL[policy.txt] --> PROMPT
     DESC[description.txt] --> PROMPT
     ITEMS[LineItems] --> PROMPT
-    PHOTOS[case photos] --> PROMPT
+    LES[lessons: earlier items with<br/>expert value bounds or 'not paid'] --> PROMPT
     CSV[data/prices.csv<br/>raw market rows] --> PROMPT
-    PROMPT[system prompt: claims expert] --> G{{Gemini 3.7 Flash, thinking high<br/>raced against 3.6 Flash}}
-    G --> A[per item: p_covered, p10, median, p90,<br/>value_stated, trade, reasoning]
-    A --> COV[Coverage check<br/>insured event, conditions,<br/>exclusions, relation to damage]
-    A --> PRICE[Price check<br/>policy indemnity rules, stated values,<br/>customary German prices 2026]
-    COV --> EST
-    PRICE --> SIG[sigma = ln p90 - ln p10 over 2 z90,<br/>times 1.5 inflation,<br/>floor 0.2 or 0.05 if value stated, cap 0.8]
-    SIG --> EST[Estimate p_covered, median, sigma]
+    PROMPT[system prompt: claims expert] --> G1{{Gemini 3.7 Flash, low}}
+    PROMPT --> G2{{Gemini 3.7 Flash, low}}
+    PROMPT --> G3{{Gemini 3.7 Flash, low}}
+    G1 --> AGG[aggregate: mean p_covered,<br/>geometric mean median,<br/>sigma = within + between runs]
+    G2 --> AGG
+    G3 --> AGG
+    AGG --> CAPS[keyword caps p <= 0.3:<br/>ancillary fees, duplicate drying gear,<br/>preventive work, no quantity]
+    CAPS --> EST[Estimate p_covered, median, sigma]
 ```
 
-Why inflate: LLM intervals are overconfident (docs/research.md). Why a floor: the
-simulation shows overconfidence costs more than caution. Why 0.05 when the value is
-stated: the documents often give the number outright (case 0: "worth 420 Euros").
-
-The LLM layer races two models and takes the first successful answer, because 3.7 Flash
-returns 503 under load and sequential retries do not fit in the window. Every call is
-metered (input, cached, output, thinking tokens, seconds) into `out/runs.jsonl`.
+Why three runs: one median outlier (room drying 280 vs 600) moves 4k of income; the
+ensemble halves the run-to-run spread at 3 s extra. Why lessons: +25% net on the reviewed
+games, and the expert's fixed habits (ancillary fees are 0 whatever the policy says,
+upgrades are paid at the standard grade) are only learnable from verdicts. Why no photo:
+the photos carry no item-level evidence and lower Flash's prices. Each call is metered
+(input, cached, output, thinking tokens, seconds) into `out/runs.jsonl`, together with the
+raw per-run assessments.
 
 ## 5. Pricing (`pricing.py`)
 

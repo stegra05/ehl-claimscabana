@@ -50,6 +50,18 @@ def test_wrapped_description_german_number_and_footer(tmp_path):
     assert items[0].quantity == 25.5 and items[1].quantity == 1250.0
 
 
+def test_allows_gap_in_printed_positions(tmp_path):
+    pdf = build(
+        tmp_path,
+        [
+            ("10", "First item", "1", "pcs", ""),
+            ("12", "Second item", "2", "pcs", ""),
+        ],
+    )
+    items = invoice.parse(pdf)
+    assert [i.position for i in items] == [10, 12]
+
+
 def test_real_case0_if_present():
     from pathlib import Path
 

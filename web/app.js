@@ -348,7 +348,7 @@ function render(c) {
   $("lines").innerHTML = c.items.map((it) => {
     const e = priced[it.position] || {};
     const s = subs[it.position] || { charge: 0, limit: 0 };
-    const out = s.charge === 0;
+    const out = e.p_covered !== undefined ? e.p_covered < 0.5 : s.charge === 0;
     const { clause, rest } = splitClause(e.reasoning || "");
     const verdict = e.verdict && e.verdict !== "zero"
       ? `<span class="verdict ${e.verdict}" title="${e.verdict === "fair"
@@ -508,11 +508,10 @@ function playClock(stages, total) {
 function strip(e, s) {
   if (!e.median || e.median <= 0) {
     return `<svg class="strip" viewBox="0 0 260 20" width="100%" height="20" role="img"
-        aria-label="No fair value: this line is not covered">
-      <line x1="0" y1="15" x2="260" y2="15" stroke="#e6e6e0"/>
+        aria-label="Not covered: no fair value, and we accept nothing">
       <circle cx="3" cy="15" r="3.5" fill="${CLAY}"/>
       <text x="13" y="18.5" fill="${CLAY}" font-family="${SANS}" font-size="9"
-            font-weight="500">Nothing owed</text></svg>`;
+            font-weight="500">Not covered, we pay nothing</text></svg>`;
   }
   const p10 = e.median * Math.exp(-Z90 * e.sigma);
   const p90 = e.median * Math.exp(Z90 * e.sigma);
@@ -587,9 +586,10 @@ function plot(d) {
           font-size="11" font-weight="500">${letter} ${eur(v)}
           <tspan fill="${DIM}" font-weight="400">${name}</tspan></text>`;
 
-  const zero = d.a <= 0 && d.b <= 0
+  const zero = d.covered === false
     ? `<text x="${W / 2}" y="${(TOP + base) / 2}" fill="${CLAY}" font-family="${SANS}"
-             font-size="13" text-anchor="middle">Not covered. We charge nothing and pay nothing.</text>`
+             font-size="13" text-anchor="middle">Not covered: we accept nothing, and charge the
+             flat uncovered rate.</text>`
     : "";
 
   $("engine-plot").innerHTML = `

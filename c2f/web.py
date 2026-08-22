@@ -34,8 +34,10 @@ ROOT = Path(__file__).resolve().parent.parent
 WEB = ROOT / "web"
 OUT = ROOT / "out"
 CACHE_FILE = OUT / "web_cache.json"
-RUNS = OUT / "runs.jsonl"
-GAMES = OUT / "games.jsonl"
+DATA = ROOT / "data"
+# The committed snapshot first, then anything the bot has written locally on top of it.
+RUNS = (DATA / "runs.jsonl", OUT / "runs.jsonl")
+GAMES = (DATA / "games.jsonl", OUT / "games.jsonl")
 DECRYPTED = ROOT / "cases" / "cases"
 # Upstream sets cache-control: max-age=5, so there is nothing to gain from polling faster.
 TTL = 5.0
@@ -97,27 +99,26 @@ def live(name: str) -> dict:
         }
 
 
+def _lines(paths: tuple[Path, ...]) -> list[dict]:
+    out = []
+    for path in paths:
+        if path.exists():
+            out += [json.loads(x) for x in path.read_text().splitlines() if x.strip()]
+    return out
+
+
 def _runs() -> dict[int, dict]:
-    """Every case the bot recorded, keyed by game. c2f.run appends one line per case, so a
-    later re-run of the same game wins."""
-    found: dict[int, dict] = {}
-    if RUNS.exists():
-        for line in RUNS.read_text().splitlines():
-            if line.strip():
-                rec = json.loads(line)
-                found[rec["game_id"]] = rec
-    return found
+    """Every case the bot priced, keyed by game. c2f.run appends one line per case, so a later
+    re-run of the same game wins. Failed runs are logged too, without a submission: skip those,
+    they have no decisions to show."""
+    return {rec["game_id"]: rec for rec in _lines(RUNS) if rec.get("submission")}
 
 
 def _verdicts() -> dict[int, dict[int, dict]]:
     """Post-game grading from c2f.review: whether each charge came back fair or over t."""
-    graded: dict[int, dict[int, dict]] = {}
-    if GAMES.exists():
-        for line in GAMES.read_text().splitlines():
-            if line.strip():
-                rec = json.loads(line)
-                graded[rec["game_id"]] = {i["position"]: i for i in rec.get("items", [])}
-    return graded
+    return {
+        rec["game_id"]: {i["position"]: i for i in rec.get("items", [])} for rec in _lines(GAMES)
+    }
 
 
 def _played() -> dict[int, dict]:
@@ -320,8 +321,10 @@ def run_case_live(name: str) -> dict:
         raise HTTPException(502, f"The model call failed: {str(e)[:160]}") from e
     mark("coverage and price assessed")
     # Same steps as run_case: calibrate the medians on past games, then price.
-    priced = [calibrate.calibration().apply(e) for e in estimates]
-    subs = pricing.decide(priced)
+    cal = calibrate.calibration()
+    item_desc = {i.position: i.description for i in items}
+    priced = [cal.apply(e, item_desc.get(e.position, "")) for e in estimates]
+    subs = pricing.decide(priced, cal.spread)
     mark("priced against the opponent model")
     calls = llm.drain_calls()
     return {
@@ -357,20 +360,15 @@ def price(
     median: float = 300.0,
     sigma: float = 0.35,
     p_covered: float = 1.0,
-    charge_bias: float = -0.05,
-    charge_sigma: float = 0.15,
     limit_bias: float = -0.05,
     limit_sigma: float = 0.3,
+    spread: float = pricing.DEFAULT_SPREAD,
 ) -> dict:
     """Live charge and limit for one belief, plus the curves the Pricing view draws."""
     est = Estimate(position=1, p_covered=p_covered, median=median, sigma=sigma)
-    opp = Opponents(
-        charge_bias=charge_bias,
-        charge_sigma=charge_sigma,
-        limit_bias=limit_bias,
-        limit_sigma=limit_sigma,
-    )
-    a, b = pricing.charge(est, opp), pricing.limit(est, opp)
+    opp = Opponents(limit_bias=limit_bias, limit_sigma=limit_sigma)
+    a = pricing.charge(est, opp)
+    b = pricing.limit(est, spread, own_charge=a)
     grid = np.linspace(max(median * 0.15, 1e-6), median * 2.6, 160)
     log_grid = np.log(grid)
     mu = np.log(median)
@@ -388,6 +386,8 @@ def price(
         "p10": round(float(np.exp(mu + sigma * norm.ppf(0.1))), 2),
         "p90": round(float(np.exp(mu + sigma * norm.ppf(0.9))), 2),
         "reject_below": pricing.REJECT_BELOW,
+        "uncovered_charge": pricing.UNCOVERED_CHARGE,
+        "covered": p_covered >= pricing.CHARGE_MIN_P_COVERED,
         "grid": [round(float(x), 2) for x in grid],
         "density": [float(x) for x in density / density.max()],
         "survival": [float(x) for x in survival],

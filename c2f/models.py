@@ -2,7 +2,7 @@ from pydantic import BaseModel, Field
 
 
 class LineItem(BaseModel):
-    position: int = Field(description="the POS. number printed on the invoice, 1-based")
+    position: int = Field(ge=1, description="the positive POS. number printed on the invoice")
     description: str
     quantity: float
     unit: str
@@ -29,6 +29,8 @@ class Estimate(BaseModel):
     sigma: float  # log-space standard deviation; 0.3 means roughly +-30%
     stated_value: float | None = None  # the documents state the fair value outright: t is known
     kind: str = "service"  # service (labour, rental, fees) or goods (replacement product)
+    trade: str = ""  # LLM-assessed trade (maler, sanitaer, ...), matches data/prices.csv;
+    # used as the bucket key for market-consensus tracking (c2f/eval_ingest.py)
     reasoning: str = ""
 
 
@@ -44,9 +46,17 @@ class Opponents(BaseModel):
     charge_sigma: float = 0.15
     limit_bias: float = -0.05
     limit_sigma: float = 0.3
+    # Prior, not fitted: nothing in fit.py estimates it. c2f.monte_carlo treats a positive
+    # opponent charge as coverage evidence, and how strong depends entirely on this number.
+    coverage_error: float = Field(
+        default=0.1,
+        ge=0,
+        le=1,
+        description="probability an opponent flips whether an item is covered",
+    )
 
 
 class Submission(BaseModel):
-    position: int
-    charge: float  # a, gross total
-    limit: float  # b, gross total
+    position: int = Field(ge=1)
+    charge: float = Field(ge=0)  # a, gross total
+    limit: float = Field(ge=0)  # b, gross total

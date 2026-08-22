@@ -20,8 +20,9 @@ from pathlib import Path
 
 from c2f import api
 
+DATA = Path(__file__).resolve().parent.parent / "data"
 GAMES = Path("out/games.jsonl")
-RUNS = Path("out/runs.jsonl")
+RUNS = Path("out/runs.jsonl") if Path("out/runs.jsonl").exists() else DATA / "runs.jsonl"
 
 
 def charges(rows: list[dict], team: str) -> dict[int, dict]:
@@ -129,6 +130,7 @@ def review(game_id: int, team: str) -> dict:
                 "sigma": e.get("sigma"),
                 "p_covered": e.get("p_covered"),
                 "kind": e.get("kind"),
+                "trade": e.get("trade", ""),
                 "stated_value": e.get("stated_value"),
                 "incoming": incoming,
                 "penalty_cost": round(penalty, 2),
@@ -199,9 +201,13 @@ def print_review(r: dict) -> None:
 
 
 def reviewed_games() -> set[int]:
-    if not GAMES.exists():
-        return set()
-    return {json.loads(line)["game_id"] for line in GAMES.read_text().splitlines()}
+    games = set()
+    for p in (GAMES, DATA / "games.jsonl"):
+        if p.exists():
+            games.update(
+                json.loads(line)["game_id"] for line in p.read_text().splitlines() if line.strip()
+            )
+    return games
 
 
 def log_review(game_id: int, team: str) -> dict:
