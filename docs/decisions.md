@@ -300,3 +300,33 @@ matters as much as what changed.
     result. The gate stays at 0.5.
 48. **The uninsured-whole-case rule is neutral (+139) and stays.** So does the `b >= a` clamp,
     which is worth +1458 at the new charge and 0 at the old one.
+
+### How much of this is real
+
+49. **The headline "+41831 over 27 games" is in-sample and roughly twice the honest number.**
+    Three checks, in increasing severity:
+    - *Sensitivity to the fraud channel.* 60% of the income gain flows through `r(a)`, the fitted
+      share of reviewers that pays a charge above `t`. Setting `q = 0` (nobody ever pays fraud)
+      still leaves the new rule ahead of the old by 16169, and the advantage grows as the field
+      loosens. The change is not a bet on sloppy reviewers.
+    - *Blocked split.* Constants chosen on games 1 to 17 and frozen score **-34907** on games 18
+      to 27, against **-31258** for the shipped Myerson rule. On a genuinely held-out block, a
+      frozen constant loses. Leave-one-game-out hid this: dropping one game of 27 barely moves
+      the fit, so LOO stability (22 of 27 folds) says much less than it appears to.
+    - *Expanding window, which is what production actually does.* Retuning from the games played
+      so far before each round: **-63815 against -84137 for the shipped rule, +20322 over 19
+      games**, better in 12 and worse in 5. That is the number to plan with, about half the
+      in-sample figure.
+
+    Two consequences. The constants are not set-and-forget: `c2f/backtest.py` has to be re-run as
+    games accumulate, and the optima do move (games 1 to 17 want 1.05/0.65, games 18 to 27 want
+    0.85/1.00). And the harness measures *relative* policy differences, not money: its replay of
+    what we submitted reads -61812 where the leaderboard read +6267 at the time, because it only
+    credits income where the field proved a bracket. Deltas are directional; euros are not.
+50. **The worst case is one game at -22014 (game 24).** Charging at the median rather than under
+    it costs most when the estimator is badly wrong on an expensive item: game 24 item 3 had a
+    median of 1100 against a bracket of 240 to 1384. Inherent to the rule and bounded, but it is
+    where the variance lives.
+51. **Every pricing decision here is about 5% of the gap to an oracle that knows `t`** (33324
+    against 764543 over the reviewed games). The estimator is still the whole game; decisions 35
+    to 37 moved more than this PR does.
