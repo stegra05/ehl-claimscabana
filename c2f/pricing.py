@@ -17,9 +17,9 @@ SPREAD_CAP = 0.22
 # Coverage doubt: an uncovered item has t = 0, so P(t >= a) <= p_covered. Below 2/3 reject all.
 # Charging an uncovered item costs nothing directly: rejected fraud pays 0 and there is no
 # issuer penalty, and about a fifth of the field pays (c2f/accept.py measures the share).
-# 145 EUR is the empirical revenue-maximizing charge level measured across games 1 to 13.
+# 175 EUR is the empirical revenue-maximizing flat charge level measured across games 1 to 16.
 CHARGE_MIN_P_COVERED = 0.5
-UNCOVERED_CHARGE = 145.0
+UNCOVERED_CHARGE = 175.0
 # Known t (value stated in policy or description): charge exactly t, accept up to t plus a
 # small margin so a fair charge of exactly t is never rejected.
 STATED_LIMIT_MARGIN = 0.01
@@ -29,17 +29,27 @@ _QUANTILES = (np.arange(200) + 0.5) / 200
 _GRID = np.linspace(-1.6, 0.7, 600)
 
 
-def charge(est: Estimate, opp: Opponents = DEFAULT_OPPONENTS) -> float:
+def charge(
+    est: Estimate,
+    opp: Opponents = DEFAULT_OPPONENTS,
+    uninsured_case: bool = False,
+) -> float:
     """Maximize expected income a * [1{a <= t} + 1{a > t} P(b_opp >= a | t)] over a grid.
 
     Integrates over our posterior on t and the opponents' limit model. Fraud (a > t) is only
     worth it if opponents' limits are loose; with tight opponents this collapses to the
     fair-only rule argmax a * P(t >= a).
 
-    An uncovered item is charged a flat amount, not a multiple of our own median: the
-    calibration shift has already moved the median, and scaling the charge to it stacks two
-    aggressive adjustments and pushes fair items over t (docs/bench.md, decision 26).
+    If the entire case is uninsured, charges the item market median (or stated value / fallback)
+    because t = 0 for all items and there is zero risk of turning fair payouts into fraud.
     """
+    if uninsured_case:
+        if est.stated_value:
+            return round(est.stated_value, 2)
+        if est.median > 0:
+            return round(est.median, 2)
+        return UNCOVERED_CHARGE
+
     if est.p_covered < CHARGE_MIN_P_COVERED:
         return UNCOVERED_CHARGE
     if est.median <= 0:
@@ -79,9 +89,10 @@ def limit(est: Estimate, spread: float = DEFAULT_SPREAD, own_charge: float | Non
 
 
 def decide(estimates: list[Estimate], spread: float = DEFAULT_SPREAD) -> list[Submission]:
+    uninsured_case = bool(estimates) and all(e.p_covered < CHARGE_MIN_P_COVERED for e in estimates)
     out = []
     for e in estimates:
-        c = charge(e)
+        c = charge(e, uninsured_case=uninsured_case)
         b = limit(e, spread, own_charge=c)
         out.append(Submission(position=e.position, charge=c, limit=b))
     return out

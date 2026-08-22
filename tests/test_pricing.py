@@ -71,3 +71,15 @@ def test_stated_value_is_charged_exactly_and_accepted_with_margin():
     e = Estimate(position=1, p_covered=1.0, median=420.0, sigma=0.2, stated_value=420.0)
     assert charge(e) == 420.0
     assert 420.0 < limit(e) <= 420.0 * 1.02
+
+
+def test_uninsured_case_charges_market_median_and_rejects_all():
+    from c2f.pricing import decide
+
+    e1 = Estimate(position=1, p_covered=0.0, median=1200.0, sigma=0.2)
+    e2 = Estimate(position=2, p_covered=0.1, median=45.0, sigma=0.2)
+    e3 = Estimate(position=3, p_covered=0.0, median=0.0, sigma=0.2)
+    subs = decide([e1, e2, e3])
+    assert subs[0].charge == 1200.0 and subs[0].limit == 0.0
+    assert subs[1].charge == 45.0 and subs[1].limit == 0.0
+    assert subs[2].charge == UNCOVERED_CHARGE and subs[2].limit == 0.0
