@@ -52,9 +52,11 @@ Changes after game 1 (branch `steffen/game-eval`):
 1. `c2f/review.py`: reconstruct verdicts and `t` bounds from the leaderboard, grade our
    `a`, `b` and medians, log to `out/games.jsonl`. Runs inside `play` between games.
 2. `c2f/calibrate.py`: shift every median by the mean `log(t_lo / median)` over reviewed
-   items (+0.51 after game 1, capped at 0.8) and floor sigma at the residual spread (0.46).
-   Both are recomputed from `out/games.jsonl` before every run. On game 1 this would have
-   raised charges to about 1.1x the raw median and `b` to 1.3x `a`.
+   items of the same kind (service or goods, a new field in the assessment; +0.51 for
+   services after game 1, capped at 0.8, none for a kind with fewer than 5 observations)
+   and floor sigma at the residual spread (0.42). Both are recomputed from
+   `out/games.jsonl` before every run. On game 1 this would have raised charges to about
+   1.1x the raw median and `b` to 1.3x `a`.
 3. `c2f/fit.py`: transactions were paginated at 100 rows of 576; now fetched in one page.
    Residuals use the calibrated median. The fit after game 1 gives `limit_bias = -1`, which
    correctly makes the charge rule fair-only: fraud cannot pay against 13 teams with `b = 0`.
@@ -64,3 +66,20 @@ Changes after game 1 (branch `steffen/game-eval`):
 Open: the calibration is in-sample on one case. Watch `log(t_lo / median)` per game; if it
 stays near 0 after the shift, the shift is right. If our charges start coming back as fraud,
 lower `MAX_SHIFT`.
+
+## Game 2 (Sat 15:12, surge damage to TV and speakers, 7 items)
+
+Rank 2 of 17, net 23797 (income 33066, costs 9270). Leader error404 ai net 38239. 10 teams
+charged something this time. Run with the game 1 code.
+
+- Coverage was right on every item: shipping, installation, two warranty or liability fees
+  and vehicle costs were fraud for every team that charged them (t = 0 suspects), we
+  charged 0. Non Deterministic charged all 7 and had all 7 rejected as fraud.
+- Both charges fair: speaker 287 with `t` in [310, 425), TV 533 with `t` in [555, 600).
+  Here the raw medians (350, 650) were slightly above `t`: `log(t_lo / median)` -0.14.
+  A service-style +0.51 shift would have made the TV charge fraud. Hence the per-kind
+  calibration: goods get no shift until they have 5 observations.
+- Review: 155 in penalties (speaker charges above our `b` of 301), no wrong accepts.
+  error404 lost 7696 in costs, mostly on the same items.
+- The gap to error404 (income 45935 vs 33066) is still the height of fair charges: their
+  speaker charge was 310 and TV 555, ours 287 and 533, and they were paid by 16 teams each.

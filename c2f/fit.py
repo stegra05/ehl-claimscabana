@@ -46,7 +46,7 @@ def our_estimates() -> dict[int, dict[int, float]]:
 
 def fit(team: str, games: list[int], default: Opponents = DEFAULT_OPPONENTS) -> Opponents:
     medians = our_estimates()
-    shift = calibrate.calibration().shift
+    cal = calibrate.calibration()
     charge_res, charge_w = [], []
     limit_obs = []  # (residual of our charge, accepted, weight)
     for age, game_id in enumerate(sorted(games, reverse=True)):
@@ -57,7 +57,7 @@ def fit(team: str, games: list[int], default: Opponents = DEFAULT_OPPONENTS) -> 
             m = medians[game_id].get(tx["line_item_index"])
             if not m or tx["amount"] <= 0:
                 continue
-            r = math.log(tx["amount"]) - math.log(m) - shift
+            r = math.log(tx["amount"]) - math.log(m) - cal.shift("service")
             if tx["reviewer"] == team:
                 charge_res.append(r)
                 charge_w.append(w)

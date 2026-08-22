@@ -3,6 +3,7 @@
 import csv
 import math
 from pathlib import Path
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -50,6 +51,10 @@ class ItemAssessment(BaseModel):
         "outright (e.g. 'worth 420 Euros', a sum insured cap that binds), else null"
     )
     trade: str
+    kind: Literal["service", "goods"] = Field(
+        description="service: labour, craftsman work, rental, fees; goods: a replacement "
+        "product or part with a retail price"
+    )
     reasoning: str
 
 
@@ -87,5 +92,6 @@ def to_estimate(a: ItemAssessment) -> Estimate:
         median=median,
         sigma=sigma,
         stated_value=a.stated_value if a.stated_value and a.stated_value > 0 else None,
+        kind=a.kind,
         reasoning=f"[{a.trade}] {a.reasoning}",
     )
