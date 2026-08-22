@@ -155,7 +155,6 @@ What the 17 games say together:
 Changes after game 17 (branch `steffen/luna-voice`): GPT-5.6 Luna as a fourth blind voice
 without the price table, median aggregation, a deadline for slow voices, calibration per
 trade and unit, a 4x limit on valuables. Bench in `docs/bench.md`.
-||||||| c559731
 
 ## Price table recalibration (after game 17)
 
