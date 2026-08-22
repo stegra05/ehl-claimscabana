@@ -26,6 +26,20 @@ class Estimate(BaseModel):
     reasoning: str = ""
 
 
+class Opponents(BaseModel):
+    """How the field prices relative to the true t, in log space.
+
+    Opponent charge: log a = log t + N(charge_bias, charge_sigma^2).
+    Opponent limit:  log b = log t + N(limit_bias, limit_sigma^2).
+    Defaults are a cautious guess; refit from round logs (docs/math.md section 5).
+    """
+
+    charge_bias: float = -0.05
+    charge_sigma: float = 0.3
+    limit_bias: float = -0.05
+    limit_sigma: float = 0.3
+
+
 class Submission(BaseModel):
     position: int
     charge: float  # a, gross total

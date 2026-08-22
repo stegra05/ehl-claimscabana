@@ -1,9 +1,14 @@
-from c2f.models import Estimate
+from scipy.stats import lognorm
+
+from c2f.models import Estimate, Opponents
 from c2f.pricing import charge, limit
 
+TIGHT = Opponents(charge_sigma=0.1, limit_sigma=0.1, charge_bias=-0.1, limit_bias=-0.1)
+BLIND = Opponents(charge_sigma=100.0, limit_sigma=100.0)
 
-def est(**kw):
-    return Estimate(position=1, covered=True, median=100.0, sigma=0.2, **kw)
+
+def est(sigma: float = 0.2):
+    return Estimate(position=1, covered=True, median=100.0, sigma=sigma)
 
 
 def test_uncovered_is_zero():
@@ -11,14 +16,25 @@ def test_uncovered_is_zero():
     assert charge(e) == 0.0 and limit(e) == 0.0
 
 
-def test_limit_below_median():
-    assert 80 < limit(est()) < 100
+def test_limit_is_prior_third_quantile_when_opponents_uninformative():
+    assert abs(limit(est(), BLIND) - lognorm(s=0.2, scale=100).ppf(1 / 3)) < 0.5
+
+
+def test_limit_rises_with_precise_fair_opponents():
+    assert limit(est(), BLIND) < limit(est(), TIGHT)
+    assert limit(est(), TIGHT) > 100  # their a is as informative as our prior
 
 
 def test_charge_below_median_and_tighter_posterior_moves_closer():
-    loose, tight = est(), Estimate(position=1, covered=True, median=100.0, sigma=0.05)
-    assert charge(loose) < charge(tight) < 100
+    loose, tight = est(), est(sigma=0.05)
+    assert charge(loose, TIGHT) < charge(tight, TIGHT) < 100
+
+
+def test_charge_fair_only_matches_hazard_rule_against_tight_opponents():
+    # argmax a * P(t >= a) for sigma 0.2 is 0.777 * median (docs/math.md table)
+    assert abs(charge(est(), TIGHT) - 77.7) < 1.0
 
 
 def test_sloppy_opponents_raise_charge():
-    assert charge(est(), p_opponent_accepts_fraud=0.9) > charge(est())
+    sloppy = Opponents(limit_bias=0.3, limit_sigma=0.3)
+    assert charge(est(), sloppy) > charge(est(), TIGHT)

@@ -24,7 +24,7 @@ Rules for AI coding agents working in this repo. Humans follow them too.
 QuantCo Claim to Fame: per invoice line item we submit a charge price `a` and an
 acceptance limit `b`, both as gross total for the whole line item (never net,
 never per unit). Uncovered items have fair value `t = 0`. Rules in
-`docs/challenge.md`, strategy in `docs/research.md`, official text in
+`docs/challenge.md`, pricing math in `docs/math.md`, references in `docs/research.md`, official text in
 `docs/GAME_DESCRIPTION.md`. Read them before touching pricing logic.
 
 ## Latency constraint
