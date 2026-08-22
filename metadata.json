@@ -1,0 +1,27 @@
+{
+  "cli_version": "0.10.2",
+  "checkpoint_id": "01M0MP1VPH8PSFR5EK9CEAHCRG",
+  "strategy": "manual-commit",
+  "branch": "steffen/math-and-research",
+  "checkpoints_count": 12,
+  "files_touched": [
+    "README.md",
+    "docs/decisions.md"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": ""
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 4,
+    "cache_creation_tokens": 4499,
+    "cache_read_tokens": 414736,
+    "output_tokens": 5624,
+    "api_call_count": 2
+  }
+}
