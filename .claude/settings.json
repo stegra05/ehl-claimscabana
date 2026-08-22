@@ -24,7 +24,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": ".claude/hooks/format.sh"
+            "command": "scripts/hooks/format.sh"
           }
         ]
       }
@@ -44,7 +44,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": ".claude/hooks/git-guard.sh"
+            "command": "scripts/hooks/git-guard.sh"
           }
         ]
       }
@@ -86,7 +86,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": ".claude/hooks/lint-on-stop.sh"
+            "command": "scripts/hooks/lint-on-stop.sh"
           }
         ]
       }

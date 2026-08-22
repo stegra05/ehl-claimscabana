@@ -56,7 +56,7 @@ Code lives in `c2f/`: `models.py` (case, estimate, submission), `pricing.py` (tu
 
 - Rules for all agents live in `AGENTS.md`. Claude Code reads it via `CLAUDE.md`, Codex reads it directly. Both work after `uv sync` and the hooks command above.
 - Git hooks in `.githooks/` (secret scan, ruff, no push to main) apply to humans and every agent.
-- Claude Code additionally runs `.claude/hooks/`: auto-format on edit, force-push block, lint check when it stops.
+- Agent hooks in `scripts/hooks/`: Claude Code (`.claude/settings.json`) runs auto-format on edit, force-push block and a lint check on stop; Codex (`.codex/hooks.json`) runs the force-push block and the lint check. Restart the agent session after changing hook config.
 
 ## Workflow
 
