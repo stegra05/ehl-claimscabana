@@ -1,0 +1,5 @@
+Wir haben mehr infos im Vergleich zum Modellstart: Trashige Bilder & Sehr lange policies. Zusätzlich läuft unsere Pipeline in wenigen Sekunden (<10s, meistens <5s) durch, also haben wir Spielraum. Was könnten wir hier optimieren? Im Bezug auf Accuracy etc. Gedanken: Mehrere Agent instanzen mit gleicher aufgabe, ergebnis abgleichen. Wie sonst abgleichen? Brainstorm mit mir, keine taten
+
+---
+
+2. Might help classification accuracy tho, right? That's my idea. p_covered etc. 3. sounds good. Try this please, also as a benchmark for strateggy deleection. 4. sounds good. 5. Sounds good. 6. Check if it makes sense. 7. yes, more information logging please? prioritize, explore each, then write a report on each method with a verdict. You have access to resources.

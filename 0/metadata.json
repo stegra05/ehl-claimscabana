@@ -1,0 +1,86 @@
+{
+  "cli_version": "0.10.2",
+  "checkpoint_id": "01M0MVWNK2GBDND775BCW9DVKJ",
+  "session_id": "1f311bf9-b8fc-4cd2-8a46-67186b90223c",
+  "strategy": "manual-commit",
+  "created_at": "2026-08-22T13:52:16.937756Z",
+  "branch": "steffen/strategy-bench",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "c2f/bench.py",
+    "c2f/variants.py",
+    "docs/bench.md"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-fable-5",
+  "turn_id": "a6576f8ee7c1",
+  "compact_transcript_start": 0,
+  "token_usage": {
+    "input_tokens": 11620,
+    "cache_creation_tokens": 153822,
+    "cache_read_tokens": 6717568,
+    "output_tokens": 55875,
+    "api_call_count": 57
+  },
+  "skill_events_version": 1,
+  "skill_events": [
+    {
+      "id": "claude-skill-toolu_01ERFoQK5qm5aHnFFe55RenY",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "artifact-design"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "a6576f8ee7c1",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 348,
+        "end": 349,
+        "entry_ids": [
+          "0af41b9e-0959-4206-bbee-f6dd05e36d2e"
+        ],
+        "tool_use_id": "toolu_01ERFoQK5qm5aHnFFe55RenY"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_01ERFoQK5qm5aHnFFe55RenY"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: artifact-design",
+        "default_collapsed": true
+      }
+    }
+  ],
+  "session_metrics": {
+    "turn_count": 1
+  },
+  "initial_attribution": {
+    "calculated_at": "2026-08-22T13:52:16.882199Z",
+    "agent_lines": 883,
+    "agent_removed": 0,
+    "human_added": 33,
+    "human_modified": 0,
+    "human_removed": 0,
+    "total_committed": 916,
+    "total_lines_changed": 927,
+    "agent_percentage": 95.2535059331176,
+    "metric_version": 2
+  },
+  "prompt_attributions": [
+    {
+      "checkpoint_number": 1,
+      "user_lines_added": 23,
+      "user_lines_removed": 0,
+      "agent_lines_added": 0,
+      "agent_lines_removed": 0,
+      "user_added_per_file": {
+        ".claude/settings.local.json": 23
+      }
+    }
+  ]
+}
