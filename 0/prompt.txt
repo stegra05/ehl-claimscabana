@@ -1,0 +1,21 @@
+Ausführliche PR, die das meinen Teammates gut erklärt
+
+---
+
+warum b = 411, und nicht über 420 euro? was wird als  t angenommen?
+
+---
+
+warum b = 411, und nicht über 420 euro? was wird als  t angenommen? in case 00
+
+---
+
+warum b = 411, und nicht über 420 euro? was wird als  t angenommen? in case 00. Lauf durch die Logik
+
+---
+
+ich hatte vorherige version gemerged, kannst du das als neue pr oder so machen? neue pr, neue branch
+
+---
+
+a ist intuitiv auf 420, oder nicht? denn so viel ist das fahrrad wert. Darum müsste b über 420 sein, um keinen penalty zu bekommen? PAsse das modell an

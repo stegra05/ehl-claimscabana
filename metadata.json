@@ -1,0 +1,31 @@
+{
+  "cli_version": "0.10.2",
+  "checkpoint_id": "01M0MQ29F4R7YXFGC9VKMA6S6Y",
+  "strategy": "manual-commit",
+  "branch": "steffen/pipeline",
+  "checkpoints_count": 14,
+  "files_touched": [
+    "c2f/assess.py",
+    "c2f/models.py",
+    "c2f/pricing.py",
+    "docs/decisions.md",
+    "tests/test_pipeline.py",
+    "tests/test_pricing.py"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 317,
+    "cache_creation_tokens": 10728,
+    "cache_read_tokens": 3928948,
+    "output_tokens": 8317,
+    "api_call_count": 18
+  }
+}
