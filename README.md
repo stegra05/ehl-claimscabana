@@ -38,9 +38,22 @@ On the next commit, link the agent session context to the commit. Expected confi
 
 ## Running the project
 
-TBD once the stack is set up. Hard constraint: proposal for `a` and `b` on screen within 20 seconds of case release, submit before 60.
+Python 3.12+, managed with [uv](https://docs.astral.sh/uv/). Frontend comes later.
 
-Secrets in `.env`: `TEAM_API_KEY` (from QuantCo, one per team), LLM key. Never commit them.
+```bash
+uv sync                 # install deps incl. dev tools
+cp .env.example .env    # fill in TEAM_API_KEY and OPENAI_KEY
+uv run pytest -q
+uv run ruff check . && uv run ruff format .
+```
+
+Hard constraint: proposal for `a` and `b` within 20 seconds of case release, submit before 60.
+
+Code lives in `c2f/`: `models.py` (case, estimate, submission), `pricing.py` (turns a posterior over `t` into `a` and `b`). Decrypt, PDF parsing, LLM estimate and submit follow once we have the API handbook.
+
+## Claude Code hooks
+
+`.claude/settings.json` runs, besides Entire: auto-format on edit (ruff, prettier once `web/` exists), a git guard (no push from `main`, no force push, no secrets in commits) and a lint check when Claude stops.
 
 ## Workflow
 

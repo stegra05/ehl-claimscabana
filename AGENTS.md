@@ -18,3 +18,18 @@ Rules for AI coding agents working in this repo. Humans follow them too.
   naming: `<firstname>/<topic>`.
 - No em-dashes in prose or user-facing copy.
 - Be terse: after an action, state what changed in three lines or fewer.
+
+## Domain
+
+QuantCo Claim to Fame: per invoice line item we submit a charge price `a` and an
+acceptance limit `b`, both as gross total for the whole line item (never net,
+never per unit). Uncovered items have fair value `t = 0`. Rules in
+`docs/challenge.md`, strategy in `docs/research.md`, official text in
+`docs/GAME_DESCRIPTION.md`. Read them before touching pricing logic.
+
+## Latency constraint
+
+One minute from case release to submission. Anything in the case pipeline
+(decrypt, parse, LLM, pricing, submit) must finish in well under 20 seconds
+total. Do not add pipeline steps that take more than a few seconds without
+raising it first. Prefer one LLM call over several.
