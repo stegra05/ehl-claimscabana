@@ -125,27 +125,6 @@ def score(game: dict, ests: list[Estimate]) -> dict:
     }
 
 
-def loo_calibration(games: dict[int, dict], gid: int) -> calibrate.Calibration:
-    """Calibration fitted on every reviewed game except gid, as live play would have it."""
-    groups: dict[str, list[float]] = {}
-    for g in games.values():
-        if g["game_id"] == gid:
-            continue
-        for it in g["items"]:
-            if it["median"] and it["t_lo"] > 0 and not it.get("stated_value"):
-                groups.setdefault(it.get("kind") or "service", []).append(
-                    math.log(it["t_lo"] / it["median"])
-                )
-    shifts = {
-        k: min(max(sum(r) / len(r), 0.0), calibrate.MAX_SHIFT)
-        for k, r in groups.items()
-        if len(r) >= calibrate.MIN_ITEMS
-    }
-    centred = [x - shifts.get(k, 0.0) for k, r in groups.items() for x in r]
-    spread = (sum(x**2 for x in centred) / len(centred)) ** 0.5 if centred else 0.0
-    return calibrate.Calibration(shifts, spread)
-
-
 def oracle(game: dict) -> list[Estimate]:
     """Knows t_lo: charges it and accepts up to it (upper bound for any strategy)."""
     out = []
@@ -203,7 +182,7 @@ def report(strats: list[str], games: dict[int, dict], calibrated: bool = False) 
                 r = json.loads(p.read_text())
                 ests = [Estimate(**e) for e in r["estimates"]]
                 if calibrated:
-                    cal = loo_calibration(games, gid)
+                    cal = calibrate.calibration(exclude_game=gid)
                     ests = [cal.apply(e) for e in ests]
                 sc = score(games[gid], ests)  # rescore, cached score may be stale
                 bias = sum(sc["log_err"]) / len(sc["log_err"]) if sc["log_err"] else float("nan")

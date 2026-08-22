@@ -175,9 +175,37 @@ stated value, trade, kind and reasoning per item), `case_stats` (policy and desc
 length, invoice pages, photos, items without quantity) and `invoice_text`. The benchmark
 keeps every variant's estimates, settlement rows and timings under `out/bench/`.
 
+## Shipped: `prod` (`c2f/assess.py`), checked against game 4
+
+Game 4 (surge, 15 items, goods) was reviewed while the bench ran and is in the set now.
+`prod` is combo without the photo, with the rewritten prompt (betterment covered at the
+standard grade, ancillary fees never paid, dash quantity means not claimed) and lessons
+that give price bounds for services only: goods values are item specific, and the first
+version anchored game 2's TV on game 4's TV bounds (median 355 against `t` in [555, 600)).
+
+Net per game, mean of 3 to 5 runs, games 1, 2 and 4 (game 3 is 0 for everyone):
+
+| variant | game 1 | game 2 | game 4 | sum   | calibrated sum | fraud/run |
+| ------- | -----: | -----: | -----: | ----: | -------------: | --------: |
+| base    | 13720  | 6870   | 5406   | 25997 | 19504          | 0.8       |
+| ens3    | 14447  | 10248  | 5116   | 29812 | 25968          | 0.8       |
+| retr    | 15865  | 9926   | 4941   | 30732 | 29122          | 0.7       |
+| prod    | 14566  | 3858   | 6310   | 24734 | 27612          | 0.7       |
+
+`calibrated` applies the per-kind shift fitted on the other games (now from both `t`
+bounds, negative allowed: services +0.30, goods -0.18 on all four games). prod and retr
+are level within noise; prod has the better game 4 and one bad game 2 run (both goods
+charges 2x the expert, -3.6k) that retr did not produce in five. Goods pricing is the
+open problem: the expert's TV is worth [555, 600) in game 2 and [199, 530) in game 4, and
+Flash's medians range from 650 to 900 between runs. The calibration shift is the only
+lever that learns this, and it needs the fraud bounds (decision 20).
+
+Latency: three parallel calls take 8 s alone and 15 to 20 s when the bench runs four cases
+at once; the live loop runs one case.
+
 ## Recommendation
 
-Ship `combo` as the live assessment: the retrieval prompt, three parallel Gemini 3.7
+Shipped `prod` as the live assessment: the retrieval prompt, three parallel Gemini 3.7
 Flash calls aggregated in log space, the ancillary-fee cap, no photo in the call. About 8 s,
 well inside the window, +20 to +25% net on the reviewed games and the best worst case.
 

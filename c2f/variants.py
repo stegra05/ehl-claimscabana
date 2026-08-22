@@ -16,53 +16,30 @@ retr      base plus verdicts of similar items from the other reviewed games as e
 det       base plus deterministic keyword checks that cap p_covered
 """
 
-import json
-import math
-import re
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 from typing import Literal
 
 from pydantic import BaseModel, Field
 
 from c2f.assess import (
     INSTRUCTIONS,
-    SIGMA_MAX,
-    Assessment,
     ItemAssessment,
-    price_table,
+    aggregate,
+    apply_caps,
+    assess,
+    assess_once,
+    lessons_block,
     to_estimate,
 )
 from c2f.llm import structured
 from c2f.models import Case, Estimate, LineItem
 
-GAMES = Path("out/games.jsonl")
 
-
-def assess_with(
-    case: Case,
-    items: list[LineItem],
-    policy: str | None = None,
-    photos: list[str] | None = None,
-    extra: str = "",
-    instructions: str = INSTRUCTIONS,
-    model: str | None = None,
-    effort: str = "low",
-) -> list[ItemAssessment]:
+def assess_with(case: Case, items: list[LineItem], photos=None, **kw) -> list[ItemAssessment]:
+    """The pre-bench single call: photos included unless given."""
     if photos is None:
         photos = [p for p in case.image_paths if "_pages" not in p]
-    text = (
-        f"POLICY:\n{policy if policy is not None else case.policy}\n\n"
-        f"DAMAGE DESCRIPTION:\n{case.description}\n\n"
-        f"LINE ITEMS:\n{chr(10).join(i.model_dump_json() for i in items)}\n\n"
-        f"{extra}"
-        f"MARKET PRICES (gross EUR, trade,item,unit,low,median,high):\n{price_table()}"
-    )
-    result = structured(
-        instructions, text, Assessment, photos, effort=effort, label="assess", model=model
-    )
-    by_pos = {a.position: a for a in result.items}
-    return [by_pos[i.position] for i in items]
+    return assess_once(case, items, photos=photos, **kw)
 
 
 def estimates(assessments: list[ItemAssessment]) -> list[Estimate]:
@@ -77,35 +54,6 @@ def base(case, items, game_id) -> list[Estimate]:
 
 
 # 2. ensemble
-
-
-def aggregate(runs: list[list[ItemAssessment]]) -> list[Estimate]:
-    out = []
-    for per_item in zip(*runs, strict=True):
-        ests = [to_estimate(a) for a in per_item]
-        logs = [math.log(e.median) for e in ests if e.median > 0]
-        if logs:
-            mu = sum(logs) / len(logs)
-            between = sum((x - mu) ** 2 for x in logs) / len(logs)
-            within = sum(e.sigma**2 for e in ests) / len(ests)
-            sigma = min(math.sqrt(within + between), SIGMA_MAX)
-            median = math.exp(mu)
-        else:
-            median, sigma = 0.0, SIGMA_MAX
-        stated = [e.stated_value for e in ests if e.stated_value]
-        kinds = [e.kind for e in ests]
-        out.append(
-            Estimate(
-                position=ests[0].position,
-                p_covered=sum(e.p_covered for e in ests) / len(ests),
-                median=round(median, 2),
-                sigma=sigma,
-                stated_value=stated[0] if len(stated) * 2 >= len(ests) else None,
-                kind=max(set(kinds), key=kinds.count),
-                reasoning=" | ".join(f"p={e.p_covered:.2f} m={e.median:.0f}" for e in ests),
-            )
-        )
-    return out
 
 
 def ens3(case, items, game_id) -> list[Estimate]:
@@ -289,35 +237,8 @@ def gpro(case, items, game_id) -> list[Estimate]:
 # 7. retrieval of verdicts from earlier games
 
 
-def lessons(exclude_game: int) -> str:
-    lines = []
-    for line in GAMES.read_text().splitlines():
-        g = json.loads(line)
-        if g["game_id"] == exclude_game:
-            continue
-        for it in g["items"]:
-            verdicts = [it["verdict"]] + [x["verdict"] for x in it["incoming"]]
-            if it["t_lo"] > 0:
-                lines.append(
-                    f"- '{it['description']}': covered, expert value at least {it['t_lo']:.0f} EUR"
-                )
-            elif "fraud" in verdicts:
-                hi = (
-                    f" (a charge of {it['t_hi']:.0f} EUR was already rejected as excessive)"
-                    if it["t_hi"]
-                    else ""
-                )
-                lines.append(f"- '{it['description']}': not paid{hi}")
-    return "\n".join(lines)
-
-
 def retr(case, items, game_id) -> list[Estimate]:
-    ex = lessons(game_id)
-    extra = (
-        "VERDICTS OF THE SAME CLAIMS EXPERT ON EARLIER, UNRELATED CLAIMS (same policy style; "
-        f"use them to calibrate coverage and price levels):\n{ex}\n\n"
-    )
-    return estimates(assess_with(case, items, extra=extra))
+    return estimates(assess_with(case, items, extra=lessons_block(game_id)))
 
 
 # 8. invoice text: trade, issuer and page grouping, which the line items alone lose
@@ -333,55 +254,9 @@ def invtext(case, items, game_id) -> list[Estimate]:
 
 # 9. deterministic checks
 
-ANCILLARY = re.compile(
-    r"\b(vehicle|travel|fahrt|anfahrt|shipping|versand|warranty|garantie|liability|haftung|"
-    r"administration|bearbeitung|handling)\b",
-    re.I,
-)
-BETTERMENT = re.compile(r"\b(premium|upgrade|high[- ]quality|hochwertig|luxus|luxury)\b", re.I)
-EQUIPMENT = re.compile(r"\b(dryer|fan|trockner|ventilator|lüfter|dehumidifier|entfeuchter)\b", re.I)
-DRYING_SERVICE = re.compile(r"\b(room drying|raumtrocknung|trocknung|drying)\b", re.I)
-PREVENTIVE = re.compile(r"\b(preventive|precautionary|vorsorglich|vorbeugend)\b", re.I)
-
-
-def det_flags(items: list[LineItem]) -> dict[int, list[str]]:
-    flags: dict[int, list[str]] = {i.position: [] for i in items}
-    has_drying = any(
-        DRYING_SERVICE.search(i.description) and not EQUIPMENT.search(i.description) for i in items
-    )
-    for i in items:
-        d = i.description
-        if ANCILLARY.search(d):
-            flags[i.position].append("ancillary")
-        # betterment is not a cap: game 1 paid the premium skirting at the standard grade
-        if has_drying and EQUIPMENT.search(d):
-            flags[i.position].append("duplicate")
-        if PREVENTIVE.search(d):
-            flags[i.position].append("preventive")
-    return flags
-
-
-DET_CAP = 0.3
-
-
-def apply_det(items: list[LineItem], ests: list[Estimate]) -> list[Estimate]:
-    flags = det_flags(items)
-    out = []
-    for e in ests:
-        f = flags.get(e.position, [])
-        if f:
-            e = e.model_copy(
-                update={
-                    "p_covered": min(e.p_covered, DET_CAP),
-                    "reasoning": f"{e.reasoning} || DET {f}",
-                }
-            )
-        out.append(e)
-    return out
-
 
 def det(case, items, game_id) -> list[Estimate]:
-    return apply_det(items, estimates(assess_with(case, items)))
+    return apply_caps(items, estimates(assess_with(case, items)))
 
 
 # 10. price by decomposition
@@ -406,13 +281,16 @@ def decomp(case, items, game_id) -> list[Estimate]:
 
 
 def combo(case, items, game_id) -> list[Estimate]:
-    extra = (
-        "VERDICTS OF THE SAME CLAIMS EXPERT ON EARLIER, UNRELATED CLAIMS (same policy style; "
-        f"use them to calibrate coverage and price levels):\n{lessons(game_id)}\n\n"
-    )
+    """Retrieval prompt, three runs aggregated, caps, photos still in (the bench version)."""
+    extra = lessons_block(game_id)
     with ThreadPoolExecutor(3) as ex:
         runs = list(ex.map(lambda _: assess_with(case, items, extra=extra), range(3)))
-    return apply_det(items, aggregate(runs))
+    return apply_caps(items, aggregate(runs))
+
+
+def prod(case, items, game_id) -> list[Estimate]:
+    """The live assessment, leave one game out."""
+    return assess(case, items, exclude_game=game_id)
 
 
 STRATEGIES = {
@@ -431,4 +309,5 @@ STRATEGIES = {
     "invtext": invtext,
     "decomp": decomp,
     "combo": combo,
+    "prod": prod,
 }

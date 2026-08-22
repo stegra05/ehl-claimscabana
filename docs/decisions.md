@@ -77,3 +77,24 @@ Append-only log of decisions and why. Date, decision, reason, alternative reject
     lift `b` to 0.92 to 0.95 median at sigma 0.2 to 0.3. The fit replaces the default from
     game 2 on. Caveat: the craftsman prices in the eval come from our own table, so the
     price error of 0.00 says nothing about real market accuracy.
+
+## 2026-08-22, after game 4
+
+18. **Assessment = lessons prompt, three Flash runs aggregated, keyword caps, no photo.**
+    Twelve variants scored against the reviewed games (`docs/bench.md`, `c2f/bench.py`):
+    retrieval of earlier verdicts +25% net, ensemble of three +20% and half the spread, no
+    photo +22%; adversarial fraud checker, policy rule sheet, Pro models, price
+    decomposition all worse. Rejected: gpt-5.6-luna (prices services right but goods 2x,
+    13 to 35 s).
+19. **Betterment is covered at the standard grade, not excluded.** Game 1 paid the premium
+    skirting (fair at 98) and rejected the natural stone floor at 678 (7.1.8(d)). Prompt
+    changed accordingly; the keyword cap for "premium/upgrade" was removed before shipping.
+20. **Calibration uses both t bounds and shifts in either direction.** Game 4 showed goods
+    priced above t (TV fraud at 546 with t < 530, speaker fraud at 358 with t < 335) which
+    the old lower-bound-only, non-negative shift could not see. Residual = log of the
+    geometric midpoint of [t_lo, t_hi) over our median; fraud verdicts on items flagged as
+    ancillary or with t_hi <= 50 are coverage errors and stay out of the price fit. Sigma
+    floor capped at SIGMA_MAX.
+21. **Items with a dash as quantity parse as quantity 0** instead of failing into the LLM
+    extraction, which dropped a position once. Every such item so far was unpaid; the cap
+    treats them as not claimed.
