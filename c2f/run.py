@@ -19,7 +19,7 @@ from pathlib import Path
 
 import requests
 
-from c2f import api, calibrate, llm, review, ui
+from c2f import api, calibrate, eval_ingest, llm, review, ui
 from c2f import assess as assess_mod
 from c2f import case as case_io
 from c2f.assess import assess
@@ -83,6 +83,10 @@ def run_case(game_id: int, dry: bool, local_dir: Path | None = None) -> None:
         say("submitting ...")
         response = api.submit(game_id, subs)
         clock.step(f"submitted: {response}")
+        try:
+            eval_ingest.record_submission(game_id, items, priced, subs)
+        except Exception as e:  # the submission itself already succeeded; never fail on this
+            say(f"eval logging failed (submission itself succeeded): {e!r}")
     record = {
         "time": datetime.now(UTC).isoformat(timespec="seconds"),
         "game_id": game_id,
@@ -147,7 +151,8 @@ def review_finished() -> None:
     for g in api.leaderboard_games():
         if g["status"] == "completed" and g["id"] not in done:
             try:
-                review.log_review(g["id"], team)
+                record = review.log_review(g["id"], team)
+                eval_ingest.summarize_pricing(record)
             except Exception as e:
                 say(f"review of game {g['id']} failed: {e!r}", ui.YELLOW)
 
@@ -187,6 +192,11 @@ def play(start_from: int) -> None:
             continue  # long over
         if wait > 120:
             review_finished()
+            # Bucket ingestion is deliberately NOT run here: it does unbounded paginated
+            # network work (eval_client's per-page timeout is 10s) with no cap, so a backlog
+            # could eat into the next game's submission window. Run it off-clock instead:
+            # `uv run python -m c2f.eval_ingest`. See c2f/eval_ingest.py's module docstring.
+            wait = (start - datetime.now(UTC)).total_seconds()  # off-clock work took real time
         at = start.astimezone().strftime("%H:%M:%S")
         say(f"next: game {game_id} starts {at} (in {wait:.0f}s)", ui.BOLD + ui.BLUE)
         if wait > 0:

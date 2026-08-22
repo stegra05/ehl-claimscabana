@@ -183,6 +183,7 @@ def aggregate(runs: list[list[ItemAssessment]]) -> list[Estimate]:
             median, sigma = 0.0, SIGMA_MAX
         stated = [e.stated_value for e in ests if e.stated_value]
         kinds = [e.kind for e in ests]
+        trades = [e.trade for e in ests if e.trade]
         out.append(
             Estimate(
                 position=ests[0].position,
@@ -191,6 +192,7 @@ def aggregate(runs: list[list[ItemAssessment]]) -> list[Estimate]:
                 sigma=sigma,
                 stated_value=stated[0] if len(stated) * 2 >= len(ests) else None,
                 kind=max(set(kinds), key=kinds.count),
+                trade=max(set(trades), key=trades.count) if trades else "",
                 reasoning=" | ".join(f"p={e.p_covered:.2f} m={e.median:.0f}" for e in ests)
                 + " || "
                 + ests[0].reasoning,
@@ -260,5 +262,6 @@ def to_estimate(a: ItemAssessment) -> Estimate:
         sigma=sigma,
         stated_value=a.stated_value if a.stated_value and a.stated_value > 0 else None,
         kind=a.kind,
+        trade=a.trade,
         reasoning=f"[{a.trade}] {a.reasoning}",
     )
