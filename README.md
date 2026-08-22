@@ -12,7 +12,7 @@ https://tum-ai.notion.site/Welcome-to-the-Munich-EHL-Hackathon-3b47306bfd6280d2b
 
 ## Challenge
 
-TBD. Chosen by the Team vote at https://ehl.gg/matches/munich-2 after the challenge reveal (Sat 10:00–11:15).
+QuantCo **Claim to Fame**: price insurance invoice line items sharp and detect fraud, in rounds against every other team. Rules in [docs/challenge.md](docs/challenge.md), research notes in [docs/research.md](docs/research.md), slides in `docs/`.
 
 ## Key times
 
@@ -34,7 +34,7 @@ On the next commit, link the agent session context to the commit. Expected confi
 
 ## Running the project
 
-TBD once the stack is picked.
+TBD once the stack is picked. Hard constraint: the tool must produce `a` and `b` for a new case in well under 60 seconds.
 
 ## Workflow
 
