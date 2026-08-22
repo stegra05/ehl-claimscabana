@@ -3,8 +3,8 @@
 t is never exposed, but transactions show the amount that actually flowed. A charge that was
 rejected and still paid (amount > 0) was fair: t >= a. A charge that was rejected and not
 paid was fraud: t < a. Since teams with b = 0 reject everything, every nonzero charge has a
-rejected row, so every charge gets a verdict. The charge itself is visible in any row where
-it was paid, else only in our own run log.
+rejected row, so every charge gets a verdict. Transaction rows expose the capped payment,
+which can be below a for accepted fraud. Our exact charge comes from our own run log.
 
   uv run python -m c2f.review <game_id>      evaluate one game, append to out/games.jsonl
   uv run python -m c2f.review                 evaluate every completed game not yet logged
@@ -26,7 +26,7 @@ RUNS = Path("out/runs.jsonl") if Path("out/runs.jsonl").exists() else DATA / "ru
 
 
 def charges(rows: list[dict], team: str) -> dict[int, dict]:
-    """Per item of one issuer: charge a (None if fraud nobody paid), verdict, acceptances."""
+    """Per item: inferred charge, capped payment, verdict, and acceptances."""
     by_item: dict[int, list[dict]] = defaultdict(list)
     for t in rows:
         if t["issuer"] == team:
@@ -42,7 +42,12 @@ def charges(rows: list[dict], team: str) -> dict[int, dict]:
             verdict, a = "fair", paid
         else:
             verdict, a = "fraud", paid or None
-        out[p] = {"a": a, "verdict": verdict, "accepted_by": sorted(accepted)}
+        out[p] = {
+            "a": a,
+            "paid": paid,
+            "verdict": verdict,
+            "accepted_by": sorted(accepted),
+        }
     return out
 
 
@@ -74,7 +79,9 @@ def review(game_id: int, team: str) -> dict:
         items = charges(rows, name)
         if name == team:
             for p, it in items.items():
-                if it["a"] is None and p in sub:
+                # Transaction amounts are capped payouts, not necessarily our submitted
+                # charge. Our run log is authoritative for our own a.
+                if p in sub:
                     it["a"] = sub[p]["charge"]
         for p, it in items.items():
             if it["verdict"] == "fair":
@@ -91,7 +98,7 @@ def review(game_id: int, team: str) -> dict:
             "fraud_items": sorted(p for p, i in items.items() if i["verdict"] == "fraud"),
             "fraud_paid": round(
                 sum(
-                    (i["a"] or 0) * len(i["accepted_by"])
+                    i["paid"] * len(i["accepted_by"])
                     for i in items.values()
                     if i["verdict"] == "fraud"
                 ),
@@ -103,7 +110,7 @@ def review(game_id: int, team: str) -> dict:
     ours = teams[team]["items"]
     out_items = []
     for p in sorted({t["line_item_index"] for t in tx}):
-        it = ours.get(p, {"a": 0.0, "verdict": "zero", "accepted_by": []})
+        it = ours.get(p, {"a": 0.0, "paid": 0.0, "verdict": "zero", "accepted_by": []})
         incoming = []
         penalty = wrong = 0.0
         for name in active[1:]:
@@ -124,6 +131,7 @@ def review(game_id: int, team: str) -> dict:
                 "quantity": line.get(p, {}).get("quantity"),
                 "unit": line.get(p, {}).get("unit", ""),
                 "a": it["a"],
+                "paid_per_acceptance": it["paid"],
                 "b": sub[p]["limit"] if p in sub else None,
                 "verdict": it["verdict"],
                 "t_lo": lo.get(p, 0.0),
