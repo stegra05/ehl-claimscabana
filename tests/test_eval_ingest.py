@@ -1,5 +1,6 @@
 import json
 import math
+from pathlib import Path
 
 import pytest
 
@@ -349,9 +350,11 @@ def test_record_submission_writes_bucket_id_and_our_a_b(tmp_path):
     assert row2.our_a == 0.0
 
 
-def test_default_paths_are_under_out_eval():
-    """Not exercising open_stores() itself here -- calling it for real would create
-    out/eval/*.csv as a side effect. Just check the constants it's built from."""
+def test_default_paths_are_under_tracked_state_eval():
+    """state/eval is tracked so learned state travels between machines; out/ is scratch and
+    gitignored. Not exercising open_stores() itself here -- calling it for real would create
+    the CSVs as a side effect. Just check the constants it's built from."""
+    assert eval_ingest.OUT == Path("state/eval")
     assert eval_ingest.ITEMS_PATH == eval_ingest.OUT / "items.csv"
     assert eval_ingest.BUCKETS_PATH == eval_ingest.OUT / "buckets.csv"
     assert eval_ingest.TXN_LOG_PATH == eval_ingest.OUT / "transactions.csv"
