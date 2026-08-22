@@ -1,0 +1,85 @@
+{
+  "cli_version": "0.10.2",
+  "checkpoint_id": "01M0MMY4ZW2XGABWZ8JCYBFV2D",
+  "session_id": "7925b9be-4e56-4053-b570-f7f1ac94384e",
+  "strategy": "manual-commit",
+  "created_at": "2026-08-22T11:50:45.414793Z",
+  "branch": "steffen/math-and-research",
+  "checkpoints_count": 3,
+  "files_touched": [
+    ".gitignore",
+    "README.md",
+    "c2f/api.py",
+    "c2f/assess.py",
+    "c2f/extract.py",
+    "c2f/models.py",
+    "c2f/run.py",
+    "docs/API_HANDBOOK.md",
+    "tests/test_pipeline.py"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-fable-5",
+  "turn_id": "43c569644e6c",
+  "checkpoint_transcript_start": 449,
+  "transcript_lines_at_start": 449,
+  "compact_transcript_start": 66,
+  "token_usage": {
+    "input_tokens": 993,
+    "cache_creation_tokens": 15776,
+    "cache_read_tokens": 2544551,
+    "output_tokens": 12198,
+    "api_call_count": 16
+  },
+  "skill_events_version": 1,
+  "skill_events": [
+    {
+      "id": "prompt-skill-claude-code-goal-2026-08-22T11:24:58.800661Z",
+      "event_type": "prompt_invocation",
+      "skill": {
+        "name": "goal"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "prompt_slash_command",
+        "confidence": "explicit"
+      },
+      "turn_id": "d58482b44388",
+      "timestamp": "2026-08-22T11:24:58.800661Z",
+      "native": {
+        "command": "/goal"
+      },
+      "collapse": {
+        "target": "user_message",
+        "label": "/goal",
+        "default_collapsed": true
+      }
+    }
+  ],
+  "session_metrics": {
+    "turn_count": 6
+  },
+  "initial_attribution": {
+    "calculated_at": "2026-08-22T11:50:45.383218Z",
+    "agent_lines": 214,
+    "agent_removed": 90,
+    "human_added": 0,
+    "human_modified": 0,
+    "human_removed": 0,
+    "total_committed": 214,
+    "total_lines_changed": 304,
+    "agent_percentage": 100,
+    "metric_version": 2
+  },
+  "prompt_attributions": [
+    {
+      "checkpoint_number": 1,
+      "user_lines_added": 17,
+      "user_lines_removed": 0,
+      "agent_lines_added": 0,
+      "agent_lines_removed": 0,
+      "user_added_per_file": {
+        ".claude/settings.local.json": 17
+      }
+    }
+  ]
+}
