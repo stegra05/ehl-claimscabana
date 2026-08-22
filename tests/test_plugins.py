@@ -63,3 +63,42 @@ def test_unknown_or_broken_plugin_never_interrupts_baseline(monkeypatch):
     result, report = plugins.apply(baseline, estimates)
     assert result == baseline
     assert report["error"] == "RuntimeError"
+
+
+def test_fraud_shock_brake_is_independently_opt_in(monkeypatch):
+    monkeypatch.setenv(plugins.ENV, plugins.FRAUD_SHOCK)
+    monkeypatch.setattr(
+        plugins.reviewer_feedback,
+        "load_history",
+        lambda: [
+            {
+                "game_id": 27,
+                "items": [{"penalty_cost": 0, "wrong_accept_cost": 48274.57}],
+            }
+        ],
+    )
+    baseline = [Submission(position=1, charge=12000, limit=12120)]
+    estimates = [Estimate(position=1, p_covered=1, median=12000, sigma=0.2)]
+
+    result, report = plugins.apply(baseline, estimates)
+
+    assert result == [Submission(position=1, charge=12000, limit=3000)]
+    assert report["changed"]
+    assert report["changes"] == [{"position": 1, "limit_before": 12120.0, "limit_after": 3000.0}]
+    assert report["fraud_shock"]["active"]
+
+
+def test_broken_fraud_shock_brake_fails_closed(monkeypatch):
+    monkeypatch.setenv(plugins.ENV, plugins.FRAUD_SHOCK)
+    monkeypatch.setattr(plugins.reviewer_feedback, "load_history", lambda: [{}])
+    monkeypatch.setattr(
+        plugins.fraud_shock,
+        "apply",
+        lambda *_: (_ for _ in ()).throw(RuntimeError("broken")),
+    )
+    baseline, estimates = inputs()
+
+    result, report = plugins.apply(baseline, estimates)
+
+    assert result == baseline
+    assert report["error"] == "RuntimeError"

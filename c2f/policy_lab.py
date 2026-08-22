@@ -15,7 +15,7 @@ from pathlib import Path
 import numpy as np
 from scipy.stats import t as student_t
 
-from c2f import calibrate, monte_carlo, pricing, reviewer_feedback
+from c2f import calibrate, fraud_shock, monte_carlo, pricing, reviewer_feedback
 from c2f.models import Estimate, LineItem, Submission
 from c2f.risk import RiskModel
 
@@ -156,6 +156,7 @@ def candidates(
         for name, submissions in raw_alternatives.items()
     }
     alternatives["adaptive_review"] = reviewer_feedback.apply(baseline, baseline_estimates, history)
+    alternatives["fraud_shock"] = fraud_shock.apply(baseline, history)
     return baseline, alternatives
 
 
@@ -304,7 +305,13 @@ def evaluate(history: list[dict]) -> dict[str, Gate]:
             baseline_scores,
             active.get(name, []),
         )
-        for name in ("contextual", "robust_mc", "contextual_robust", "adaptive_review")
+        for name in (
+            "contextual",
+            "robust_mc",
+            "contextual_robust",
+            "adaptive_review",
+            "fraud_shock",
+        )
     }
 
 

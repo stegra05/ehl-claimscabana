@@ -130,6 +130,27 @@ fraud-dominated game, and the EUR 200 to EUR 500 exposure window excludes their 
 accepts. One activation is not enough for automatic promotion, so the plugin remains opt-in
 through `C2F_PLUGINS=adaptive-review` and logs every changed position and limit.
 
+The controller also has a small global scout. After one rejection-dominated game it may raise
+eligible limits by only 3%, capped at EUR 50, while waiting for the stronger same-trade gate.
+Combined walk-forward replay on games 1 to 19 activates in five games, improves games 18 and
+19 by EUR 207 and EUR 1,038, and has no negative game, for EUR 1,245 total gain.
+
+## Optional fraud-shock brake
+
+`c2f/fraud_shock.py` addresses the opposite failure mode: one very large acceptance limit can
+dominate an otherwise stable round. A permanent EUR 3,000 cap was rejected because replaying
+the current model would add EUR 8,373 of penalties on game 10. The guard instead keeps a
+steady EUR 5,000 envelope, which has no negative game in current-model replay, and tightens it
+to EUR 3,000 for one round after at least EUR 3,000 of wrongful accepts and a fraud-to-rejection
+loss ratio of at least `5x`.
+
+Game 26 supplied that shock signal with EUR 4,517 of wrongful accepts versus EUR 358 of
+penalties. On game 27, the tightened cap would have rejected EUR 48,274.57 of observed
+fraudulent charges and rejected no observed fair charge. After the larger game 27 shock the
+brake remains armed for game 28, but the production model already used `b = 0` for every item,
+so the plugin makes no change. It remains opt-in through
+`C2F_PLUGINS=fraud-shock-brake`.
+
 ## Activation criteria
 
 Enable either experiment in live play only when all of these hold:

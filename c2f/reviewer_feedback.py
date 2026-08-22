@@ -25,6 +25,10 @@ REJECT_BELOW = 2 / 3
 MIN_CONSECUTIVE_SIGNALS = 2
 TRADE_WINDOW = 2
 MIN_TRADE_OBSERVATIONS = 3
+SCOUT_MIN_REVIEW_LOSS = 500.0
+SCOUT_MIN_PENALTY_RATIO = 1.2
+SCOUT_UPLIFT = 1.03
+SCOUT_MAX_INCREMENT = 50.0
 LIVE_HISTORY = Path("out/games.jsonl")
 REVIEWED_HISTORY = Path("data/games.jsonl")
 
@@ -101,11 +105,26 @@ def trade_signal(history: list[dict], trade: str) -> bool:
     )
 
 
+def scout_signal(history: list[dict]) -> bool:
+    """Allow a tiny global probe after one clearly rejection-dominated game."""
+    informative = [game for game in history if game.get("items")]
+    if not informative:
+        return False
+    latest = informative[-1]
+    penalty = sum(float(item.get("penalty_cost") or 0.0) for item in latest["items"])
+    wrong = sum(float(item.get("wrong_accept_cost") or 0.0) for item in latest["items"])
+    return (
+        penalty + wrong >= SCOUT_MIN_REVIEW_LOSS
+        and penalty / max(wrong, WRONG_ACCEPT_FLOOR) >= SCOUT_MIN_PENALTY_RATIO
+    )
+
+
 def apply(
     baseline: list[Submission], estimates: list[Estimate], history: list[dict]
 ) -> list[Submission]:
     """Return a bounded reviewer-only candidate; charges and zero limits never change."""
     feedback = fit(history)
+    scout = scout_signal(history)
     estimates_by_position = {estimate.position: estimate for estimate in estimates}
     out = []
     for submission in baseline:
@@ -115,15 +134,23 @@ def apply(
             or submission.limit < MIN_BASE_LIMIT
             or submission.limit > MAX_BASE_LIMIT
             or estimate.p_covered <= REJECT_BELOW
-            or not trade_signal(history, estimate.trade)
         ):
             out.append(submission)
             continue
         # Fade the response to zero as coverage approaches the rejection threshold.
         coverage_weight = min(1.0, max(0.0, 3 * estimate.p_covered - 2))
+        if feedback.uplift > 1 and trade_signal(history, estimate.trade):
+            uplift = feedback.uplift
+            max_increment = MAX_LIMIT_INCREMENT
+        elif scout:
+            uplift = SCOUT_UPLIFT
+            max_increment = SCOUT_MAX_INCREMENT
+        else:
+            out.append(submission)
+            continue
         limit = min(
-            submission.limit * feedback.uplift**coverage_weight,
-            submission.limit + MAX_LIMIT_INCREMENT,
+            submission.limit * uplift**coverage_weight,
+            submission.limit + max_increment,
         )
         out.append(submission.model_copy(update={"limit": round(limit, 2)}))
     return out

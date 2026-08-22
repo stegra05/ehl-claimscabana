@@ -1,5 +1,5 @@
 from c2f.models import Estimate, Submission
-from c2f.reviewer_feedback import MAX_LIMIT_UPLIFT, apply, fit
+from c2f.reviewer_feedback import MAX_LIMIT_UPLIFT, apply, fit, scout_signal
 
 
 def game(penalty: float, wrong: float) -> dict:
@@ -57,8 +57,18 @@ def test_plugin_does_not_expand_tiny_or_large_exposure():
     assert apply(baseline, estimates, history) == baseline
 
 
-def test_plugin_requires_recent_signal_in_the_same_trade():
+def test_plugin_uses_only_tiny_scout_uplift_without_same_trade_signal():
     baseline = [Submission(position=1, charge=100, limit=250)]
     estimate = [Estimate(position=1, p_covered=1, median=100, sigma=0.2, trade="bodenleger")]
     history = [game(4000, 1000), game(4000, 1000)]
-    assert apply(baseline, estimate, history) == baseline
+    assert apply(baseline, estimate, history)[0].limit == 257.5
+
+
+def test_scout_responds_after_one_rejection_dominated_game_but_not_fraud():
+    assert scout_signal([game(2000, 500)])
+    assert not scout_signal([game(500, 2000)])
+
+    baseline = [Submission(position=1, charge=100, limit=250)]
+    estimate = [Estimate(position=1, p_covered=1, median=100, sigma=0.2)]
+    assert apply(baseline, estimate, [game(2000, 500)])[0].limit == 257.5
+    assert apply(baseline, estimate, [game(500, 2000)]) == baseline
