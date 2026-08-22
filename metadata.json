@@ -1,0 +1,26 @@
+{
+  "cli_version": "0.10.2",
+  "checkpoint_id": "01M0NXMDPE342SCV7PZB43JA7M",
+  "strategy": "manual-commit",
+  "branch": "julian/two-gemini-luna",
+  "checkpoints_count": 31,
+  "files_touched": [
+    "tests/test_pipeline.py"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 821338,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 48827940,
+    "output_tokens": 232665,
+    "api_call_count": 428
+  }
+}
