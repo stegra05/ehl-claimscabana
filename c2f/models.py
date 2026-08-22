@@ -40,7 +40,7 @@ class Opponents(BaseModel):
     """
 
     charge_bias: float = -0.05
-    charge_sigma: float = 0.3
+    charge_sigma: float = 0.15
     limit_bias: float = -0.05
     limit_sigma: float = 0.3
 

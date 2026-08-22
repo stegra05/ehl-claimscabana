@@ -12,7 +12,7 @@ from c2f.models import Case, Estimate, LineItem
 PRICES = Path(__file__).resolve().parent.parent / "data" / "prices.csv"
 
 # LLM intervals are overconfident (docs/research.md); widen them and never go below a floor.
-SIGMA_INFLATION = 1.5
+SIGMA_INFLATION = 1.0
 SIGMA_MIN = 0.2
 SIGMA_MAX = 0.5
 Z90 = 1.2816  # 10% / 90% quantiles of a normal
