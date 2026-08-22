@@ -69,3 +69,11 @@ Append-only log of decisions and why. Date, decision, reason, alternative reject
     caps and craftsman pricing without the API: `uv run python -m c2f.run sample samples/<dir>`.
     Verified: balcony exclusion, unaffected room, 800 EUR device cap and stated 89 EUR value
     all handled. Deductibles are not applied per item; unclear how the organizers treat them.
+17. **Sigma inflation 1.0 (was 1.5), default opponent charge_sigma 0.15 (was 0.3).**
+    `c2f/evaluate.py` on synthetic cases with known `t`: coverage 27/27, stated values and
+    caps 21/21, but all 21 true values inside the 80% interval means the intervals were far
+    too wide, and the resulting `b` of 0.76 to 0.88 median rejected fair charges at 0.9 `t`
+    (net -974 against a fair opponent). Tighter sigma and a more informative opponent model
+    lift `b` to 0.92 to 0.95 median at sigma 0.2 to 0.3. The fit replaces the default from
+    game 2 on. Caveat: the craftsman prices in the eval come from our own table, so the
+    price error of 0.00 says nothing about real market accuracy.
