@@ -1,0 +1,1 @@
+Führe eine Datenanalyse der letzten paar games durch. Finde Anomalien, untersuche line by line differences, schau ob du von guten Teams was lernen kannst. Was für insights findest du? bereite ein report vor
