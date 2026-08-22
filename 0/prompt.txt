@@ -1,0 +1,1 @@
+Verstehe die Challenge, lege mathematische Grundsteine und suche Referenzprojekte; Wie ist das woanders gelöst? was als gute Lösung etabliert? TEAM_API_KEY und OpenAI Key kommen später, aber die wirst du bekommen.

@@ -1,0 +1,61 @@
+{
+  "cli_version": "0.10.2",
+  "checkpoint_id": "01M0MJ9AKYVDS31CATB2AMAKCM",
+  "session_id": "7925b9be-4e56-4053-b570-f7f1ac94384e",
+  "strategy": "manual-commit",
+  "created_at": "2026-08-22T11:04:25.988414Z",
+  "branch": "steffen/math-and-research",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "AGENTS.md",
+    "README.md",
+    "c2f/models.py",
+    "c2f/pricing.py",
+    "c2f/simulate.py",
+    "data/prices.csv",
+    "docs/challenge.md",
+    "docs/math.md",
+    "docs/research.md",
+    "tests/test_pricing.py"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-fable-5",
+  "turn_id": "5ed6ababe784",
+  "compact_transcript_start": 0,
+  "token_usage": {
+    "input_tokens": 1838,
+    "cache_creation_tokens": 76811,
+    "cache_read_tokens": 1218407,
+    "output_tokens": 28333,
+    "api_call_count": 19
+  },
+  "initial_attribution": {
+    "calculated_at": "2026-08-22T11:04:25.975671Z",
+    "agent_lines": 660,
+    "agent_removed": 3,
+    "human_added": 0,
+    "human_modified": 0,
+    "human_removed": 0,
+    "total_committed": 660,
+    "total_lines_changed": 663,
+    "agent_percentage": 100,
+    "metric_version": 2
+  },
+  "prompt_attributions": [
+    {
+      "checkpoint_number": 1,
+      "user_lines_added": 36,
+      "user_lines_removed": 0,
+      "agent_lines_added": 0,
+      "agent_lines_removed": 0,
+      "user_added_per_file": {
+        ".claude/settings.local.json": 16,
+        ".githooks/commit-msg": 4,
+        ".githooks/post-commit": 4,
+        ".githooks/post-rewrite": 4,
+        ".githooks/pre-push": 5,
+        ".githooks/prepare-commit-msg": 3
+      }
+    }
+  ]
+}
