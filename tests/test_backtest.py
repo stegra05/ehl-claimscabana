@@ -90,6 +90,8 @@ def test_bounds_ignore_our_own_charge(tmp_path, monkeypatch):
                 "p_covered": 1.0,
                 "kind": "service",
                 "stated_value": None,
+                "cap_kind": "per_item_sublimit",
+                "cap": 3000.0,
                 "t_lo": 900.0,  # what review.py recorded, our own charge included
                 "t_hi": 400.0,
                 "incoming": [],
@@ -103,6 +105,7 @@ def test_bounds_ignore_our_own_charge(tmp_path, monkeypatch):
     assert item.t_lo == 100.0  # ours dropped
     assert item.t_hi == 400.0
     assert backtest.p_fair(900.0, item) == 0.0  # and our charge is no longer scored as fair
+    assert item.estimate.cap_kind == "per_item_sublimit" and item.estimate.cap == 3000.0
 
 
 def test_the_shipped_policy_beats_what_we_actually_submitted():

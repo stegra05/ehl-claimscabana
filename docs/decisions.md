@@ -230,7 +230,8 @@ Append-only log of decisions and why. Date, decision, reason, alternative reject
     plumbing pieces at +0.42 and drying pieces at -0.43; the per-trade median averaged them
     to 0. Rejected: unit-rate prompting (the errors are in flat and piece amounts, not in
     hourly rates).
-38. **Valuables without a stated value get `b = 4 x median` (superseded by decision 54).**
+38. **Valuables without a stated value get `b = 4 x median` (capped by decision 54, removed by
+    decision 58).**
     Games 10 and 12: t at 5x and
     3x our median, the 0.91 rule rejected nine fair charges each (19.5k and 6.6k). Over all
     reviewed valuables items accept-all would have cost 16k against 28k.
@@ -291,7 +292,8 @@ matters as much as what changed.
     that spans 3% of total cost. The rule already sits at its optimum, which is why this work went
     to the income side: our costs are the lowest in the field and our income is the lowest of the
     top five.
-46. **The valuables `4 x median` limit is worth 25654 EUR.** Dropping it to 1x costs that much;
+46. **The valuables `4 x median` limit is worth 25654 EUR (superseded by decision 58).**
+    Dropping it to 1x costs that much;
     raising it to 6x changes nothing, so 4x already accepts everything the field sends on those
     items. Decision 38 confirmed.
 47. **Raising the charge coverage gate from 0.5 to 0.7 looked like +5385 and was rejected.**
@@ -349,7 +351,8 @@ matters as much as what changed.
     writes `out/games.jsonl` cannot pin itself to the stale committed one. 67 lines removed and
     every settled number unchanged, which is what made the duplication safe to delete.
 
-54. **Cap every unstated acceptance limit at 3000 EUR.** Exact replay through game 31 saves
+54. **Cap every unstated acceptance limit at 3000 EUR (superseded by decision 58).** Exact
+    replay through game 31 saves
     48,274.57 EUR with no observed added cost, entirely by containing game 27. Games 1 to 20
     selected a nearby 2500 EUR cap, which saved 45,396.88 EUR on games 21 to 31. Documented
     stated values remain exempt. Multi-scenario pricing and interval-censored calibration
@@ -396,4 +399,46 @@ matters as much as what changed.
     before `review_finished()` first wrote `out/games.jsonl` would have calibrated and
     prompted from the stale snapshot for the rest of the night. `c2f/paths.py` now resolves
     both logs per call and everything reads through it.
+
+## 2026-08-23, policy cap
+
+58. **One policy ceiling per line item replaces the valuables hacks.** The expert pays
+    `t = min(fair value, ceiling)`, so the assessment now reports `cap_kind` (per-item
+    sub-limit, agreed value, sum insured, other, none) and `cap_amount` beside the value, and
+    the pricing reads them: a stated amount bounds charge and limit like a stated value; a
+    ceiling without a number changes nothing, whatever its kind. `cap_kind` is logged all the
+    same, as the evidence to read the first time a schedule amount is visible, and
+    `agreed_value` documents the game-41 reading. Three rules go: the `4 x median`
+    valuables limit (decisions 38 and 46), measured at -13.1k of reviewer cost over games 7
+    to 42, all of it wrong accepts on lines that were not valuables (game 42 pos 15 painting
+    restoration -2.5k, game 32 pos 4 TV set -2.2k, game 40 pos 13 painting return transport
+    -1.8k); the flat 3000 EUR cap on every unstated limit (decision 54), which over the same
+    games saved 24.3k in game 27, cost 26.7k in game 41 and touched no other item, net -2.5k,
+    a coin flip between two kinds of the same case; and the prompt sentence that told the
+    voices to ignore an unstated sub-limit, true for the value and wrong for the limit.
+
+    The three cases are one template, an expensive watch taken in a robbery abroad. Game 10
+    mentioned no schedule and paid the value (`t >= 7225`). Game 27 mentioned no schedule and
+    settled at the sub-limit (`t` in [3000, 3022), "whatever the actual value of the item");
+    our `b` of 65052 (4 x median) paid 48k of fraud. Game 41 declared the watch on a
+    valuables schedule with a valuation certificate (`t` in [11131, 13417)); the voices said
+    7500 to 9500, a stale calibration shift made it 13417 (fraud, 0 income), and the 3000 cap
+    then rejected seven fair charges (26.7k of penalties). Game 44 is a fourth instance with
+    no schedule mentioned and paid the value in full (`t >= 9361`); the flat cap cost 21.7k of
+    penalties there. A 3000 EUR prior for an unstated per-item sub-limit was tried on this
+    branch and dropped: the amounts live in the hidden schedule and differ per case (3000 in
+    game 27, at least 7225 in game 10, at least 9361 in game 44), all four voices label the
+    watch `per_item_sublimit` in games 10, 27 and 44 alike, so the prior would keep 24.3k in
+    game 27 and cost 17.9k and 21.7k of penalties in games 10 and 44, and 71% of the charges
+    between the sub-limit and the value were fair (15 of 21), above the 2/3 the reject rule
+    needs. Only a stated amount binds.
+
+    Backtest over the 46 reviewed games, walked forward: the shipped policy moves from net
+    223110 to 291069, income unchanged (the old logs carry no cap fields, so only the two
+    removed limit rules act): +62.6k in game 44 and +26.7k in game 41 from fair charges above
+    3000 no longer rejected, -24.3k in game 27 and -9.4k in game 12 from the fraud the 4x
+    limit and the flat cap had contained there, the rest under 5k. Dry runs on the case files:
+    all four voices say `agreed_value` with no amount on game 41 (charge and limit 7746) and
+    `per_item_sublimit` with no amount on games 10, 27 and 44 (game 27: charge and limit
+    8500).
 

@@ -54,6 +54,8 @@ def test_extract_and_assess_with_mocked_llm(tmp_path, monkeypatch):
                     price_median=800,
                     price_p90=1000,
                     stated_value=None,
+                    cap_kind="none",
+                    cap_amount=None,
                     trade="boden",
                     kind="service",
                     reasoning="ok",
@@ -65,6 +67,8 @@ def test_extract_and_assess_with_mocked_llm(tmp_path, monkeypatch):
                     price_median=40,
                     price_p90=60,
                     stated_value=None,
+                    cap_kind="none",
+                    cap_amount=None,
                     trade="allg",
                     kind="service",
                     reasoning="doubt",
@@ -90,6 +94,8 @@ def test_sigma_from_quantiles_is_inflated_and_floored():
             price_median=100,
             price_p90=140,
             stated_value=None,
+            cap_kind="none",
+            cap_amount=None,
             trade="",
             kind="service",
             reasoning="",
@@ -103,6 +109,8 @@ def test_sigma_from_quantiles_is_inflated_and_floored():
             price_median=100,
             price_p90=102,
             stated_value=100.0,
+            cap_kind="none",
+            cap_amount=None,
             trade="",
             kind="service",
             reasoning="",
@@ -110,6 +118,39 @@ def test_sigma_from_quantiles_is_inflated_and_floored():
     )
     assert abs(wide.sigma - math.log(2) / (2 * 1.2816) * assess_mod.SIGMA_INFLATION) < 1e-6
     assert narrow.stated_value == 100.0
+
+
+def test_aggregate_votes_on_the_policy_cap():
+    """The kind needs a majority of the voices, the amount half of them, like a stated value."""
+
+    def voice(cap_kind, cap_amount):
+        return [
+            ItemAssessment(
+                position=1,
+                p_covered=1,
+                price_p10=6000,
+                price_median=7500,
+                price_p90=9000,
+                stated_value=None,
+                cap_kind=cap_kind,
+                cap_amount=cap_amount,
+                trade="",
+                kind="goods",
+                reasoning="",
+            )
+        ]
+
+    [agreed] = assess_mod.aggregate(
+        [
+            voice("per_item_sublimit", 3000),
+            voice("per_item_sublimit", None),
+            voice("per_item_sublimit", 3200),
+            voice("none", None),
+        ]
+    )
+    assert agreed.cap_kind == "per_item_sublimit" and agreed.cap == 3100.0
+    [split] = assess_mod.aggregate([voice("per_item_sublimit", None), voice("agreed_value", None)])
+    assert split.cap_kind == "none" and split.cap is None
 
 
 def test_line_item_rejects_non_positive_position():
@@ -138,6 +179,8 @@ def test_assessment_survives_one_failed_run(monkeypatch, tmp_path):
         price_median=100,
         price_p90=120,
         stated_value=None,
+        cap_kind="none",
+        cap_amount=None,
         trade="cleaning",
         kind="service",
         reasoning="covered",
