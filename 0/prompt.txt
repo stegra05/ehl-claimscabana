@@ -1,0 +1,1 @@
+add an option to directly select one case folder that fills out all required data fields automatically
