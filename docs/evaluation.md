@@ -1,0 +1,66 @@
+# Evaluation timeline
+
+Game-by-game record of what the leaderboard told us and what we changed. Numbers come from
+`uv run python -m c2f.review <game_id>` (appended to `out/games.jsonl`); the play loop runs
+it automatically after every scored game.
+
+## How we read the leaderboard
+
+`t` is secret, but `transactions?game_id=G&team=T` shows per issuer, reviewer and item the
+amount that actually flowed:
+
+- rejected and still paid (`accepted=false, amount>0`): the charge was fair, `t >= a`
+- rejected and unpaid (`accepted=false, amount=0`): fraud, `t < a`; the charge itself is
+  visible in any row where a reviewer accepted it, else only in our own run log
+- all 16 reviewers accepted and amount 0: the team charged 0
+
+Teams that submit nothing have `b = 0` and reject every nonzero charge, so every charge gets
+a verdict. Per item `t_lo` = highest fair charge by anyone, `t_hi` = lowest fraud charge.
+Check: income = 16 x fair total + sum of fraud charges x acceptances (game 1: 16 x 1206.74 +
+639.03 = 19946.87, exact).
+
+## Game 1 (Sat 15:00, pool house water damage, 18 items)
+
+Rank 3 of 17, net 13441 (income 19947, costs 6506). Leader error404 ai net 33436. Only 4
+teams submitted anything; 13 teams sat at 0/0 and lost 8274 each in penalties.
+
+| team              | fair charges | fraud items          | income | costs | net   |
+| ----------------- | -----------: | -------------------- | -----: | ----: | ----: |
+| error404 ai       |         2346 | 4, 8, 14, 16, 17, 18 |  37529 |  4093 | 33436 |
+| Bin busy          |         1188 | 8, 11, 16, 17        |  19704 |  6202 | 13502 |
+| Codacabana (us)   |         1207 | 4, 8, 16, 17         |  19947 |  6506 | 13441 |
+| Non Deterministic |          776 | 3, 4, 5, 8           |  12408 |  6725 |  5683 |
+
+What the bounds say about us:
+
+- Our medians are far too low. On the 9 items we charged fairly, `log(t_lo / median)` has
+  mean +0.51 (range -0.21 to +1.11), and `t_lo` is only a lower bound. error404 charged
+  about 2x our median on rug cleaning (123 vs 65), electrical inspection (228 vs 120), final
+  cleaning (182 vs 75), moisture measurement (228 vs 80), room drying (606 vs 200) and every
+  one was paid by all 16 opponents. Income is linear in fair charges, so this halved our
+  income.
+- Coverage misses cost us item 4: "Upgrade to high-quality natural stone floor" charged at
+  678 with p_covered 1.0. Betterment, fraud for all four teams, `t` probably 0. Items 16 and
+  17 (condensation dryer, drying fan next to a room drying line) and 8 (vehicle costs) were
+  fraud for everyone who charged them: double billing and ancillary fees.
+- As reviewer we rejected every fair charge of error404: 14 penalties, 1849 EUR of our 6506
+  costs. Our `b` sat at 1.1x median while fair charges went up to 3x. Wrong accepts cost 348.
+- Timing fine: 9.4 s from key to submission.
+
+Changes after game 1 (branch `steffen/game-eval`):
+
+1. `c2f/review.py`: reconstruct verdicts and `t` bounds from the leaderboard, grade our
+   `a`, `b` and medians, log to `out/games.jsonl`. Runs inside `play` between games.
+2. `c2f/calibrate.py`: shift every median by the mean `log(t_lo / median)` over reviewed
+   items (+0.51 after game 1, capped at 0.8) and floor sigma at the residual spread (0.46).
+   Both are recomputed from `out/games.jsonl` before every run. On game 1 this would have
+   raised charges to about 1.1x the raw median and `b` to 1.3x `a`.
+3. `c2f/fit.py`: transactions were paginated at 100 rows of 576; now fetched in one page.
+   Residuals use the calibrated median. The fit after game 1 gives `limit_bias = -1`, which
+   correctly makes the charge rule fair-only: fraud cannot pay against 13 teams with `b = 0`.
+4. Assess prompt: betterment wording ("premium", "upgrade to"), duplicate equipment next to
+   a service line, and vehicle or ancillary fees lower p_covered.
+
+Open: the calibration is in-sample on one case. Watch `log(t_lo / median)` per game; if it
+stays near 0 after the shift, the shift is right. If our charges start coming back as fraud,
+lower `MAX_SHIFT`.

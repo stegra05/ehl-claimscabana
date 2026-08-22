@@ -5,7 +5,9 @@
   uv run python -m c2f.run play [--from <game_id>]      loop: wait for each game start, then run it
   uv run python -m c2f.run override <game_id> <pos> <a> <b>   resubmit one item, rest unchanged
 
-Every run appends a record to out/runs.jsonl (tokens, seconds, estimates, submission).
+Every run appends a record to out/runs.jsonl (tokens, seconds, estimates, submission). In
+play mode every scored game is evaluated against the leaderboard (c2f.review) while waiting
+for the next one, appended to out/games.jsonl, and feeds the calibration of the next run.
 """
 
 import argparse
@@ -17,7 +19,7 @@ from pathlib import Path
 
 import requests
 
-from c2f import api, fit, llm
+from c2f import api, calibrate, fit, llm, review
 from c2f import case as case_io
 from c2f.assess import assess
 from c2f.extract import extract
@@ -62,12 +64,15 @@ def run_case(game_id: int, dry: bool, local_dir: Path | None = None) -> None:
     say("assessing with LLM (racing models) ...")
     estimates = assess(case, items)
     clock.step("assessed " + " ".join(f"{c['model']}" for c in llm.calls if c["label"] == "assess"))
+    cal = calibrate.calibration()
+    priced = [cal.apply(e) for e in estimates]
+    clock.step(f"calibration: {cal.as_dict()}")
     opp = opponents(game_id)
     clock.step(f"opponent model: {opp.model_dump()}")
-    subs = decide(estimates, opp)
+    subs = decide(priced, opp)
     (OUT / case_id / "submission.json").write_text(json.dumps([s.model_dump() for s in subs]))
     clock.step(f"priced, wrote {OUT / case_id / 'submission.json'}")
-    print_table(items, estimates, subs)
+    print_table(items, priced, subs)
     if dry:
         response = None
         say("dry run: not submitting")
@@ -82,8 +87,10 @@ def run_case(game_id: int, dry: bool, local_dir: Path | None = None) -> None:
         "seconds_total": round(time.perf_counter() - clock.t0, 2),
         "llm_calls": llm.drain_calls(),
         "opponents": opp.model_dump(),
+        "calibration": cal.as_dict(),
         "items": [i.model_dump() for i in items],
         "estimates": [e.model_dump() for e in estimates],
+        "priced": [e.model_dump() for e in priced],
         "submission": [s.model_dump() for s in subs],
         "submit_response": response,
     }
@@ -124,6 +131,21 @@ def wait_for_key(game_id: int) -> str:
             time.sleep(1)
 
 
+def review_when_done(game_id: int, deadline: float) -> None:
+    """Poll until the game is scored, then evaluate it and append to out/games.jsonl."""
+    team = os.environ.get("C2F_TEAM")
+    if not team:
+        return
+    say(f"waiting for game {game_id} to be scored ...")
+    while time.monotonic() < deadline:
+        status = {g["id"]: g["status"] for g in api.leaderboard_games()}.get(game_id)
+        if status == "completed":
+            review.log_review(game_id, team)
+            return
+        time.sleep(15)
+    say(f"game {game_id} not scored in time, evaluate later: uv run python -m c2f.review")
+
+
 def countdown(seconds: float, label: str) -> None:
     """Sleep until the deadline, printing the remaining time at sensible intervals."""
     deadline = time.monotonic() + seconds
@@ -153,12 +175,18 @@ def play(start_from: int) -> None:
     else:
         say("C2F_TEAM not set: using default opponent model")
     done, failed, skipped = [], [], []
+    last = None
     for game_id in todo:
         start = games[game_id]
         wait = (start - datetime.now(UTC)).total_seconds()
         if wait < -600:
             skipped.append(game_id)
             continue  # long over
+        if last is not None and wait > 120:
+            try:
+                review_when_done(last, time.monotonic() + wait - 90)
+            except Exception as e:
+                say(f"review of game {last} failed: {e!r}")
         at = start.astimezone().strftime("%H:%M:%S")
         say(f"next: game {game_id} starts {at} (in {wait:.0f}s)")
         if wait > 0:
@@ -166,6 +194,7 @@ def play(start_from: int) -> None:
         try:
             run_case(game_id, dry=False)
             done.append(game_id)
+            last = game_id
         except Exception as e:  # keep the loop alive for the next game
             failed.append(game_id)
             say(f"game {game_id} FAILED: {e!r}")

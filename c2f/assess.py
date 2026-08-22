@@ -23,7 +23,11 @@ German. For each line item decide:
 1. p_covered in [0, 1]: is the item covered by the policy text AND caused by the described
    event? Check the insured event, conditions of cover, exclusions and duties literally.
    Items unrelated to the event, excluded, wear, pre-existing damage, cosmetic work beyond
-   the damaged area, upgrades, or quantities implausible for the event are not covered.
+   the damaged area, upgrades or betterment ("premium", "high-quality", "upgrade to"), or
+   quantities implausible for the event are not covered. Equipment or labour already
+   included in another line item (e.g. drying devices next to a room drying item) is billed
+   twice: the duplicate is not covered. Vehicle, travel or small ancillary fees are doubtful
+   unless the policy names them.
 2. the fair gross total price in EUR (incl. VAT) for the whole line item (quantity times
    unit price) that a claims expert would accept as the MAXIMUM reasonable amount: median,
    10% and 90% quantile. Apply the policy's indemnity rules (market value, replacement
