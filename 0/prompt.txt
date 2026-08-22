@@ -1,0 +1,1 @@
+Reduce the LOC amount by selectively deleting files, classes, functions that serve no function or are overly complex. Confirm no feature and performance regressions
