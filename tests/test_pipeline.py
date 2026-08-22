@@ -11,7 +11,7 @@ from c2f import case as case_io
 from c2f import extract as extract_mod
 from c2f.assess import ItemAssessment, apply_caps, to_estimate
 from c2f.models import Estimate, LineItem
-from c2f.pricing import decide
+from c2f.pricing import UNCOVERED_CHARGE, decide
 from c2f.run import provisional_submission
 
 
@@ -122,8 +122,8 @@ def test_provisional_submission_preserves_gapped_positions():
     ]
     subs = provisional_submission(items)
     assert [(s.position, s.charge, s.limit) for s in subs] == [
-        (11, 145.0, 0.0),
-        (13, 145.0, 0.0),
+        (11, UNCOVERED_CHARGE, 0.0),
+        (13, UNCOVERED_CHARGE, 0.0),
     ]
 
 
