@@ -24,6 +24,7 @@ from c2f import case as case_io
 from c2f.assess import assess
 from c2f.extract import extract
 from c2f.models import Opponents, Submission
+from c2f.policies import ADAPTIVE_FAIR
 from c2f.pricing import decide
 
 CASES = Path("cases/[PUBLIC] EHL Cases/cases")
@@ -47,7 +48,9 @@ class Clock:
         self.last = now
 
 
-def run_case(game_id: int, dry: bool, local_dir: Path | None = None) -> None:
+def run_case(
+    game_id: int, dry: bool, local_dir: Path | None = None, policy: str = "current"
+) -> None:
     clock = Clock()
     case_id = local_dir.name if local_dir else f"case_{game_id:02d}"
     say(f"=== game {game_id} ({case_id}){' DRY RUN' if dry else ''} ===")
@@ -69,7 +72,7 @@ def run_case(game_id: int, dry: bool, local_dir: Path | None = None) -> None:
     clock.step(f"calibration: {cal.as_dict()}")
     opp = opponents(game_id)
     clock.step(f"opponent model: {opp.model_dump()}")
-    subs = decide(priced, opp)
+    subs = ADAPTIVE_FAIR.decide(priced, opp) if policy == "adaptive-fair" else decide(priced, opp)
     (OUT / case_id / "submission.json").write_text(json.dumps([s.model_dump() for s in subs]))
     clock.step(f"priced, wrote {OUT / case_id / 'submission.json'}")
     print_table(items, priced, subs)
@@ -84,6 +87,7 @@ def run_case(game_id: int, dry: bool, local_dir: Path | None = None) -> None:
         "time": datetime.now(UTC).isoformat(timespec="seconds"),
         "game_id": game_id,
         "dry": dry,
+        "policy": policy,
         "seconds_total": round(time.perf_counter() - clock.t0, 2),
         "llm_calls": llm.drain_calls(),
         "opponents": opp.model_dump(),
@@ -165,7 +169,7 @@ def countdown(seconds: float, label: str) -> None:
         time.sleep(min(nap, left))
 
 
-def play(start_from: int) -> None:
+def play(start_from: int, policy: str = "current") -> None:
     say("fetching game list ...")
     games = {g["id"]: datetime.fromisoformat(g["start_time"]) for g in api.games()}
     todo = [g for g in sorted(games) if g >= start_from]
@@ -188,7 +192,7 @@ def play(start_from: int) -> None:
         if wait > 0:
             countdown(wait, f"game {game_id}")
         try:
-            run_case(game_id, dry=False)
+            run_case(game_id, dry=False, policy=policy)
             done.append(game_id)
         except Exception as e:  # keep the loop alive for the next game
             failed.append(game_id)
@@ -244,10 +248,13 @@ def main() -> None:
     c = sub.add_parser("case")
     c.add_argument("game_id", type=int)
     c.add_argument("--dry", action="store_true")
+    c.add_argument("--policy", choices=("current", "adaptive-fair"), default="current")
     sm = sub.add_parser("sample")
     sm.add_argument("dir", type=Path)
+    sm.add_argument("--policy", choices=("current", "adaptive-fair"), default="current")
     pl = sub.add_parser("play")
     pl.add_argument("--from", dest="start_from", type=int, default=1)
+    pl.add_argument("--policy", choices=("current", "adaptive-fair"), default="current")
     o = sub.add_parser("override")
     o.add_argument("game_id", type=int)
     o.add_argument("position", type=int)
@@ -255,11 +262,11 @@ def main() -> None:
     o.add_argument("limit", type=float)
     args = p.parse_args()
     if args.cmd == "case":
-        run_case(args.game_id, args.dry)
+        run_case(args.game_id, args.dry, policy=args.policy)
     elif args.cmd == "sample":
-        run_case(0, dry=True, local_dir=args.dir)
+        run_case(0, dry=True, local_dir=args.dir, policy=args.policy)
     elif args.cmd == "play":
-        play(args.start_from)
+        play(args.start_from, policy=args.policy)
     else:
         override(args.game_id, args.position, args.charge, args.limit)
 

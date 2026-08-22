@@ -197,3 +197,33 @@ normal issuer.
   of our net, not its expectation. Scoring is total money, so we are risk neutral.
 - Equilibrium computation. The field is heterogeneous and learnable; best-respond to it.
 - An LP. Nothing couples the items unless a policy caps the total payout.
+
+## 8. Optional adaptive fair policy
+
+`c2f/policies.py` adds an opt-in policy that uses the same calibrated posterior and opponent
+model as the current strategy. The default live behaviour does not change. Enable it with
+`--policy adaptive-fair`.
+
+For the issuer, the default risk budget is `alpha_a = 1%`. A positive charge must satisfy
+
+```
+P(a > t) = (1 - p) + p F_positive(a) <= alpha_a
+```
+
+so the allowed positive-distribution quantile is
+`q_a = 1 - (1 - alpha_a) / p`. If coverage uncertainty alone exceeds the budget, the only
+feasible fair charge is zero. Otherwise the policy caps the existing charge at this lower
+quantile. It rounds down to cents so rounding cannot violate the bound.
+
+For the reviewer, the default fair-rejection budget is `alpha_b = 5%`. For items above the
+existing coverage threshold, the limit is at least the quantile satisfying
+
+```
+P(t > b) = p [1 - F_positive(b)] <= alpha_b
+```
+
+or `q_b = 1 - alpha_b / p`. It rounds up to cents. This is a conservative fairness rule:
+when `b >= t`, every fair incoming charge is accepted. A larger `b` can also accept more fraud,
+so this policy prioritizes avoiding lawyer penalties over minimizing wrong-accept costs. Those
+two errors cannot both be bounded from a posterior over `t` alone; balancing both requires the
+observed distribution of incoming opponent charges.

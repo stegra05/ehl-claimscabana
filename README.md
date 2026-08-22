@@ -64,6 +64,7 @@ uv run python -m c2f.run sample samples/car_glass   # synthetic case, no API
 uv run python -m c2f.run case 0 --dry        # test game: key, decrypt, extract, assess, price, no submit
 uv run python -m c2f.run case 0              # same, then auto-submit
 uv run python -m c2f.run play                # live loop over all scheduled games, auto-submit
+uv run python -m c2f.run play --policy adaptive-fair  # opt-in fairness-constrained pricing
 uv run python -m c2f.run override 7 3 120 150   # human override for game 7, POS 3, resubmits
 uv run python -m c2f.simulate                            # strategy benchmarks
 ```
