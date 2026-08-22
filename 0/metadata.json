@@ -1,0 +1,108 @@
+{
+  "cli_version": "0.10.2",
+  "checkpoint_id": "01M0ND74PBY0EV0KHAH0PPDJS1",
+  "session_id": "eda5e06c-6deb-404d-9b71-41fe4879aae1",
+  "strategy": "manual-commit",
+  "created_at": "2026-08-22T18:55:06.209332Z",
+  "branch": "steffen/measured-pricing",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "docs/decisions.md"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-fable-5",
+  "turn_id": "a0b665535334",
+  "checkpoint_transcript_start": 1207,
+  "transcript_lines_at_start": 1207,
+  "compact_transcript_start": 223,
+  "token_usage": {
+    "input_tokens": 16,
+    "cache_creation_tokens": 13719,
+    "cache_read_tokens": 3798737,
+    "output_tokens": 13760,
+    "api_call_count": 8
+  },
+  "skill_events_version": 1,
+  "skill_events": [
+    {
+      "id": "prompt-skill-claude-code-goal-2026-08-22T16:40:48.024863Z",
+      "event_type": "prompt_invocation",
+      "skill": {
+        "name": "goal"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "prompt_slash_command",
+        "confidence": "explicit"
+      },
+      "turn_id": "736f437d7230",
+      "timestamp": "2026-08-22T16:40:48.024863Z",
+      "native": {
+        "command": "/goal"
+      },
+      "collapse": {
+        "target": "user_message",
+        "label": "/goal",
+        "default_collapsed": true
+      }
+    },
+    {
+      "id": "claude-skill-toolu_01NvG135P82p8hbeNohHoJAn",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "artifact-design"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "a0b665535334",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 781,
+        "end": 782,
+        "entry_ids": [
+          "bf657621-c913-4962-a6cd-d4ca35ee4c84"
+        ],
+        "tool_use_id": "toolu_01NvG135P82p8hbeNohHoJAn"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_01NvG135P82p8hbeNohHoJAn"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: artifact-design",
+        "default_collapsed": true
+      }
+    }
+  ],
+  "session_metrics": {
+    "turn_count": 2
+  },
+  "initial_attribution": {
+    "calculated_at": "2026-08-22T18:55:06.120059Z",
+    "agent_lines": 30,
+    "agent_removed": 0,
+    "human_added": 0,
+    "human_modified": 0,
+    "human_removed": 0,
+    "total_committed": 30,
+    "total_lines_changed": 30,
+    "agent_percentage": 100,
+    "metric_version": 2
+  },
+  "prompt_attributions": [
+    {
+      "checkpoint_number": 1,
+      "user_lines_added": 8,
+      "user_lines_removed": 0,
+      "agent_lines_added": 0,
+      "agent_lines_removed": 0,
+      "user_added_per_file": {
+        ".claude/settings.local.json": 8
+      }
+    }
+  ]
+}
