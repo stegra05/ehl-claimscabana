@@ -1,0 +1,5 @@
+switch to a new branch so I can clean up a little bit
+
+---
+
+It seems like our a is set a little bit too high. Could you run an analysis on the mathematics that happen in our code ant the learning and updating and how that might impact that
