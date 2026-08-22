@@ -1,0 +1,60 @@
+Okay, how can we use our evaluation pipeline to improve our a and b and can we maybe add other steps to the agent, f.e. check prices only quickly if we dont have data or could this push us over our 1 minute constraint?
+
+---
+
+okay, lets open a new PR
+
+---
+
+open a new branch
+
+---
+
+Also test wheter our bucket estimator always pulls data from the api, as I see hardcoded data here
+
+---
+
+Should we remove this hardcoded part
+
+---
+
+One real (small) issue found and fixed: the demo wrote bucket_state.csv, transactions_log.csv and items.csv into the repo root, where nothing gitignores them, so running it once then git add -A would commit junk. They now go to out/bucket_demo/, which is ignored.
+
+No its done like that because the agent constantly runs on another teammembers mac as he can then push the written csv
+
+---
+
+One real (small) issue found and fixed: the demo wrote bucket_state.csv, transactions_log.csv and items.csv into the repo root, where nothing gitignores them, so running it once then git add -A would commit junk. They now go to out/bucket_demo/, which is ignored.
+
+---
+
+Should we create the csvs in the repo or do they get created automatically
+
+---
+
+okay when it gets run on my team members enironment it will create the csv also with historical data, does it need the game id we are at?
+
+---
+
+Can we use Gradient-boosted quantile regression? And also how can we improve our agent in general, as in some cases we perform really bad, get the transaction data and analyse it locally on my machine
+
+---
+
+We have game 17 played currently,
+here is also a file that decripts the cases so we can also analyse case by case
+
+---
+
+Also test the market consesus estimate you get, against each round and tell me how it would perform.
+
+---
+
+You can also load the newer games via api
+
+---
+
+Is there any other way for exaple to make a better catch on the watch case or jewellery case, can we split the agent up in more steps? Also look for example at the watch case, the context we got there is minimal, how can we estimate a good price from that
+
+---
+
+Okay should we add for premium tier another branch of the agent that reasons the price
