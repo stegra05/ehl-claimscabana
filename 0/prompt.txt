@@ -1,0 +1,10 @@
+Review the current changes I made with this branch
+
+---
+
+Okay can I still merge this for now
+
+---
+
+bucket_id = trade pools incompatible magnitudes. Every maler line item across every game lands in one bucket, so statistics.median(market_prices("maler")) mixes a 40 EUR touch-up with a 3000 EUR repaint. 
+Fix this
