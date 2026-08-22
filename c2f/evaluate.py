@@ -23,7 +23,7 @@ from c2f.models import Estimate, Submission
 from c2f.pricing import decide
 
 COLS = {"POS.": 51, "DESCRIPTION": 84, "AMOUNT": 380, "UNIT": 430, "TOTAL": 515}
-OUT = Path("out/eval")
+OUT = Path("out/synthetic")  # generated case PDFs: scratch, never the tracked eval state
 
 WATER_POLICY = """WOHNGEBAEUDEVERSICHERUNG - VERSICHERUNGSBEDINGUNGEN
 1. Versicherte Gefahren: Leitungswasser, Sturm, Hagel, Feuer.

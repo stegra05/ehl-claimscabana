@@ -88,7 +88,13 @@ def charge(est: Estimate, uninsured_case: bool = False) -> float:
     return round(multiple * est.median, 2)
 
 
-def limit(est: Estimate, spread: float = DEFAULT_SPREAD, own_charge: float | None = None) -> float:
+def limit(
+    est: Estimate,
+    spread: float = DEFAULT_SPREAD,
+    own_charge: float | None = None,
+    reject_below: float = REJECT_BELOW,
+    spread_cap: float = SPREAD_CAP,
+) -> float:
     """Largest b with P(t >= b) >= 2/3, under the accuracy our medians actually have.
 
     t is 0 with probability 1 - p_covered and lognormal(median, spread) otherwise, so
@@ -102,17 +108,21 @@ def limit(est: Estimate, spread: float = DEFAULT_SPREAD, own_charge: float | Non
     lands at the median rather than at 0.91 of it. That is deliberate and measured: it turns
     some 1.5x rejection penalties into plain payments and is worth 1458 EUR of cost over the
     reviewed games. Rejecting a charge we would have sent ourselves was never defensible.
+
+    `reject_below` and `spread_cap` exist so c2f/scoreboard.py can retune the rule against
+    played games without copying it. Production never passes them: leave them alone unless
+    you are sweeping, and change the module constants instead.
     """
     if est.median <= 0:
         return 0.0
     if est.stated_value:
         return round(est.stated_value * (1 + STATED_LIMIT_MARGIN), 2)
-    if est.p_covered <= REJECT_BELOW:
+    if est.p_covered <= reject_below:
         return 0.0
     if est.trade == VALUABLES_TRADE:
         return round(est.median * VALUABLES_LIMIT_MULT, 2)
-    effective_spread = min(spread, SPREAD_CAP)
-    quantile = REJECT_BELOW / est.p_covered
+    effective_spread = min(spread, spread_cap)
+    quantile = reject_below / est.p_covered
     base_limit = round(float(est.median * np.exp(-effective_spread * norm.ppf(quantile))), 2)
     if own_charge is not None and est.p_covered >= 0.5:
         return max(base_limit, own_charge)

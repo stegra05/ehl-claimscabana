@@ -38,6 +38,12 @@ Telling them apart needs every OTHER team's own transactions for that item (what
 c2f/review.py already pulls), not just our own team-scoped rows. Do not train or tune from
 this estimator's output until that is resolved.
 
+State location: state/eval/ is TRACKED, unlike out/. The bucket correction and the item
+mapping are learned across games and are worth sharing between machines: a teammate's clone
+can only resolve transactions to buckets if it has the items.csv written at submit time on
+the machine that played. Transactions themselves refetch from the API, so only these files
+need to travel. out/ stays untracked scratch (decrypted cases, run logs).
+
 Idempotency: ingest_game() checks a persisted set of already-ingested game_ids before doing
 anything, so re-running the pipeline never double-counts a game's transactions into the
 shrinkage estimate. dry_run mode (fixture replay) deliberately does NOT mark a game ingested:
@@ -59,7 +65,7 @@ from c2f import api, eval_client
 from c2f.bucket_estimator import BucketStore, ItemStore, TransactionLog, market_ratio
 from c2f.models import Estimate, LineItem, Submission
 
-OUT = Path("out/eval")
+OUT = Path("state/eval")
 ITEMS_PATH = OUT / "items.csv"
 BUCKETS_PATH = OUT / "buckets.csv"
 TXN_LOG_PATH = OUT / "transactions.csv"
