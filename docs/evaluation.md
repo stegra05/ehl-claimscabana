@@ -105,3 +105,31 @@ Changes after game 4 (branch `steffen/strategy-bench`): assessment rebuilt on th
 benchmark (decision 18), calibration with both bounds and negative shifts (decision 20),
 dash quantities (decision 21). With games 1 to 4 the fitted shifts are services +0.30,
 goods -0.18.
+
+## Price table recalibration (after game 17)
+
+Every covered historical item (games 1 to 17, `out/games.jsonl`) was matched by hand to its
+row in `data/prices.csv` and the per-unit `t` bounds compared with the table median.
+Hourly rates, Spachteln, Trockenbau, Spuelkasten, Klimageraet, Raumtrocknung, Luefter and
+Seitenkanal were right within 20%. Wrong rows, corrected in this pass:
+
+| row                                  | was | observed t per unit          | now |
+| ------------------------------------ | --: | ---------------------------- | --: |
+| Altbelag entfernen (m2)              |   9 | 29-34, 32-37, >= 20          |  28 |
+| Sockelleiste demontieren (lfm)       |   5 | 9.4-10.8                     |  10 |
+| Anfahrtspauschale                    |  35 | 63-90 (cap 70 net = 83)      |  75 |
+| Leckortung Pauschale                 | 300 | 402-460 on five cases        | 430 |
+| Feuchtigkeitsmessung                 | 140 | 150-230                      | 200 |
+| Bautrockner Miete                    |  40 | 49-100                       |  65 |
+| Diagnose Ueberspannung               |  85 | 114-133                      | 120 |
+| Rohrbruch reparieren Pauschale       | 400 | 130-180                      | 160 |
+| Entsorgung Container                 | 220 | 56-88                        |  75 |
+| Daemmschichttrocknung (m2)           |  45 | 21-22                        |  22 |
+| Spezialreinigung nach Wasserschaden  |  15 | 7.2-7.9                      |   8 |
+
+52 rows added for item types that had no row and were guessed low by the LLM (damage
+assessment >= 620, drying boreholes >= 92 each, cavity drying 509-619, pipe exposure
+177-204, furniture delivery and assembly >= 300, tree removal 863-1076, billiard work,
+material surcharge 150-170, disposal and transport flat rates). Values are the midpoint of
+the observed bounds, or 1.1 x `t_lo` when only the lower bound is known. The restaurierung
+and wertsachen rows were fitted after games 10 and 12 and are not independently validated.
