@@ -1,0 +1,1 @@
+/goal Build out our core strategy, including using AI models (take Luna for now) for case understanding (remember input: policy, damage description, invoice etc.). THe strategy has to be profitable. This should serve as a basis for the 15:00 run. Any questions open on approach? Ask them now. Verify in against model itself, variants of the model and heuristics in a simulation.

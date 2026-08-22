@@ -1,0 +1,43 @@
+{
+  "cli_version": "0.10.2",
+  "checkpoint_id": "01M0MM2J2JCJ9CVMZ2E9WC7EQ9",
+  "strategy": "manual-commit",
+  "branch": "steffen/math-and-research",
+  "checkpoints_count": 1,
+  "files_touched": [
+    ".gitignore",
+    "README.md",
+    "c2f/api.py",
+    "c2f/assess.py",
+    "c2f/case.py",
+    "c2f/extract.py",
+    "c2f/insights.py",
+    "c2f/llm.py",
+    "c2f/models.py",
+    "c2f/pricing.py",
+    "c2f/run.py",
+    "c2f/simulate.py",
+    "c2f/strategies.py",
+    "docs/math.md",
+    "pyproject.toml",
+    "tests/test_pipeline.py",
+    "tests/test_pricing.py",
+    "uv.lock"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 1541,
+    "cache_creation_tokens": 32793,
+    "cache_read_tokens": 3007881,
+    "output_tokens": 22830,
+    "api_call_count": 23
+  }
+}
