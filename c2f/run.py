@@ -19,7 +19,7 @@ from pathlib import Path
 
 import requests
 
-from c2f import api, calibrate, fit, llm, review
+from c2f import api, calibrate, eval_ingest, fit, llm, review
 from c2f import case as case_io
 from c2f.assess import assess
 from c2f.extract import extract
@@ -80,6 +80,10 @@ def run_case(game_id: int, dry: bool, local_dir: Path | None = None) -> None:
         say("submitting ...")
         response = api.submit(game_id, subs)
         clock.step(f"submitted: {response}")
+        try:
+            eval_ingest.record_submission(game_id, items, priced, subs)
+        except Exception as e:  # the submission itself already succeeded; never fail on this
+            say(f"eval logging failed (submission itself succeeded): {e!r}")
     record = {
         "time": datetime.now(UTC).isoformat(timespec="seconds"),
         "game_id": game_id,
@@ -141,9 +145,25 @@ def review_finished() -> None:
     for g in api.leaderboard_games():
         if g["status"] == "completed" and g["id"] not in done:
             try:
-                review.log_review(g["id"], team)
+                record = review.log_review(g["id"], team)
+                eval_ingest.summarize_pricing(record)
             except Exception as e:
                 say(f"review of game {g['id']} failed: {e!r}")
+
+
+def ingest_finished() -> None:
+    """Fold every completed game's transactions into the bucket estimator while waiting for
+    the next one (mirrors review_finished). Unlike review_finished this needs no C2F_TEAM:
+    eval_client.TEAM is hardcoded to our own team, never read from config."""
+    item_store, bucket_store, txn_log = eval_ingest.open_stores()
+    done = eval_ingest.ingested_games()
+    for g in api.leaderboard_games():
+        if g["status"] == "completed" and g["id"] not in done:
+            try:
+                result = eval_ingest.ingest_game(g["id"], item_store, bucket_store, txn_log)
+                say(f"eval ingest game {g['id']}: {result}")
+            except Exception as e:
+                say(f"eval ingest of game {g['id']} failed: {e!r}")
 
 
 def countdown(seconds: float, label: str) -> None:
@@ -183,6 +203,14 @@ def play(start_from: int) -> None:
             continue  # long over
         if wait > 120:
             review_finished()
+            # ingest_finished() is intentionally not called here yet: it does unbounded
+            # paginated network work (eval_client's per-page timeout is 10s) with no cap, and
+            # play()'s countdown only accounts for review_finished()'s own duration below --
+            # a large backlog could still eat into the next game's submission window. Also
+            # gated on c2f/eval_ingest.py's known-open items (see its module docstring):
+            # amount-semantics vs c2f/review.py, and the estimator's history double-weighting.
+            # Run `uv run python -m c2f.eval_ingest` manually until those are resolved.
+            wait = (start - datetime.now(UTC)).total_seconds()  # off-clock work took real time
         at = start.astimezone().strftime("%H:%M:%S")
         say(f"next: game {game_id} starts {at} (in {wait:.0f}s)")
         if wait > 0:

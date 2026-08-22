@@ -29,6 +29,8 @@ class Estimate(BaseModel):
     sigma: float  # log-space standard deviation; 0.3 means roughly +-30%
     stated_value: float | None = None  # the documents state the fair value outright: t is known
     kind: str = "service"  # service (labour, rental, fees) or goods (replacement product)
+    trade: str = ""  # LLM-assessed trade (maler, sanitaer, ...), matches data/prices.csv;
+    # used as the bucket key for market-consensus tracking (c2f/eval_ingest.py)
     reasoning: str = ""
 
 

@@ -93,5 +93,6 @@ def to_estimate(a: ItemAssessment) -> Estimate:
         sigma=sigma,
         stated_value=a.stated_value if a.stated_value and a.stated_value > 0 else None,
         kind=a.kind,
+        trade=a.trade,
         reasoning=f"[{a.trade}] {a.reasoning}",
     )
