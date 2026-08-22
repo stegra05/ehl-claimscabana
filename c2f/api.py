@@ -12,6 +12,13 @@ load_dotenv()
 BASE_URL = "https://c2f.public.quantco.cloud"
 LEADERBOARD = f"{BASE_URL}/leaderboard/api"
 SUBMIT_ATTEMPTS = 3
+TRANSACTION_PAGE_SIZE = 1000
+MAX_TRANSACTION_PAGES = 200
+TRANSACTION_FIELDS = {"issuer", "reviewer", "line_item_index", "accepted", "amount"}
+
+
+class LeaderboardSchemaError(RuntimeError):
+    """A public leaderboard response does not match the schema the pipeline requires."""
 
 
 def _headers() -> dict[str, str]:
@@ -72,13 +79,41 @@ def submit(game_id: int, submissions: list[Submission]) -> list[dict]:
 
 
 def transactions(game_id: int, team: str) -> list[dict]:
-    r = requests.get(
-        f"{LEADERBOARD}/transactions",
-        params={"game_id": game_id, "team": team, "page_size": 1000},
-        timeout=10,
+    """Return every transaction row for one team and game, across all result pages."""
+    items = []
+    for page in range(1, MAX_TRANSACTION_PAGES + 1):
+        r = requests.get(
+            f"{LEADERBOARD}/transactions",
+            params={
+                "game_id": game_id,
+                "team": team,
+                "page": page,
+                "page_size": TRANSACTION_PAGE_SIZE,
+            },
+            timeout=10,
+        )
+        r.raise_for_status()
+        data = r.json()
+        if not isinstance(data, dict) or not isinstance(data.get("items"), list):
+            raise LeaderboardSchemaError(
+                f"game {game_id} page {page}: expected an object with an items list"
+            )
+        page_items = data["items"]
+        for row in page_items:
+            if not isinstance(row, dict) or not TRANSACTION_FIELDS.issubset(row):
+                raise LeaderboardSchemaError(
+                    f"game {game_id} page {page}: transaction row misses required fields"
+                )
+        items.extend(page_items)
+        total_pages = data.get("total_pages")
+        if total_pages is not None and page >= total_pages:
+            return items
+        response_page_size = data.get("page_size", TRANSACTION_PAGE_SIZE)
+        if len(page_items) < response_page_size:
+            return items
+    raise LeaderboardSchemaError(
+        f"game {game_id}: transaction pagination exceeded {MAX_TRANSACTION_PAGES} pages"
     )
-    r.raise_for_status()
-    return r.json()["items"]
 
 
 def leaderboard_games() -> list[dict]:

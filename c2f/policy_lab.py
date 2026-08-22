@@ -16,6 +16,7 @@ import numpy as np
 from scipy.stats import t as student_t
 
 from c2f import calibrate, monte_carlo, pricing, reviewer_feedback
+from c2f import history as game_history
 from c2f.models import Estimate, LineItem, Submission
 from c2f.risk import RiskModel
 
@@ -50,17 +51,10 @@ class Gate:
 
 def load_history(path: Path | None = None) -> list[dict]:
     if path is None:
-        path = LIVE_GAMES if LIVE_GAMES.exists() else REVIEWED_GAMES
-    if not path.exists():
-        return []
-    games = []
-    for line in path.read_text().splitlines():
-        try:
-            game = json.loads(line)
-            if game.get("items"):
-                games.append(game)
-        except (json.JSONDecodeError, TypeError):
-            continue
+        games = game_history.reviewed_games(REVIEWED_GAMES, LIVE_GAMES)
+    else:
+        games = game_history.read_jsonl(path)
+    games = [game for game in games if game.get("items")]
     return sorted(games, key=lambda game: game["game_id"])
 
 

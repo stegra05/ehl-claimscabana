@@ -48,7 +48,7 @@ Python 3.12+, managed with [uv](https://docs.astral.sh/uv/). Frontend comes late
 
 ```bash
 uv sync                                  # install deps incl. dev tools
-cp .env.example .env                     # fill in TEAM_API_KEY and GEMINI_API_KEY
+cp .env.example .env                     # fill in team, Gemini and OpenAI keys
 brew install p7zip                       # 7z for the encrypted case zips
 # unzip the shared "[PUBLIC] EHL Cases" folder into cases/ (gitignored)
 git config core.hooksPath .githooks      # once: secret scan + ruff on commit, no push to main
@@ -58,7 +58,19 @@ uv run ruff check . && uv run ruff format .
 
 Hard constraint: proposal for `a` and `b` within 20 seconds of case release, submit before 60.
 
-Pipeline (`c2f/`): `case.py` decrypt and load, `extract.py` LLM call 1 (line items), `assess.py` LLM call 2 (coverage and price quantiles, combined with `data/prices.csv`), `pricing.py` turns the belief into `a` and `b`, `api.py` key and submit (`docs/API_HANDBOOK.md`), `run.py` CLI. Every LLM call is metered; each run appends to `out/runs.jsonl`, summarized by `uv run python -m c2f.insights`. After each game `review.py` reconstructs fair/fraud verdicts and `t` bounds from the leaderboard into `out/games.jsonl` (automatic in `play`, manual via `uv run python -m c2f.review [game_id]`); `calibrate.py` turns them into a median shift and sigma floor for the next run. The `data/*.jsonl` files are committed snapshots, while `out/*.jsonl` is the live authority. Model via `C2F_MODEL` (default `gemini-3.7-flash`, thinking level high, key `GEMINI_API_KEY`).
+Pipeline (`c2f/`): `case.py` decrypts and loads; `invoice.py` parses line items
+deterministically, with `extract.py` using an LLM only if parsing fails; `assess.py` estimates
+coverage and price quantiles; `calibrate.py` corrects those estimates; `pricing.py` produces
+`a` and `b`; `api.py` submits them; and `run.py` owns the CLI. Every LLM call is metered. Each
+run appends its inputs, configuration hashes, Git SHA, estimates and submissions to
+`out/runs.jsonl`, summarized by `uv run python -m c2f.insights`.
+
+After each game, `review.py` reconstructs fair/fraud evidence and `t` bounds from every page
+of leaderboard transactions into `out/games.jsonl`. The committed `data/games.jsonl` seeds a
+fresh checkout; live records are merged by game id and override the committed version, so a
+long-running session learns new results without losing its historical prefix. The assessment
+uses three Gemini voices and one GPT Luna voice. Configure them with `GEMINI_API_KEY`,
+`OPENAI_KEY`, `C2F_MODEL` and `C2F_FALLBACK_MODEL`.
 
 ```bash
 uv run python -m c2f.run sample samples/car_glass   # synthetic case, no API
@@ -70,15 +82,12 @@ uv run python -m c2f.simulate                            # strategy benchmarks
 uv run python -m c2f.backtest                            # settle the shipped policy against every game played
 ```
 
-Experimental prediction modes stay opt-in until they beat the current policy on reviewed
-games. `monte-carlo` samples coverage, fair value and opponent behavior with deterministic
-Sobol draws; it matches the analytic policy when coverage is certain and only pulls ahead when
-coverage is doubtful (`docs/predictions.md`). `hmm` forecasts the next conservative/aggressive
-opponent regime, and falls back to the pooled fit until six games contain enough observations
-and both regimes are actually supported.
+Experimental prediction modes are offline research and do not change the live submission.
+Monte Carlo candidates are evaluated by `c2f.policy_lab`. The HMM forecast is available only
+through the research command `c2f.fit --hmm`; it is not a production activation switch.
 
 ```bash
-C2F_PRICING=monte-carlo C2F_OPPONENT_MODEL=hmm uv run python -m c2f.run sample samples/car_glass
+uv run python -m c2f.policy_lab
 uv run python -m c2f.fit "$C2F_TEAM" --hmm
 ```
 
@@ -97,7 +106,11 @@ activation and no-op decision is written to `out/runs.jsonl` under `plugins`. It
 charges, and if the controller raises, the submission is left exactly as it stood before it ran,
 with the exception type recorded under `plugins.errors`.
 
-The two charge multiples in `pricing.py` are the argmax of `backtest.py`, which settles a candidate `a`/`b` against the charges the field actually sent and received in the reviewed games, and `tests/test_backtest.py` pins them as the argmax rather than as literals. The coverage gate is deliberately *not* the argmax (decision 47), and the limit rule was measured and left alone (decision 45). Strategies and benchmarks in `strategies.py`, tournament simulator in `simulate.py`. `llm.py` races `gemini-3.7-flash` against `gemini-3.6-flash` and takes the first answer (3.7 returns 503 under load). `fit.py` refits the opponent model from leaderboard transactions before each game when `C2F_TEAM` (our leaderboard team name) is set; `uv run python -m c2f.fit <team>` prints the current fit. Decrypt, PDF parsing, LLM estimate and submit follow once we have the API handbook.
+The two charge multiples in `pricing.py` were selected with `backtest.py`, which is a
+leave-one-game-out diagnostic and not a strict temporal replay. Strict expanding-window
+promotion lives in `policy_lab.py`. Strategies, Monte Carlo, HMM and the tournament simulator
+remain research modules until they pass those promotion gates. `uv run python -m c2f.fit
+<team>` prints the pooled opponent fit; `--hmm` prints the experimental HMM fit.
 
 ## Coding agents
 

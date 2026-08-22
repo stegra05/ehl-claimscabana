@@ -2,9 +2,9 @@
 
 t is never exposed, but transactions show the amount that actually flowed. A charge that was
 rejected and still paid (amount > 0) was fair: t >= a. A charge that was rejected and not
-paid was fraud: t < a. Since teams with b = 0 reject everything, every nonzero charge has a
-rejected row, so every charge gets a verdict. Transaction rows expose the capped payment,
-which can be below a for accepted fraud. Our exact charge comes from our own run log.
+paid was fraud: t < a. Transaction rows expose the capped payment, which can be below a for
+accepted fraud, so an opponent's fraud charge remains unknown. Our exact charge comes from
+our own run log.
 
   uv run python -m c2f.review <game_id>      evaluate one game, append to out/games.jsonl
   uv run python -m c2f.review                 evaluate every completed game not yet logged
@@ -18,7 +18,7 @@ from collections import defaultdict
 from datetime import UTC, datetime
 from pathlib import Path
 
-from c2f import api
+from c2f import api, history
 
 DATA = Path(__file__).resolve().parent.parent / "data"
 GAMES = Path("out/games.jsonl")
@@ -26,7 +26,11 @@ RUNS = Path("out/runs.jsonl") if Path("out/runs.jsonl").exists() else DATA / "ru
 
 
 def charges(rows: list[dict], team: str) -> dict[int, dict]:
-    """Per item: inferred charge, capped payment, verdict, and acceptances."""
+    """Per item: known charge, observed payment, verdict, and acceptances.
+
+    A fair rejected row exposes the charge. A fraud row exposes only zero or a capped
+    settlement, never the opponent's original charge.
+    """
     by_item: dict[int, list[dict]] = defaultdict(list)
     for t in rows:
         if t["issuer"] == team:
@@ -41,7 +45,7 @@ def charges(rows: list[dict], team: str) -> dict[int, dict]:
         elif any(t["amount"] > 0 for t in rejected):
             verdict, a = "fair", paid
         else:
-            verdict, a = "fraud", paid or None
+            verdict, a = "fraud", None
         out[p] = {
             "a": a,
             "paid": paid,
@@ -118,11 +122,19 @@ def review(game_id: int, team: str) -> dict:
             if not o or o["verdict"] == "zero":
                 continue
             acc = team in o["accepted_by"]
-            incoming.append({"team": name, "a": o["a"], "verdict": o["verdict"], "accepted": acc})
+            incoming.append(
+                {
+                    "team": name,
+                    "a": o["a"],
+                    "paid": o["paid"],
+                    "verdict": o["verdict"],
+                    "accepted": acc,
+                }
+            )
             if o["verdict"] == "fair" and not acc:
                 penalty += 0.5 * o["a"]
             if o["verdict"] == "fraud" and acc:
-                wrong += o["a"] or 0
+                wrong += o["paid"]
         e = est.get(p, {})
         out_items.append(
             {
@@ -211,13 +223,7 @@ def print_review(r: dict) -> None:
 
 
 def reviewed_games() -> set[int]:
-    games = set()
-    for p in (GAMES, DATA / "games.jsonl"):
-        if p.exists():
-            games.update(
-                json.loads(line)["game_id"] for line in p.read_text().splitlines() if line.strip()
-            )
-    return games
+    return {game["game_id"] for game in history.reviewed_games(DATA / "games.jsonl", GAMES)}
 
 
 def log_review(game_id: int, team: str) -> dict:

@@ -13,7 +13,6 @@ photo. Keyword caps catch ancillary fees and duplicate equipment the expert neve
 """
 
 import csv
-import json
 import math
 import re
 import statistics
@@ -23,12 +22,12 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
 
+from c2f import history
 from c2f.llm import structured
 from c2f.models import Case, Estimate, LineItem
 
 DATA = Path(__file__).resolve().parent.parent / "data"
 PRICES = DATA / "prices.csv"
-GAMES = Path("out/games.jsonl") if Path("out/games.jsonl").exists() else DATA / "games.jsonl"
 GEMINI_RUNS = 3
 LUNA_MODEL = "gpt-5.6-luna"
 LUNA_RUNS = 1
@@ -143,11 +142,8 @@ def price_table(ranges_only: bool = False) -> str:
 
 def lessons(exclude_game: int | None = None) -> str:
     """Verdicts of reviewed games as one line per item, for the prompt."""
-    if not GAMES.exists():
-        return ""
     lines = []
-    for line in GAMES.read_text().splitlines():
-        g = json.loads(line)
+    for g in history.reviewed_games():
         if g["game_id"] == exclude_game:
             continue
         for it in g["items"]:

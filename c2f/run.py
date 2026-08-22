@@ -19,13 +19,32 @@ from pathlib import Path
 
 import requests
 
-from c2f import api, calibrate, eval_ingest, llm, plugins, review, scoreboard, ui
+from c2f import (
+    api,
+    calibrate,
+    eval_ingest,
+    history,
+    llm,
+    plugins,
+    provenance,
+    review,
+    scoreboard,
+    ui,
+)
 from c2f import assess as assess_mod
 from c2f import case as case_io
 from c2f.assess import assess
 from c2f.extract import extract
 from c2f.models import LineItem, Submission
-from c2f.pricing import FLOOR_CHARGE, decide
+from c2f.pricing import (
+    CHARGE_MIN_P_COVERED,
+    COVERED_CHARGE_MULT,
+    FLOOR_CHARGE,
+    REJECT_BELOW,
+    UNCOVERED_CHARGE_MULT,
+    VALUABLES_LIMIT_MULT,
+    decide,
+)
 
 CASES = Path("cases/[PUBLIC] EHL Cases/cases")
 OUT = Path("out")
@@ -138,6 +157,30 @@ def run_case(game_id: int, dry: bool, local_dir: Path | None = None) -> None:
         "provisional_submission": [s.model_dump() for s in provisional],
         "provisional_response": provisional_response,
         "submit_response": response,
+        "provenance": provenance.capture(
+            text_inputs={"assessment_prompt": assess_mod.INSTRUCTIONS},
+            file_inputs={"price_table": assess_mod.PRICES},
+            config={
+                "team": os.environ.get("C2F_TEAM"),
+                "primary_model": llm.MODEL,
+                "fallback_model": llm.FALLBACK,
+                "gemini_runs": assess_mod.GEMINI_RUNS,
+                "luna_model": assess_mod.LUNA_MODEL,
+                "luna_runs": assess_mod.LUNA_RUNS,
+                "luna_effort": assess_mod.LUNA_EFFORT,
+                "assessment_deadline_seconds": assess_mod.DEADLINE,
+                "plugins": sorted(plugins.enabled()),
+                "pricing": {
+                    "charge_min_p_covered": CHARGE_MIN_P_COVERED,
+                    "reject_below": REJECT_BELOW,
+                    "covered_charge_mult": COVERED_CHARGE_MULT,
+                    "uncovered_charge_mult": UNCOVERED_CHARGE_MULT,
+                    "valuables_limit_mult": VALUABLES_LIMIT_MULT,
+                    "floor_charge": FLOOR_CHARGE,
+                },
+            },
+            history=history.snapshot(),
+        ),
     }
     log(record)
     tokens = sum((c["input_tokens"] or 0) + (c["output_tokens"] or 0) for c in record["llm_calls"])

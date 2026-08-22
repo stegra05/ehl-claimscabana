@@ -18,7 +18,7 @@ def test_verdicts_from_paid_amounts():
     rows = [
         row("us", "zero", 1, 50.0, False),  # rejected but paid: fair
         row("us", "sloppy", 1, 50.0, True),
-        row("us", "zero", 2, 0.0, False),  # rejected, unpaid: fraud, charge seen via sloppy
+        row("us", "zero", 2, 0.0, False),  # rejected, unpaid: fraud
         row("us", "sloppy", 2, 80.0, True),  # accepted fraud exposes the capped payment
         row("us", "zero", 3, 0.0, False),  # fraud nobody paid: charge unknown
         row("us", "sloppy", 3, 0.0, False),
@@ -34,7 +34,7 @@ def test_verdicts_from_paid_amounts():
         "accepted_by": ["sloppy"],
     }
     assert out[2] == {
-        "a": 80.0,
+        "a": None,
         "paid": 80.0,
         "verdict": "fraud",
         "accepted_by": ["sloppy"],

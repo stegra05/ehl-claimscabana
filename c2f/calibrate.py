@@ -22,18 +22,15 @@ fragile at wide sigma, floors the estimate's own sigma. Everything comes from
 out/games.jsonl, so it improves with every game.
 """
 
-import json
 import math
 import re
 import statistics
-from pathlib import Path
 
+from c2f import history
 from c2f.assess import SIGMA_MAX, flags
 from c2f.models import Estimate, LineItem
 from c2f.pricing import DEFAULT_SPREAD
 
-DATA = Path(__file__).resolve().parent.parent / "data"
-GAMES = Path("out/games.jsonl") if Path("out/games.jsonl").exists() else DATA / "games.jsonl"
 MAX_SHIFT = 0.8
 MIN_ITEMS = 5
 MIN_TRADE_ITEMS = 3
@@ -212,9 +209,7 @@ def residuals(
     trade_out: dict[str, list[float]] = {}
     unit_out: dict[tuple[str, str], list[float]] = {}
     if games is None:
-        if not GAMES.exists():
-            return kind_out, trade_out, unit_out
-        games = [json.loads(line) for line in GAMES.read_text().splitlines()]
+        games = history.reviewed_games()
     for g in games:
         if g["game_id"] == exclude_game:
             continue

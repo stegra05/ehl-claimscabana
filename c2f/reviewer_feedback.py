@@ -7,12 +7,12 @@ Only the promotion gate in :mod:`c2f.policy_lab` decides whether the candidate i
 
 from __future__ import annotations
 
-import json
 import math
 from dataclasses import dataclass
 from pathlib import Path
 
 from c2f import calibrate
+from c2f import history as game_history
 from c2f.models import Estimate, Submission
 
 MIN_REVIEW_LOSS = 500.0
@@ -75,17 +75,11 @@ def fit(history: list[dict]) -> Feedback:
 
 
 def load_history(path: Path | None = None) -> list[dict]:
-    source = path or (LIVE_HISTORY if LIVE_HISTORY.exists() else REVIEWED_HISTORY)
-    if not source.exists():
-        return []
-    games = []
-    for line in source.read_text().splitlines():
-        try:
-            game = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        if game.get("items"):
-            games.append(game)
+    if path is None:
+        games = game_history.reviewed_games(REVIEWED_HISTORY, LIVE_HISTORY)
+    else:
+        games = game_history.read_jsonl(path)
+    games = [game for game in games if game.get("items")]
     return sorted(games, key=lambda game: game["game_id"])
 
 
