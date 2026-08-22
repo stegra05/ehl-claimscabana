@@ -123,3 +123,39 @@ Enable either experiment in live play only when all of these hold:
   its 0.1 prior, since the whole difference in the policy depends on it;
 - pricing time below 0.5 seconds at P95;
 - opponent API work remains outside the critical submission window.
+
+## Mathematical policy laboratory
+
+`python -m c2f.policy_lab` now replays three candidates without importing them into the live
+submission path:
+
+- `contextual`: hierarchical residual correction by kind, value scale and high-value flag,
+  with a conformal uncertainty radius and an OOD score;
+- `robust_mc`: Sobol Monte Carlo with coverage-probability and median-bias uncertainty, plus
+  a lower-tail income and upper-tail cost penalty;
+- `contextual_robust`: both layers together.
+
+Replay is strictly walk-forward. The candidate for game `g` is fitted only on reviewed games
+before `g`. Issuer scoring gives no credit to speculative fraud income, while reviewer cost is
+settled against the actual incoming fair/fraud verdicts. A policy is marked `promoted` only
+after at least four out-of-sample games and 20 items, a positive 80% lower confidence bound on
+paired gain, wins in at least 60% of games, and no large single-game drawdown.
+
+The report is evidence, not a live switch. The live path remains unchanged until a teammate
+reviews a promoted result and a separate integration PR adds the smallest proven candidate.
+On a small paired synthetic check during implementation, robust Monte Carlo lost about 26 net
+per matchup-item to the analytic baseline, so the gate correctly leaves it inactive. This is
+why model complexity is never treated as evidence of improvement.
+
+The only complete live estimate logs available locally were games 1, 2 and 12. A conservative
+replay of their 37 items against public transaction-derived `t` bounds scored robust Monte
+Carlo about +2297, -26 and +13869 versus the analytic baseline, respectively, for +16140 in
+total. This is promising but not promotion evidence: three selectively available games are
+below the four-game gate, counterfactual fraud income is not identifiable, and games 3 to 11
+cannot be replayed without their original estimates or decrypted cases. The policy therefore
+remains research-only.
+
+`hmm.guarded_forecast` applies the same principle to market regimes. It needs ten game models,
+at least three usable walk-forward forecasts, 10% lower prediction MSE than the exponentially
+weighted pooled model, and a 60% win rate. Sparse, random or outlier-driven regimes return the
+pooled model.
