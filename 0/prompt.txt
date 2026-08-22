@@ -1,0 +1,2 @@
+/goal In a new branch, rebuild the entire pipeline from scratch. Evaluate each part, reason if you want to keep it, and keep only necessary things. Rebuild it in a clean,
+  modular war. In the scope of your branch, you may delete what you want. Be aware of learnings that we made throughout.

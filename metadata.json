@@ -1,0 +1,41 @@
+{
+  "cli_version": "0.10.2",
+  "checkpoint_id": "01M0N7FJ17RFGK1EGYRNN9M6G8",
+  "strategy": "manual-commit",
+  "branch": "steffen/pipeline-rebuild",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "c2f/assess.py",
+    "c2f/backtest.py",
+    "c2f/calibrate.py",
+    "c2f/invoice.py",
+    "c2f/llm.py",
+    "c2f/models.py",
+    "c2f/pricing.py",
+    "c2f/review.py",
+    "c2f/run.py",
+    "docs/architecture.md",
+    "docs/math.md",
+    "tests/test_backtest.py",
+    "tests/test_calibrate.py",
+    "tests/test_invoice.py",
+    "tests/test_pipeline.py",
+    "tests/test_pricing.py"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 216,
+    "cache_creation_tokens": 300589,
+    "cache_read_tokens": 20224170,
+    "output_tokens": 131001,
+    "api_call_count": 108
+  }
+}
