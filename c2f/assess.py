@@ -14,6 +14,7 @@ PRICES = Path(__file__).resolve().parent.parent / "data" / "prices.csv"
 # LLM intervals are overconfident (docs/research.md); widen them and never go below a floor.
 SIGMA_INFLATION = 1.5
 SIGMA_MIN = 0.2
+SIGMA_MIN_STATED = 0.05  # when the documents state the value explicitly
 SIGMA_MAX = 0.8
 Z90 = 1.2816  # 10% / 90% quantiles of a normal
 
@@ -28,7 +29,8 @@ German. For each line item decide:
    unit price) that a claims expert would accept as the MAXIMUM reasonable amount: median,
    10% and 90% quantile. Apply the policy's indemnity rules (market value, replacement
    value, sum insured, caps, deductible) and any value stated in the description (if the
-   description says the item was worth 420 EUR, the expert accepts at most 420). Otherwise
+   description says the item was worth 420 EUR, the expert accepts at most 420; set
+   value_stated=true and a tight interval). Otherwise set value_stated=false and
    use customary German market prices 2026; treat the price table as raw market data.
 Be calibrated: the 10-90 interval should contain the true expert value 80% of the time.
 Return one entry per item with the same position numbers."""
@@ -40,6 +42,9 @@ class ItemAssessment(BaseModel):
     price_p10: float
     price_median: float
     price_p90: float
+    value_stated: bool = Field(
+        description="true if the policy or description states the item's value or a cap explicitly"
+    )
     trade: str
     reasoning: str
 
@@ -60,7 +65,7 @@ def assess(case: Case, items: list[LineItem]) -> list[Estimate]:
         f"LINE ITEMS:\n{chr(10).join(i.model_dump_json() for i in items)}\n\n"
         f"MARKET PRICES (gross EUR, trade,item,unit,low,median,high):\n{price_table()}"
     )
-    result = structured(INSTRUCTIONS, text, Assessment, photos, effort="medium", label="assess")
+    result = structured(INSTRUCTIONS, text, Assessment, photos, effort="high", label="assess")
     by_pos = {a.position: a for a in result.items}
     return [to_estimate(by_pos[i.position]) for i in items]
 
@@ -71,7 +76,7 @@ def to_estimate(a: ItemAssessment) -> Estimate:
         sigma = SIGMA_MAX
     else:
         sigma = (math.log(a.price_p90) - math.log(a.price_p10)) / (2 * Z90) * SIGMA_INFLATION
-    sigma = min(max(sigma, SIGMA_MIN), SIGMA_MAX)
+    sigma = min(max(sigma, SIGMA_MIN_STATED if a.value_stated else SIGMA_MIN), SIGMA_MAX)
     return Estimate(
         position=a.position,
         p_covered=a.p_covered,
