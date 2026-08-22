@@ -1,0 +1,60 @@
+{
+  "cli_version": "0.10.2",
+  "checkpoint_id": "01M0MH2ABGAVY2XJR79BNXDCCA",
+  "session_id": "27d2de9b-c7ae-4bfd-b709-e6c2ed58a009",
+  "strategy": "manual-commit",
+  "created_at": "2026-08-22T10:43:06.038547Z",
+  "branch": "steffen/challenge-setup",
+  "checkpoints_count": 1,
+  "save_step_count": 1,
+  "files_touched": [
+    ".githooks/pre-push"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-fable-5",
+  "turn_id": "56edd21987ad",
+  "compact_transcript_start": 0,
+  "token_usage": {
+    "input_tokens": 2289,
+    "cache_creation_tokens": 17649,
+    "cache_read_tokens": 99334,
+    "output_tokens": 978,
+    "api_call_count": 3
+  },
+  "session_metrics": {
+    "turn_count": 1
+  },
+  "initial_attribution": {
+    "calculated_at": "2026-08-22T10:43:06.033408Z",
+    "agent_lines": 0,
+    "agent_removed": 0,
+    "human_added": 49,
+    "human_modified": 7,
+    "human_removed": 0,
+    "total_committed": 49,
+    "total_lines_changed": 92,
+    "agent_percentage": 0,
+    "metric_version": 2
+  },
+  "prompt_attributions": [
+    {
+      "checkpoint_number": 1,
+      "user_lines_added": 46,
+      "user_lines_removed": 7,
+      "agent_lines_added": 0,
+      "agent_lines_removed": 0,
+      "user_added_per_file": {
+        ".claude/settings.local.json": 14,
+        ".githooks/commit-msg": 4,
+        ".githooks/post-commit": 4,
+        ".githooks/post-rewrite": 4,
+        ".githooks/pre-push": 9,
+        ".githooks/pre-push.pre-entire": 8,
+        ".githooks/prepare-commit-msg": 3
+      },
+      "user_removed_per_file": {
+        ".githooks/pre-push": 7
+      }
+    }
+  ]
+}
