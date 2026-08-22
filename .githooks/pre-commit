@@ -1,7 +1,7 @@
 #!/bin/sh
 # Block secrets and .env files, run ruff. Enable once: git config core.hooksPath .githooks
 pattern='(TEAM_API_KEY|OPENAI_KEY|ANTHROPIC_API_KEY)[[:space:]]*=[[:space:]]*["'"'"']?[A-Za-z0-9_-]{8,}|sk-[A-Za-z0-9_-]{16,}'
-if git diff --cached --name-only | grep -Eq '(^|/)\.env(\..*)?$'; then
+if git diff --cached --name-only | grep -v '\.env\.example$' | grep -Eq '(^|/)\.env(\..*)?$'; then
   echo "Blocked: .env file staged." >&2; exit 1
 fi
 hits=$(git diff --cached -U0 | grep '^+' | grep -v '^+++' | grep -E "$pattern" | head -5)
