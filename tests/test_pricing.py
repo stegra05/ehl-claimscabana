@@ -38,3 +38,14 @@ def test_charge_fair_only_matches_hazard_rule_against_tight_opponents():
 def test_sloppy_opponents_raise_charge():
     sloppy = Opponents(limit_bias=0.3, limit_sigma=0.3)
     assert charge(est(), sloppy) > charge(est(), TIGHT)
+
+
+def test_benchmarks_zero_when_uncovered_and_ordered_when_covered():
+    from c2f.strategies import BENCHMARKS
+
+    uncovered = Estimate(position=1, covered=False, median=100.0, sigma=0.2)
+    for fn in BENCHMARKS.values():
+        assert fn(uncovered) == (0.0, 0.0)
+    for name in ("margin", "quantile"):
+        a, b = BENCHMARKS[name](est())
+        assert a < 100 < b, name
