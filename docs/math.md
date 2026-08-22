@@ -109,23 +109,36 @@ A common mistake (also produced by an LLM during research): using the newsvendor
 `1/(1+1.5) = 0.4`. That treats the reject cost as `1.5a` instead of the incremental `0.5a`.
 The correct fractile is `0.5/(0.5+1) = 1/3`.
 
-## 4. Simulation check
+## 4. Simulation check and benchmarks
 
-`uv run python -m c2f.simulate`: 8 teams, 200 rounds, 8 items, 25% uncovered, true `t`
-lognormal around 300. Net per matchup-item:
+`c2f/strategies.py` holds five naive rules used as benchmarks, all on the same posterior:
 
-| team                       | net    |
-| -------------------------- | ------ |
-| model, `s = 0.10`          | +90    |
-| model, `s = 0.20`          | +29    |
-| timid (0.7 median), 0.20   | +9     |
-| median (`a = b = median`)  | -18    |
-| median, `s = 0.30`         | -62    |
-| sloppy, `s = 0.40`         | -105   |
-| greedy (1.3 / 1.2 median)  | -160   |
+| name     | `a`            | `b`            | idea                                  |
+| -------- | -------------- | -------------- | ------------------------------------- |
+| default  | 0              | 0              | submit nothing (the API default)      |
+| median   | median         | median         | point estimate both sides             |
+| margin   | 0.85 median    | 1.15 median    | fixed safety margin                   |
+| quantile | 10% quantile   | 90% quantile   | low/high column of a price table      |
+| greedy   | 1.3 median     | median         | overcharge, reject above own estimate |
 
-Same story: the rule beats naive rules, and accuracy beats everything. Greedy pricing is
-punished by every careful insurer in the field.
+`uv run python -m c2f.simulate`: 10 teams, 200 rounds, 8 items, 25% uncovered, true `t`
+lognormal around 300, 5% coverage errors unless noted. Net per matchup-item:
+
+| team                       | net   |
+| -------------------------- | ----- |
+| model, `s = 0.10`          | +101  |
+| model, `s = 0.20`          | +50   |
+| model, tight opp. model    | +45   |
+| margin                     | +29   |
+| quantile                   | +20   |
+| median                     | -3    |
+| median, `s = 0.30`         | -41   |
+| median, `s = 0.40`, sloppy | -81   |
+| greedy                     | -112  |
+| default                    | -236  |
+
+The model rule beats the best naive rule by 70%, halving estimation noise doubles the net
+again. Greedy is punished by every careful insurer; default pays `1.5a` to everyone.
 
 ## 5. Learning from rounds
 
