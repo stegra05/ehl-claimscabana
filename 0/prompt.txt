@@ -1,0 +1,5 @@
+fix merge conflics from merging main into this branch, make absolutely sure that no logic from main is destroyed the ui changes are way more unimportant
+
+---
+
+underneath "Not covered, we pay nothing" there is a line which looks off, remove it
