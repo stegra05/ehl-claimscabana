@@ -1,0 +1,29 @@
+{
+  "cli_version": "0.10.2",
+  "checkpoint_id": "01M0NM7145H468ZDWDANB5TPYS",
+  "strategy": "manual-commit",
+  "branch": "steffen/docs-deep-dive",
+  "checkpoints_count": 2,
+  "files_touched": [
+    "README.md",
+    "docs/architecture.md",
+    "docs/evaluation.md",
+    "docs/experiments.md"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": ""
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 66,
+    "cache_creation_tokens": 44133,
+    "cache_read_tokens": 11298786,
+    "output_tokens": 23441,
+    "api_call_count": 33
+  }
+}
