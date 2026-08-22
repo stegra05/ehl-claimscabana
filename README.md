@@ -15,6 +15,8 @@ https://tum-ai.notion.site/Welcome-to-the-Munich-EHL-Hackathon-3b47306bfd6280d2b
 QuantCo **Claim to Fame**: set a charge price `a` and an acceptance limit `b` per invoice line item, one minute per case, matched against every other team in both roles.
 
 - [docs/challenge.md](docs/challenge.md): rules condensed, what follows from the payoff table, open questions
+- [docs/architecture.md](docs/architecture.md): pipeline architecture with diagrams per step
+- [docs/decisions.md](docs/decisions.md): decision log with reasons
 - [docs/math.md](docs/math.md): derivation of the `a`/`b` rules, tables, simulation, calibration plan
 - [docs/research.md](docs/research.md): leaderboard API, price sources, domain rules, extraction and LLM calibration references
 - [docs/GAME_DESCRIPTION.md](docs/GAME_DESCRIPTION.md): official rules
@@ -44,7 +46,9 @@ Python 3.12+, managed with [uv](https://docs.astral.sh/uv/). Frontend comes late
 
 ```bash
 uv sync                                  # install deps incl. dev tools
-cp .env.example .env                     # fill in TEAM_API_KEY and OPENAI_KEY
+cp .env.example .env                     # fill in TEAM_API_KEY and GEMINI_API_KEY
+brew install p7zip                       # 7z for the encrypted case zips
+# unzip the shared "[PUBLIC] EHL Cases" folder into cases/ (gitignored)
 git config core.hooksPath .githooks      # once: secret scan + ruff on commit, no push to main
 uv run pytest -q
 uv run ruff check . && uv run ruff format .
@@ -52,7 +56,18 @@ uv run ruff check . && uv run ruff format .
 
 Hard constraint: proposal for `a` and `b` within 20 seconds of case release, submit before 60.
 
-Code lives in `c2f/`: `models.py` (case, estimate, opponent model, submission), `pricing.py` (turns a posterior over `t` into `a` and `b`), `simulate.py` (Monte Carlo tournament, `uv run python -m c2f.simulate`). Price table in `data/prices.csv`. Decrypt, PDF parsing, LLM estimate and submit follow once we have the API handbook.
+Pipeline (`c2f/`): `case.py` decrypt and load, `extract.py` LLM call 1 (line items), `assess.py` LLM call 2 (coverage and price quantiles, combined with `data/prices.csv`), `pricing.py` turns the belief into `a` and `b`, `api.py` key and submit (`docs/API_HANDBOOK.md`), `run.py` CLI. Every LLM call is metered; each run appends to `out/runs.jsonl`, summarized by `uv run python -m c2f.insights`. Model via `C2F_MODEL` (default `gemini-3.7-flash`, thinking level high, key `GEMINI_API_KEY`).
+
+```bash
+uv run python -m c2f.run sample samples/car_glass   # synthetic case, no API
+uv run python -m c2f.run case 0 --dry        # test game: key, decrypt, extract, assess, price, no submit
+uv run python -m c2f.run case 0              # same, then auto-submit
+uv run python -m c2f.run play                # live loop over all scheduled games, auto-submit
+uv run python -m c2f.run override 7 3 120 150   # human override for game 7, POS 3, resubmits
+uv run python -m c2f.simulate                            # strategy benchmarks
+```
+
+Strategies and benchmarks in `strategies.py`, tournament simulator in `simulate.py`. `llm.py` races `gemini-3.7-flash` against `gemini-3.6-flash` and takes the first answer (3.7 returns 503 under load). `fit.py` refits the opponent model from leaderboard transactions before each game when `C2F_TEAM` (our leaderboard team name) is set; `uv run python -m c2f.fit <team>` prints the current fit. Decrypt, PDF parsing, LLM estimate and submit follow once we have the API handbook.
 
 ## Coding agents
 

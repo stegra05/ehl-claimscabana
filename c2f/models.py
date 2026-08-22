@@ -1,8 +1,8 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class LineItem(BaseModel):
-    position: int
+    position: int = Field(description="the POS. number printed on the invoice, 1-based")
     description: str
     quantity: float
     unit: str
@@ -12,17 +12,22 @@ class Case(BaseModel):
     case_id: str
     policy: str
     description: str
-    items: list[LineItem]
-    image_paths: list[str] = []
+    invoice_text: str
+    invoice_pdf: str
+    image_paths: list[str] = []  # invoice page renders and case photos
 
 
 class Estimate(BaseModel):
-    """Posterior over the fair gross total t of one line item, lognormal."""
+    """Belief about the fair gross total t of one line item.
+
+    t = 0 with probability 1 - p_covered, else lognormal(median, sigma).
+    """
 
     position: int
-    covered: bool
+    p_covered: float
     median: float
     sigma: float  # log-space standard deviation; 0.3 means roughly +-30%
+    stated_value: float | None = None  # the documents state the fair value outright: t is known
     reasoning: str = ""
 
 

@@ -11,6 +11,13 @@ from c2f.models import Estimate, Opponents, Submission
 # Reject when P(t >= a | a) < 2/3: wrongful rejection costs 0.5a extra, accepting fraud costs a.
 REJECT_BELOW = 2 / 3
 _Z = norm.ppf(REJECT_BELOW)
+# Coverage doubt: an uncovered item has t = 0, so P(t >= a) <= p_covered. Below 2/3 reject all.
+# Charging an uncovered item costs nothing directly; charge when coverage is more likely than not.
+LIMIT_MIN_P_COVERED = REJECT_BELOW
+CHARGE_MIN_P_COVERED = 0.5
+# Known t (value stated in policy or description): charge exactly t, accept up to t plus a
+# small margin so a fair charge of exactly t is never rejected.
+STATED_LIMIT_MARGIN = 0.01
 DEFAULT_OPPONENTS = Opponents()
 
 
@@ -21,8 +28,10 @@ def charge(est: Estimate, opp: Opponents = DEFAULT_OPPONENTS) -> float:
     worth it if opponents' limits are loose; with tight opponents this collapses to the
     fair-only rule argmax a * P(t >= a).
     """
-    if not est.covered or est.median <= 0:
+    if est.p_covered < CHARGE_MIN_P_COVERED or est.median <= 0:
         return 0.0
+    if est.stated_value:
+        return round(est.stated_value, 2)
     mu = np.log(est.median)
     # Quadrature over log t: Gauss-Hermite-like via evenly spaced quantiles.
     q = (np.arange(200) + 0.5) / 200
@@ -40,8 +49,10 @@ def limit(est: Estimate, opp: Opponents = DEFAULT_OPPONENTS) -> float:
     Prior log t ~ N(mu, s^2), signal log a = log t + N(bias, sx^2). Normal conjugacy gives a
     closed form. As sx -> inf this is the prior 1/3 quantile; precise fair opponents push b up.
     """
-    if not est.covered or est.median <= 0:
+    if est.p_covered < LIMIT_MIN_P_COVERED or est.median <= 0:
         return 0.0
+    if est.stated_value:
+        return round(est.stated_value * (1 + STATED_LIMIT_MARGIN), 2)
     s2, sx2 = est.sigma**2, opp.charge_sigma**2
     w = s2 / (s2 + sx2)
     sd = np.sqrt(s2 * sx2 / (s2 + sx2))
