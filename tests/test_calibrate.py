@@ -26,3 +26,10 @@ def test_shift_per_kind_and_sigma_floor(monkeypatch):
     assert cal.shift("service", "sanitaer", unit="hrs") < cal.shift("service", "sanitaer")
     item = LineItem(position=3, description="Pipe repair", quantity=2, unit="h")
     assert cal.apply(e, item).trade == "sanitaer"
+
+
+def test_residual_skips_an_item_whose_stated_cap_bound_the_charge():
+    """The field then settled the cap, not our median, the same way a stated value is skipped."""
+    item = {"position": 1, "description": "Stolen watch", "verdict": "fair", "t_lo": 3000.0}
+    assert calibrate.residual(item | {"t_hi": 3022.0, "median": 7500.0, "cap": 3000.0}) is None
+    assert calibrate.residual(item | {"t_hi": 3022.0, "median": 2000.0, "cap": 3000.0}) is not None

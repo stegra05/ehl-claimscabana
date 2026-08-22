@@ -138,17 +138,24 @@ posterior was overconfident by more than half, and the limit is where that costs
 | 0.8         | 0.76     | 0.48         |
 | <= 2/3      | any      | 0            |
 
-The analytical rule is followed by a final tail invariant. For an item without an exact
-document value, `b` is capped at EUR 3,000 after every optional post-processor. For an exact
-stated value, the ceiling is the stated value plus the 1% margin. This is a threshold for each
-incoming opponent charge, not an aggregate spend cap: several charges below the threshold can
-still cost far more than EUR 3,000 on one item.
+The policy ceiling comes last. The expert pays `t = min(value, ceiling)`, so the assessment
+reports, beside the value, which ceiling the policy applies to the line (`cap_kind`: a per-item
+sub-limit, an agreed value that replaces it, the sum insured, another stated ceiling, or none)
+and its amount when the documents put a number on it. A stated amount is a known `t` like a
+stated value: the charge is `min(median, cap)` and `b` at most the cap plus the 1% margin,
+reapplied after every optional post-processor. An unknown amount never lowers the charge: the
+value is the right bet (game 10 paid it in full), and a charge above an unknown sub-limit is
+still paid by the share of the field `r(a)` measures.
 
-The EUR 3,000 constant is a retrospective circuit breaker, not a fitted Bayes parameter. Its
-exact replay gain through game 31 is entirely game 27 and becomes zero when that game is
-removed. Games 1 to 20 independently selected a nearby EUR 2,500 cap, which gained EUR
-45,396.88 on games 21 to 31. No completed live submission has yet exercised the guard, and the
-stated-value ceiling depends on the assessment finding the exact value correctly.
+A per-item sub-limit whose amount is a placeholder stops `b` at EUR 3,000, the one sub-limit
+observed so far: game 27 settled the watch template at `t` in [3,000, 3,022), games 10 and 44
+at the full value (`t >= 7,225` and `t >= 8,942`). Across the three, a charge between the
+sub-limit and the value was fair 15 times of 21, about the 2/3 the reject rule needs, and the
+24.3k the cap keeps in game 27 against the 21.7k of penalties it costs in game 44 is a wash, so
+the limit stays at the sub-limit while the charge stays at the value (section 7: doubt makes a
+strict insurer and a normal issuer). An agreed value or valuables schedule replaces the
+sub-limit and leaves `b` at the quantile rule (game 41). `b` remains a threshold for each
+incoming charge, not an aggregate spend cap.
 
 Backtest over games 1 to 8, leave-one-game-out, our `b` settled against every charge the
 field actually sent us: 25693 EUR of review losses against 28243 for the shipped conjugate

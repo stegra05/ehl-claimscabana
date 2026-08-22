@@ -65,8 +65,13 @@ def test_unknown_or_broken_plugin_never_interrupts_baseline(monkeypatch):
     assert report["errors"] == {plugins.ADAPTIVE_REVIEW: "RuntimeError"}
 
 
-def test_plugin_cannot_bypass_the_final_tail_guard(monkeypatch):
-    baseline, estimates = inputs()
+def test_plugin_cannot_bypass_a_known_ceiling(monkeypatch):
+    baseline = [Submission(position=1, charge=3000, limit=3030)]
+    estimates = [
+        Estimate(
+            position=1, p_covered=1, median=7500, sigma=0.3, cap_kind="per_item_sublimit", cap=3000
+        )
+    ]
     monkeypatch.setenv(plugins.ENV, plugins.ADAPTIVE_REVIEW)
     monkeypatch.setattr(plugins.reviewer_feedback, "load_history", lambda: [])
     monkeypatch.setattr(
@@ -77,5 +82,5 @@ def test_plugin_cannot_bypass_the_final_tail_guard(monkeypatch):
         ],
     )
     result, report = plugins.apply(baseline, estimates)
-    assert result[0].limit == plugins.pricing.MAX_UNSTATED_LIMIT
-    assert report["changes"][0]["limit_after"] == plugins.pricing.MAX_UNSTATED_LIMIT
+    assert result[0].limit == 3030
+    assert not report["changed"]
