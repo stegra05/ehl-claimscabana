@@ -73,7 +73,7 @@ def test_extract_and_assess_with_mocked_llm(tmp_path, monkeypatch):
     ests = assess_mod.assess(case, got)
     subs = decide(ests)
     assert 0 < subs[0].charge < 800 and 0 < subs[0].limit
-    assert subs[1].charge == 0 and subs[1].limit == 0
+    assert subs[1].charge > 0 and subs[1].limit == 0
 
 
 def test_sigma_from_quantiles_is_inflated_and_floored():

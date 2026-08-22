@@ -138,3 +138,23 @@ Append-only log of decisions and why. Date, decision, reason, alternative reject
     time and `p_covered = 1` is right 92%, so the model is overconfident at both ends, but
     mapping the raw value onto the observed rate changes net by -0.5%: the charge rule is
     flat in `p_covered` near 0 and the limit gate at 2/3 is far from both ends. Left out.
+27. **The acceptance limit is the 1/3 quantile of our measured accuracy, not a Bayes update on
+    the opponent's charge.** Review losses over games 1 to 8 were 28243 EUR, against 30696 for
+    submitting `b = 0` on everything: the reviewing was worth less than blanket rejection. Two
+    causes, both in the old `limit`. The opponent charge model was fitted on our own paid
+    transactions only (`fit.py` skipped `amount <= 0`, which is exactly every fraud charge that
+    got rejected), so `charge_bias` came out at -0.86 where the uncensored mean over all 322
+    incoming charges is +0.07; and the conjugate form divides that bias by `1 - w`, so `b` rose
+    to 1.0 to 1.16x the calibrated median and rose further as sigma grew. With the service shift
+    of +0.51 on top, `b` sat near twice the raw median (game 5 item 7: median 400, `b` 772,
+    `t < 180`, five fraud charges paid).
+
+    Now `log b = log median - spread * Phi^-1((2/3) / p_covered)`, where `spread` is the rms of
+    `log(t / median)` over every reviewed item: 0.76 over games 1 to 8, against a reported sigma
+    of 0.4 to 0.5. Leave-one-game-out that is 25693 EUR of losses, 2550 better than what we
+    submitted and 5000 better than rejecting everything. `c2f/fit.py` and the opponent charge
+    model are deleted; `Opponents` survives only for the charge rule's limit mixture.
+
+    The spread is capped at `SIGMA_MAX` before it floors the estimate's own sigma, because the
+    charge grid is fragile at wide sigma: raising the floor from 0.5 to 0.76 costs about 18k of
+    income over eight games while saving 2.7k of cost. The limit gets the uncapped value.

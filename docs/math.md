@@ -83,32 +83,39 @@ For an incoming charge `a`: accepting costs `a`, rejecting costs `1.5a * P(t >= 
 reject  iff  P(t >= a | a) < 2/3
 ```
 
-Note the conditioning on `a`: the opponent's price is itself a noisy signal about `t`,
-since they also estimated it. Model `log a = log t + X`, `X ~ N(cb, cs^2)` (`cb < 0` for
-opponents that price below their estimate, `cs` their noise). Normal conjugacy in log space:
+The opponent's `a` is deliberately **not** used as a signal about `t`. It looks like one
+(they estimated `t` too), and the closed form is tempting: model `log a = log t + N(cb, cs^2)`,
+apply normal conjugacy, get `log b = mu - (z sd + w cb) / (1 - w)`. Fitted on real games that
+rule blew up. The field is not one Gaussian around `t`, it is a mixture of teams charging well
+under `t` and teams charging well over it, so the fitted `cb` landed at -0.86 (the average
+charge is 42% of our median) and the rule then read every incoming charge as evidence for a
+2.4x larger `t`. With the `1 / (1 - w)` amplification that lifted `b` above our own median,
+and more uncertainty *raised* `b` instead of lowering it. See decision 27.
+
+What is left is the honest quantile of our own belief, with the coverage mixture:
 
 ```
-w   = s^2 / (s^2 + cs^2)
-E[log t | a]   = mu + w * (log a - cb - mu)
-Var[log t | a] = s^2 cs^2 / (s^2 + cs^2)
+P(t >= b) = p_covered * P(t >= b | covered) >= 2/3
+log b = log median - spread * Phi^-1( (2/3) / p_covered )
 ```
 
-`P(t >= a | a)` is decreasing in `a`, so the rule is a single threshold `b`, closed form:
+`spread` is not the sigma the assessment reports. It is the measured log error of our
+medians, `c2f/calibrate.py`, rms of `log(t / median)` over every reviewed item with a
+recovered `t` bound. Games 1 to 8: **0.76**, against a reported sigma of 0.4 to 0.5. The
+posterior was overconfident by more than half, and the limit is where that costs money.
 
-```
-log b = mu - (z * sd + w * cb) / (1 - w),   z = Phi^-1(2/3) = 0.431,  sd = sqrt(Var)
-```
+| `p_covered` | `spread` | `b / median` |
+| ----------- | -------- | ------------ |
+| 1.0         | 0.2      | 0.92         |
+| 1.0         | 0.5      | 0.81         |
+| 1.0         | 0.76     | 0.72         |
+| 0.9         | 0.76     | 0.62         |
+| 0.8         | 0.76     | 0.48         |
+| <= 2/3      | any      | 0            |
 
-Limits for median 1:
-
-| our `s` | opponents (`cb`, `cs`) | `b/median` | comment                           |
-| ------- | ---------------------- | ---------- | --------------------------------- |
-| 0.2     | (0, inf)               | 0.92       | uninformative: prior 1/3 quantile |
-| 0.2     | (0, 0.3)               | 0.90       | noisy field                       |
-| 0.2     | (-0.05, 0.3)           | 0.92       | default in `models.Opponents`     |
-| 0.2     | (-0.2, 0.2)            | 1.08       | careful, under-pricing field      |
-| 0.2     | (-0.1, 0.1)            | 1.23       | precise fair field                |
-| 0.1     | (-0.1, 0.1)            | 1.04       |                                   |
+Backtest over games 1 to 8, leave-one-game-out, our `b` settled against every charge the
+field actually sent us: 25693 EUR of review losses against 28243 for the shipped conjugate
+rule and 30696 for rejecting everything. The old rule was **worse than blanket rejection**.
 
 Expected insurer cost per fair opponent, relative to `t` (Monte Carlo, `s = 0.2`):
 
@@ -186,9 +193,9 @@ or not), possibly `t`, possibly opponents' `a` and `b` (leaderboard tabs "Transa
    correction `mu += mean(r)`, spread `s = std(r)` per trade (split-conformal in log space:
    take the empirical quantile of `|r| / s_claimed` as an inflation factor). Five to ten
    items per trade are enough to fix the bias; that is worth more than any rule tweak.
-2. Opponents' `a` and `b` with `t`: fit `cb, cs` (charge model) and `lb, ls` (limit model),
-   per opponent, exponentially weighted (forgetting 0.8) so adapting opponents are tracked.
-   Exploit only opponents with clearly `lb > 0`; otherwise play fair.
+2. Opponents' limits: how large a share of the field pays a charge above `t`, fitted over
+   every fraud charge of every team (`c2f/accept.py`, section 2). This is the only opponent
+   quantity worth modelling; their charges are a mixture, not a signal about `t` (section 3).
 3. Only our settlements: rejections of our `a` at an opponent tell us `b_j < a`; penalties
    tell us `a <= t`. Coarse, but enough to detect whether we cross `t` too often
    (target `P(a > t)` around 5 to 10%, see table in section 2).
