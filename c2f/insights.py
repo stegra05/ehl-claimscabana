@@ -7,10 +7,14 @@ import json
 from collections import defaultdict
 from pathlib import Path
 
-RUNS = Path("out/runs.jsonl")
+DATA = Path(__file__).resolve().parent.parent / "data"
+RUNS = Path("out/runs.jsonl") if Path("out/runs.jsonl").exists() else DATA / "runs.jsonl"
 
 
 def main() -> None:
+    if not RUNS.exists():
+        print("No runs log found.")
+        return
     agg: dict[tuple[str, str], dict[str, float]] = defaultdict(lambda: defaultdict(float))
     cases = 0
     for line in RUNS.read_text().splitlines():

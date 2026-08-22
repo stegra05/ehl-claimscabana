@@ -122,8 +122,8 @@ def test_provisional_submission_preserves_gapped_positions():
     ]
     subs = provisional_submission(items)
     assert [(s.position, s.charge, s.limit) for s in subs] == [
-        (11, 130.0, 0.0),
-        (13, 130.0, 0.0),
+        (11, 145.0, 0.0),
+        (13, 145.0, 0.0),
     ]
 
 

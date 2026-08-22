@@ -26,7 +26,8 @@ from c2f.assess import SIGMA_MAX, flags
 from c2f.models import Estimate, LineItem
 from c2f.pricing import DEFAULT_SPREAD
 
-GAMES = Path("out/games.jsonl")
+DATA = Path(__file__).resolve().parent.parent / "data"
+GAMES = Path("out/games.jsonl") if Path("out/games.jsonl").exists() else DATA / "games.jsonl"
 MAX_SHIFT = 0.8
 MIN_ITEMS = 5
 SHRINKAGE_K = 3.0
