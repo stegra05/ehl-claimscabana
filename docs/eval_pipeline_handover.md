@@ -78,8 +78,9 @@ that part still holds — but `amount` *is* a real per-row settlement, not an ec
 > This is exactly what `c2f/review.py` already implements and has validated against an exact income
 > reconciliation on real games (`docs/evaluation.md`) — this doc's original §3 reading was a
 > mis-generalization from a single example item that happened to be fair (constant `amount` either way,
-> not actually distinguishing the two theories). See §9 for what this means for `c2f/bucket_estimator.py`'s
-> `market_prices()`, which was built on the old, wrong reading and still has a real bias as a result.
+> not actually distinguishing the two theories). See §9 for what this means for
+> `c2f/bucket_estimator.py`, whose market signal was built on the old, wrong reading and still
+> has a real bias as a result.
 
 This kills the original design (rejections as free, exact bounds on `t` — there's no ground truth to
 shrink toward, ever) and replaces it with two different, well-posed problems:
@@ -129,8 +130,9 @@ after a game's transactions become available:
 → pull GET /leaderboard/api/transactions?game_id={id}&team=Codacabana (paginate as needed)
 → tag each line item with its bucket_id (via this repo's feature-extraction/case-to-bucket mapping)
 → log the raw rows: TransactionLog.append_batch(game_id, line_item_index, bucket_id, items)
-→ compute market-consensus signal per bucket: median(TransactionLog.market_prices(bucket_id))
-→ fold into the estimate: BucketStore.apply_market_observation(bucket_id, market_signal)
+→ compute this game's market signal per bucket: the median of (field amount / our own
+   heuristic median for that same item), a scale-free ratio -- see §10
+→ fold into the estimate: BucketStore.apply_market_ratio(bucket_id, ratio)
 → (later) fit an acceptance curve from TransactionLog.acceptance_pairs(bucket_id) and use it to
    tune how close to the estimate to price — never to push above it
 → atomically write updated state back (handled by BucketStore.save() — temp file + rename, so the
@@ -140,11 +142,14 @@ after a game's transactions become available:
 ## 5. Implementation status
 
 `c2f/bucket_estimator.py` (in this repo) implements and tests, against real pulled data:
-- `update_fair_value_estimate()` — the shrinkage formula, blending heuristic + market-consensus
-- `BucketStore` — the CSV "sheet" of per-bucket state (`heuristic`, `kappa`, `sum_market_obs`,
-  `n_market_obs`, `estimate`, `buffer`, `a`, `b`), atomic-written
-- `TransactionLog` — append-only CSV log of raw transaction rows, with `market_prices(bucket_id)` and
-  `acceptance_pairs(bucket_id)` query helpers
+- `update_log_ratio()` / `update_log_spread()` — shrinkage on the scale-free log-ratio (§10), not
+  on a price; `price_item()` applies the result to one item's own heuristic median
+- `BucketStore` — the CSV "sheet" of per-bucket state (`kappa`, `sum_log_ratio`,
+  `sum_sq_log_ratio`, `n_obs`, `log_ratio`, `log_spread`), atomic-written. No absolute prices:
+  a bucket spans items orders of magnitude apart, so only the correction factor lives here
+- `TransactionLog` — append-only CSV log of raw transaction rows, each carrying the heuristic
+  median we had for that item, with `market_ratios(bucket_id)` and `acceptance_pairs(bucket_id)`
+  query helpers
 - `ItemStore` — one row per `(game_id, line_item_index)`, atomic-written, upsert semantics. Holds what
   BucketStore/TransactionLog can't: `our_b` (never appears in `/transactions` data — only exists here,
   sourced from the submission pipeline's own log) and a flexible JSON `features` column, which makes this
@@ -161,7 +166,7 @@ evaluation pipeline has something real to resolve against.
 **Still not implemented / explicitly out of scope:**
 - Fitting an actual acceptance-probability curve from `acceptance_pairs()` (isotonic regression or similar)
 - Regression-based generalization across buckets
-- Reconciling the `amount`-semantics disagreement noted in §3 with `c2f/review.py`'s reading
+- Excluding capped fraud settlements from the market ratio (needs other teams' transactions, §7 item 5)
 
 ## 6. Confirmed API details
 
@@ -178,8 +183,8 @@ evaluation pipeline has something real to resolve against.
 **Transactions (leaderboard, not in `API_HANDBOOK.md`):**
 - `GET https://c2f.public.quantco.cloud/leaderboard/api/transactions?game_id={id}&team={team}&page={n}`
 - Paginated, `page_size=100`; response includes `total` and `total_pages`.
-- Fields per item: `issuer`, `reviewer`, `line_item_index`, `accepted`, `amount` (= issuer's own submitted
-  charge — see §3 for why this isn't a settlement figure, and the standing disagreement noted there).
+- Fields per item: `issuer`, `reviewer`, `line_item_index`, `accepted`, `amount` (= the real
+  per-reviewer settlement, see §3).
 - **Resolved:** no auth needed. `c2f/api.py`'s leaderboard calls (`transactions`, `games`, `performance`,
   `standings`) already hit this same endpoint with no `X-API-Key` header and have worked across two real
   games. `c2f/eval_client.py` defaults to no auth for the same reason, but keeps it pluggable
@@ -202,14 +207,14 @@ evaluation pipeline has something real to resolve against.
    field's spread is huge, the heuristic alone may be more trustworthy than blending in noisy consensus.
 5. ~~The `amount`-semantics disagreement between this doc's §3 and `c2f/review.py`~~ **Resolved, see §3** —
    `c2f/review.py`'s reading is confirmed correct. What's still open: `c2f/bucket_estimator.py`'s
-   `market_prices()` doesn't yet act on that resolution (see §9) — a single accepted row is still
+   the market ratio doesn't yet act on that resolution — a single accepted row is still
    ambiguous between "genuinely fair" and "fraud we mistakenly accepted," which needs another team's own
-   transactions to resolve, same as `c2f/review.py` does.
-6. `TransactionLog.market_prices(bucket_id)` re-reads *all* historical rows for a bucket on every call,
-   not just the current game's — so a bucket touched across N games gets its full (heavily overlapping)
-   history re-averaged into what `apply_market_observation()` treats as one fresh, independent
-   observation each round. Double-weights history relative to what the kappa shrinkage math intends. Not
-   fixed; see `c2f/eval_ingest.py`'s module docstring.
+   transactions to resolve, same as `c2f/review.py` does. **This is the one remaining blocker on
+   trusting the estimator's output.**
+6. ~~`TransactionLog.market_prices()` re-reads all historical rows on every call, double-weighting
+   history against what the kappa shrinkage math intends.~~ **Fixed**: `ingest_game()` now folds only
+   the current game's rows, which it already holds in memory. `TransactionLog.market_ratios()` still
+   exposes the full history, but for later analysis and regression, not for the per-round update.
 
 ## 8. Explicitly out of scope for this component
 
@@ -250,14 +255,16 @@ pull, not after:
      per-page timeout is 10s) before `wait` is used to sleep. A large backlog of unreviewed games could
      still eat into the next game's submission window even after accounting for elapsed time (which is
      now fixed — see the `wait` recompute in `play()`). There's no cap on the off-clock work itself.
-   - **`BucketStore.apply_market_observation()` raised for any never-seeded bucket** (`KeyError`) — and
+   - **`BucketStore.apply_market_observation()` raised for any never-seeded bucket** (`KeyError`, since
+     renamed to `apply_market_ratio()` and made seed-on-demand) — and
      nothing seeds `BucketStore` in production, so this would fire on literally the first bucket any real
      game touched. Worse, `TransactionLog.append_batch()` had already written that game's rows by the
      time the raise happened, but the game never got marked ingested (the raise skipped past
      `mark_ingested()`) — so a retry would re-fetch and duplicate those rows. **Fixed**: `ingest_game()`
      now seeds a bucket lazily, from the item's own recorded LLM median, the first time it's touched.
-   - Still open, and still a reason not to auto-enable: the `amount`-semantics fix to `market_prices()`
-     (§7 item 5) and the history double-weighting in the same function (§7 item 6) — neither touched.
+   - **Now fixed too**: the magnitude pooling (§10) and the history double-weighting (§7 item 6).
+   - Still open, and still the reason not to auto-enable: the `amount`-semantics correction (§7 item 5),
+     plus the uncapped off-clock work above.
    - Run `uv run python -m c2f.eval_ingest [game_id]` manually until you're comfortable with these.
 
 **Why this matters for the regression idea:** `ItemStore` is a natural feature store (see §5) — one row
@@ -272,3 +279,32 @@ free-form JSON, so nothing downstream needs to change shape to accept more field
 disagreement in §3/§7 between this doc's original reading and `c2f/review.py`'s (already-validated)
 reading. If you're going to use `review.py`'s verdicts as regression labels, that reading is the one to
 trust — it's the one checked against an exact income reconciliation on real games.
+
+## 10. Why a bucket stores a ratio, not a price
+
+`bucket_id` is currently the LLM-assessed trade (`maler`, `sanitaer`, ...), which pools line items
+spanning orders of magnitude: a 40 EUR touch-up and a 3000 EUR repaint are both `maler`. The original
+design folded raw amounts into a per-bucket price, so `median(market_prices("maler"))` mixed those two
+into a number that described neither item, and the update then dragged both toward it. The coarse
+`unknown` bucket (items with no assessed trade) made this maximally bad.
+
+A bucket now stores no absolute price at all. Each observation is measured against our own per-item
+heuristic, the LLM's gross-total median, which is the same basis as the settled `amount`:
+
+```
+y = log(field amount / our median for that same item)
+```
+
+That is scale-free. The touch-up and the repaint both contribute `y ≈ 0` when the field agrees with us
+and `y ≈ +0.18` when the field prices 20% above us, whatever their size. The bucket keeps the shrunk mean
+of `y` (`log_ratio`, prior 0 with weight `kappa`) and its shrunk spread (`log_spread`), and
+`BucketRow.price(item_median)` applies both back multiplicatively at the point of use. Pooling across
+magnitudes becomes the point rather than the bug, and `unknown` degrades to merely imprecise (an average
+field bias, still applied proportionally per item) instead of actively wrong.
+
+Practical consequences:
+- An item recorded without a usable `features["median"]` carries no ratio and is skipped. There is no
+  fallback to an absolute amount, because there is nothing meaningful to fall back to.
+- `TransactionLog` rows carry `our_median` so a logged row stays interpretable on its own.
+- Bucket seeding needs no heuristic, so `apply_market_ratio()` just creates the row on first touch. The
+  old `KeyError`-on-unseeded-bucket footgun (§9) is gone by construction rather than by lazy seeding.

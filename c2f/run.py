@@ -157,21 +157,6 @@ def review_finished() -> None:
                 say(f"review of game {g['id']} failed: {e!r}", ui.YELLOW)
 
 
-def ingest_finished() -> None:
-    """Fold every completed game's transactions into the bucket estimator while waiting for
-    the next one (mirrors review_finished). Unlike review_finished this needs no C2F_TEAM:
-    eval_client.TEAM is hardcoded to our own team, never read from config."""
-    item_store, bucket_store, txn_log = eval_ingest.open_stores()
-    done = eval_ingest.ingested_games()
-    for g in api.leaderboard_games():
-        if g["status"] == "completed" and g["id"] not in done:
-            try:
-                result = eval_ingest.ingest_game(g["id"], item_store, bucket_store, txn_log)
-                say(f"eval ingest game {g['id']}: {result}")
-            except Exception as e:
-                say(f"eval ingest of game {g['id']} failed: {e!r}")
-
-
 def countdown(seconds: float, label: str) -> None:
     """Sleep until the deadline, printing the remaining time at sensible intervals."""
     deadline = time.monotonic() + seconds
@@ -207,13 +192,10 @@ def play(start_from: int) -> None:
             continue  # long over
         if wait > 120:
             review_finished()
-            # ingest_finished() is intentionally not called here yet: it does unbounded
-            # paginated network work (eval_client's per-page timeout is 10s) with no cap, and
-            # play()'s countdown only accounts for review_finished()'s own duration below --
-            # a large backlog could still eat into the next game's submission window. Also
-            # gated on c2f/eval_ingest.py's known-open items (see its module docstring):
-            # amount-semantics vs c2f/review.py, and the estimator's history double-weighting.
-            # Run `uv run python -m c2f.eval_ingest` manually until those are resolved.
+            # Bucket ingestion is deliberately NOT run here: it does unbounded paginated
+            # network work (eval_client's per-page timeout is 10s) with no cap, so a backlog
+            # could eat into the next game's submission window. Run it off-clock instead:
+            # `uv run python -m c2f.eval_ingest`. See c2f/eval_ingest.py's module docstring.
             wait = (start - datetime.now(UTC)).total_seconds()  # off-clock work took real time
         at = start.astimezone().strftime("%H:%M:%S")
         say(f"next: game {game_id} starts {at} (in {wait:.0f}s)", ui.BOLD + ui.BLUE)

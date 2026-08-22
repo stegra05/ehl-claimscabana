@@ -36,6 +36,9 @@ load_dotenv()
 
 TEAM = "Codacabana"
 PAGE_SIZE = 100
+# Bounds the pagination loop: a server that ignored `page` and omitted `total_pages` would
+# otherwise re-serve page 1 forever. 200 pages is 20k rows, far above any real game.
+MAX_PAGES = 200
 DEFAULT_FIXTURE_DIR = Path(__file__).resolve().parent.parent / "tests" / "fixtures"
 _EXPECTED_ROW_KEYS = {"issuer", "reviewer", "line_item_index", "accepted", "amount"}
 
@@ -106,7 +109,7 @@ def fetch_transactions(
     """All transaction rows for game_id, our team only (TEAM is hardcoded, see module docstring).
 
     Paginates fully: stops when page >= total_pages, or a page returns fewer than page_size
-    items, whichever comes first. In dry_run mode reads
+    items, whichever comes first, and raises past MAX_PAGES. In dry_run mode reads
     fixture_dir/transactions_game{game_id}_page{n}.json instead of calling the live endpoint,
     stopping at the first missing page file.
     """
@@ -127,4 +130,8 @@ def fetch_transactions(
         if len(page_items) < data.get("page_size", PAGE_SIZE):
             break
         page += 1
+        if page > MAX_PAGES:
+            raise TransactionsError(
+                f"game {game_id}: still paginating past page {MAX_PAGES}, refusing to loop"
+            )
     return items

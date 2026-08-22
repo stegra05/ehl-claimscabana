@@ -2,11 +2,11 @@
 transactions, folds a market-consensus observation into each bucket touched, and leaves state
 ready for the submission pipeline to read. Never runs on the 1-minute case clock.
 
-NOT auto-wired into c2f/run.py's play() loop yet -- only record_submission (below, passive
-post-submit logging) runs automatically. ingest_game()/main() are for manual use
-(`uv run python -m c2f.eval_ingest`) until the two items below are addressed. See
-docs/eval_pipeline_handover.md §9 for the reasoning and c2f/run.py's play() for where the call
-was deliberately left out.
+NOT auto-wired into c2f/run.py's play() loop -- only record_submission (below, passive
+post-submit logging) runs automatically. ingest_game()/main() are manual
+(`uv run python -m c2f.eval_ingest`): the fetch is unbounded paginated network work with no
+cap, and play()'s countdown must not gamble the next submission window on it. See
+docs/eval_pipeline_handover.md §9 and the `amount`-semantics caveat below.
 
 Bucket mapping: c2f/bucket_estimator.py's ItemStore is written by the submission pipeline at
 submit time (see record_submission below) and read back here by (game_id, line_item_index) to
@@ -16,29 +16,32 @@ fabricated a bucket. bucket_id is currently just the LLM-assessed `trade` field 
 sanitaer, ...): a coarse stand-in for real feature-extraction-driven bucketing, which is out of
 scope here (see handover doc §8).
 
-Resolved (was a standing disagreement): c2f/eval_client.py pulls the `amount` field expecting
-it to mean what c2f/bucket_estimator.py's TransactionLog.market_prices() assumes -- the
-issuer's own asking price. It's actually the real per-reviewer settlement (c2f/review.py's
-reading, user-confirmed and already validated against an exact income reconciliation on real
-games -- see docs/eval_pipeline_handover.md §3). Concretely, this means market_prices() can
-still pull in capped fraud settlements as fair-value signal: a single row where we accepted
-(accepted=true, amount>0) is genuinely ambiguous between "fair charge, correctly accepted" and
-"fraud charge, wrongly accepted" -- telling them apart needs every OTHER team's own
-transactions for that item (what c2f/review.py already pulls), not just our own team-scoped
-rows. Not fixed here -- do not train or tune from this estimator's output yet.
+Scale: a bucket is a trade, so it spans line items orders of magnitude apart (a 40 EUR
+touch-up and a 3000 EUR repaint are both `maler`). Nothing absolute is therefore folded into
+a bucket -- only the ratio (field amount / our own heuristic median for that same item),
+which is scale-free. See c2f/bucket_estimator.py's module docstring for the full argument.
+An item recorded without a usable median carries no ratio and is skipped rather than guessed
+at.
 
-Also not fixed here: TransactionLog.market_prices(bucket_id) reads ALL historical rows for
-that bucket every time, not just the current game's rows, so a bucket touched across N games
-has its full history re-averaged into a "new" observation each round -- each round's median is
-heavily autocorrelated with the previous ones, but apply_market_observation() weights it as if
-it were one independent data point. This double-weights history relative to what the
-kappa-based shrinkage math in bucket_estimator.py intends.
+Each round contributes exactly ONE observation per bucket, computed from that game's rows
+only (held in memory here, never re-read from the log). TransactionLog.market_ratios() sees
+the whole history and is deliberately not used for this: re-medianing every past round into
+what the shrinkage math treats as one fresh, independent data point would double-count
+history. That helper is for later analysis and regression, not for the per-round update.
+
+Still not fixed here: `amount` is the real per-reviewer settlement (c2f/review.py's reading,
+validated against an exact income reconciliation on real games -- see
+docs/eval_pipeline_handover.md §3), so a row where we accepted (accepted=true, amount>0) is
+genuinely ambiguous between "fair charge, correctly accepted" and "fraud charge, wrongly
+accepted". Capped fraud settlements can therefore still enter the ratio as fair-value signal.
+Telling them apart needs every OTHER team's own transactions for that item (what
+c2f/review.py already pulls), not just our own team-scoped rows. Do not train or tune from
+this estimator's output until that is resolved.
 
 Idempotency: ingest_game() checks a persisted set of already-ingested game_ids before doing
-anything, so re-running the pipeline (or the play loop calling it again next round) never
-double-counts a game's transactions into the shrinkage estimate. Also seeds a bucket lazily
-(from the item's own recorded median) the first time it's touched, rather than assuming
-something else seeded it first -- see ingest_game()'s docstring for why that mattered.
+anything, so re-running the pipeline never double-counts a game's transactions into the
+shrinkage estimate. dry_run mode (fixture replay) deliberately does NOT mark a game ingested:
+a rehearsal against saved JSON must not make the real ingest skip that game later.
 
 Scheduling: gate on the leaderboard's own completed status (api.leaderboard_games()) rather
 than guessing from timing — a game in progress has incomplete/changing transaction data.
@@ -53,7 +56,7 @@ from collections import defaultdict
 from pathlib import Path
 
 from c2f import api, eval_client
-from c2f.bucket_estimator import BucketStore, ItemStore, TransactionLog
+from c2f.bucket_estimator import BucketStore, ItemStore, TransactionLog, market_ratio
 from c2f.models import Estimate, LineItem, Submission
 
 OUT = Path("out/eval")
@@ -143,17 +146,15 @@ def ingest_game(
     fixture_dir: Path = eval_client.DEFAULT_FIXTURE_DIR,
 ) -> dict:
     """Pull one finished game's transactions, tag with bucket_id via ItemStore, log the raw
-    rows, and fold a market-consensus observation into every bucket touched. Idempotent: a
-    game_id already in ingested_path is a no-op that returns immediately.
+    rows, and fold one market observation per bucket touched. Idempotent: a game_id already
+    in ingested_path is a no-op that returns immediately.
 
-    Nothing in the submission pipeline seeds BucketStore -- apply_market_observation() raises
-    KeyError for any bucket_id it hasn't seen before (bucket_estimator.py's seed()-first
-    contract). Since append_batch() writes immediately while BucketStore only persists at the
-    end (save()), an unhandled raise here used to leave transaction rows written but the game
-    never marked ingested -- a retry would re-fetch and duplicate those rows. Fixed by
-    seeding lazily, right here, from the item's own recorded LLM median (already captured in
-    ItemStore.features by record_submission) the first time a bucket_id is seen. An item with
-    no usable median (no features recorded, or median <= 0) is skipped rather than guessed at.
+    The observation is the median of (field amount / our own heuristic median) across this
+    game's rows for that bucket -- a scale-free ratio, so items of very different size pool
+    correctly, and only this game's rows, so history is not re-counted as fresh evidence.
+    An item with no recorded median (no features, or median <= 0) yields no ratio and is
+    skipped; a bucket with no usable ratio this game is left untouched rather than seeded
+    empty.
     """
     if game_id in ingested_games(ingested_path):
         return {"game_id": game_id, "skipped": "already_ingested"}
@@ -163,37 +164,36 @@ def ingest_game(
     for row in rows:
         by_item[row["line_item_index"]].append(row)
 
-    touched_buckets: set[str] = set()
+    ratios: dict[str, list[float]] = defaultdict(list)
     skipped_items: list[int] = []
-    for line_item_index, items in by_item.items():
+    for line_item_index, item_rows in sorted(by_item.items()):
         entry = item_store.get(str(game_id), line_item_index)
         if entry is None:
             skipped_items.append(line_item_index)
             continue
-        if bucket_store.get(entry.bucket_id) is None:
-            heuristic = entry.features.get("median") or 0.0
-            if heuristic <= 0:
-                skipped_items.append(line_item_index)
-                continue
-            bucket_store.seed(entry.bucket_id, heuristic=heuristic)
-        txn_log.append_batch(str(game_id), line_item_index, entry.bucket_id, items)
-        touched_buckets.add(entry.bucket_id)
+        our_median = entry.features.get("median") or 0.0
+        if our_median <= 0:
+            skipped_items.append(line_item_index)
+            continue
+        txn_log.append_batch(str(game_id), line_item_index, entry.bucket_id, our_median, item_rows)
+        for row in item_rows:
+            ratio = market_ratio(row, our_median, eval_client.TEAM)
+            if ratio is not None:
+                ratios[entry.bucket_id].append(ratio)
 
     updated_buckets = []
-    for bucket_id in sorted(touched_buckets):
-        prices = txn_log.market_prices(bucket_id)
-        if not prices:
-            continue
-        bucket_store.apply_market_observation(bucket_id, statistics.median(prices))
-        updated_buckets.append(bucket_id)
+    for bucket_id, bucket_ratios in sorted(ratios.items()):
+        row = bucket_store.apply_market_ratio(bucket_id, statistics.median(bucket_ratios))
+        updated_buckets.append(f"{bucket_id} x{row.factor:.2f}")
 
     bucket_store.save()
-    mark_ingested(game_id, ingested_path)
+    if not dry_run:
+        mark_ingested(game_id, ingested_path)
     return {
         "game_id": game_id,
         "transaction_rows": len(rows),
         "items_seen": len(by_item),
-        "items_skipped_no_bucket": sorted(skipped_items),
+        "items_skipped": skipped_items,
         "buckets_updated": updated_buckets,
     }
 
@@ -227,10 +227,10 @@ def summarize_pricing(review_record: dict) -> None:
             )
         b_note = "; ".join(b_notes) if b_notes else "OK"
         desc = it["description"][:40]
-        print(
-            f"  pos {it['position']:>2} [{desc}]  a={it['a']:.0f} {a_note}"
-            f"  b={it['b'] or 0:.0f} {b_note}"
-        )
+        # a is None for a fraud charge nobody paid when our own run log is missing that
+        # game -- review.print_review guards the same case.
+        a = f"{it['a']:.0f}" if it["a"] is not None else "?"
+        print(f"  pos {it['position']:>2} [{desc}]  a={a} {a_note}  b={it['b'] or 0:.0f} {b_note}")
 
 
 def main() -> None:

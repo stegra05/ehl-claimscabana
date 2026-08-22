@@ -2,38 +2,42 @@
 Claim to Fame — bucket-level fair-value estimator, state store, and
 transaction log.
 
-REVISED after confirming the true fair-value threshold `t` and real
-settlement amounts are NEVER exposed to teams — not via the documented API,
-not via the leaderboard's /transactions endpoint. That endpoint only
-returns {issuer, reviewer, line_item_index, accepted, amount}, where
-`amount` is the issuer's own submitted charge price, echoed identically on
-every row for that line item regardless of accept/reject outcome — not a
-computed payout. Confirmed empirically across two separate games. See
-eval_pipeline_handover.md §3 for the full reasoning.
+The true threshold `t` is never exposed to teams, so nothing here estimates
+it. What the leaderboard's /transactions endpoint does expose, whenever we
+are the reviewer, is every other team's settled amount for the same line
+item: a noisy, UNVERIFIED proxy for what a disciplined field thinks the
+item is worth. (`amount` is the real per-reviewer settlement, not the
+issuer's raw asking price — see c2f/review.py, validated against an exact
+income reconciliation, and docs/eval_pipeline_handover.md §3.)
 
-This means the original "learn t from rejection outcomes" design (v1 of
-this module) has no data source — there is no ground truth to shrink
-toward, ever. What's left, and what this module now implements:
+WHAT A BUCKET LEARNS: a scale-free correction factor, not a price.
 
-  1. Market-consensus blending: other teams' submitted charge prices for
-     the same line item (visible whenever we're the reviewer) are a noisy,
-     UNVERIFIED proxy for fair value — only as good as the field's own
-     pricing discipline. Blended into the per-bucket estimate with the same
-     shrinkage math as before, honestly relabeled.
-  2. A transaction log of our own submitted charges and whether each
-     reviewer accepted them (visible whenever we're the issuer) — raw
-     material for an acceptance-probability curve P(accept | price), a
-     well-posed thing to optimize even without ever seeing t. Fitting that
-     curve (e.g. isotonic regression) is a follow-up step; this module logs
-     the raw (price, accepted) pairs it needs.
+A bucket is currently a trade (`maler`, `sanitaer`, ...), which pools line
+items spanning orders of magnitude: a 40 EUR touch-up and a 3000 EUR
+repaint are both `maler`. Averaging their absolute amounts produces a
+number that describes neither. So a bucket does not store a price at all.
+It stores the log-ratio between what the field charges and what our own
+per-item heuristic (the LLM's gross-total median, same basis as `amount`)
+said the item was worth:
 
-The reference-price heuristic is now the PRIMARY estimate, not a cold-start
-prior that gets corrected by ground truth. Market consensus is a secondary
-nudge on top of it. IMPORTANT GUARDRAIL: nothing in this data ever signals
-when a price has drifted into the fraud zone (that penalty is real per the
-game rules, just invisible to this feed) — the acceptance curve should only
-ever fine-tune how close to the estimate to price, never justify pricing
-above it. See handover doc for the full argument.
+    y = log(field amount / our median for that same item)
+
+That quantity is scale-free: the touch-up and the repaint both contribute
+y ~ 0 when the field agrees with us, and y ~ +0.2 when the field prices
+20% above us, regardless of size. The bucket estimate is the shrunk mean
+of y, applied back to each item's own median at pricing time. Pooling
+across magnitudes is now the point rather than the bug.
+
+This also makes the coarse `unknown` bucket (items with no assessed trade)
+merely imprecise instead of actively wrong: it learns an average field
+bias across a mixed bag, still applied proportionally per item.
+
+The acceptance record (`acceptance_pairs`) stays raw material for a
+P(accept | price) curve, to be fit separately. IMPORTANT GUARDRAIL:
+nothing in this data ever signals when a price has drifted into the fraud
+zone (that penalty is real per the game rules, just invisible to this
+feed) — an acceptance curve should only ever fine-tune how close to the
+estimate to price, never justify pricing above it.
 
 Dependency-free (stdlib only).
 """
@@ -42,6 +46,7 @@ from __future__ import annotations
 
 import csv
 import json
+import math
 import os
 import statistics
 import tempfile
@@ -49,48 +54,68 @@ from dataclasses import asdict, dataclass, fields
 from datetime import UTC, datetime
 from pathlib import Path
 
+# Prior spread of log(field / heuristic) before any observation: 0.25 means the field is
+# expected within roughly +-28% of our heuristic. Replaced by the observed spread as data
+# accumulates.
+BASE_LOG_SPREAD = 0.25
+
 # ---------------------------------------------------------------------------
-# 1. The blending formula (same shrinkage math as v1, honestly relabeled)
+# 1. The blending formula — shrinkage on the log-ratio, not on the price
 # ---------------------------------------------------------------------------
 
 
-def update_fair_value_estimate(
-    heuristic: float, kappa: float, sum_market_obs: float, n_market_obs: int
+def update_log_ratio(kappa: float, sum_log_ratio: float, n_obs: int) -> float:
+    """
+    Shrunk mean of log(field amount / our heuristic median), the bucket's
+    scale-free correction factor.
+
+        log_ratio = (kappa * 0 + sum_log_ratio) / (kappa + n_obs)
+
+    The prior mean is 0, meaning "the field agrees with our heuristic", so
+    an unobserved bucket applies no correction and the per-item heuristic
+    stands on its own. Usable from round one, exactly as the previous
+    price-space version was.
+    """
+    return sum_log_ratio / (kappa + n_obs)
+
+
+def update_log_spread(
+    kappa: float,
+    sum_log_ratio: float,
+    sum_sq_log_ratio: float,
+    n_obs: int,
+    base: float = BASE_LOG_SPREAD,
 ) -> float:
     """
-    Shrinkage estimate of a bucket's fair value, blending the reference-price
-    heuristic with observed market-consensus prices (what OTHER teams charge
-    for the same line item, when we're the reviewer).
-
-        estimate = (kappa * heuristic + sum_market_obs) / (kappa + n_market_obs)
-
-    NOT an estimate of the secret threshold t — t is never exposed. This is
-    an estimate of what a rational field converges toward, which is only as
-    good as the field's own pricing discipline. Degrades to `heuristic` when
-    n_market_obs=0, so it's usable from round one.
+    Shrunk standard deviation of the observed log-ratios — how much the
+    field disagrees with our heuristic, in scale-free terms. Shrinks toward
+    `base` with the same kappa weight as the mean, so one wild round cannot
+    collapse or explode the buffer. Needs two observations to have a spread
+    at all; below that it is just `base`.
     """
-    return (kappa * heuristic + sum_market_obs) / (kappa + n_market_obs)
+    if n_obs < 2:
+        return base
+    mean = sum_log_ratio / n_obs
+    variance = max(0.0, sum_sq_log_ratio / n_obs - mean * mean)
+    return (kappa * base + n_obs * math.sqrt(variance)) / (kappa + n_obs)
 
 
-def default_buffer(base_uncertainty: float, n_market_obs: int) -> float:
-    """Shrinks as market observations accumulate. Placeholder — replace with
-    the spread (stdev/IQR) of observed market prices once real data flows."""
-    return base_uncertainty / ((1 + n_market_obs) ** 0.5)
-
-
-def price_from_estimate(
-    estimate: float, small_markdown: float, buffer: float
+def price_item(
+    median: float, log_ratio: float, log_spread: float, small_markdown: float = 0.02
 ) -> tuple[float, float]:
     """
-    `a` sits just under the estimate. `b` sits estimate minus a buffer, using
-    the same cost-asymmetry reasoning as before (false-accept still
-    presumably costs more than false-reject — we just can't verify the
-    exact ratio without t). No fraud-zone guardrail exists in this data, so
-    staying conservatively under the estimate is the only lever available
-    against overcharging.
+    Apply a bucket's correction to ONE item's own heuristic median, giving
+    that item's charge price `a` and acceptance limit `b`.
+
+    Both the correction and the buffer are multiplicative, so the same
+    bucket state prices a 40 EUR item and a 3000 EUR item correctly. `b`
+    sits one log-spread below the estimate, using the same cost-asymmetry
+    reasoning as before (false-accept presumably costs more than
+    false-reject — we just cannot verify the exact ratio without t).
     """
+    estimate = median * math.exp(log_ratio)
     a = max(0.0, estimate * (1 - small_markdown))
-    b = max(0.0, estimate - buffer)
+    b = max(0.0, estimate * math.exp(-log_spread))
     return a, b
 
 
@@ -102,19 +127,32 @@ def price_from_estimate(
 @dataclass
 class BucketRow:
     bucket_id: str
-    heuristic: float
     kappa: float
-    sum_market_obs: float
-    n_market_obs: int
-    estimate: float
-    buffer: float
-    a: float
-    b: float
+    sum_log_ratio: float
+    sum_sq_log_ratio: float
+    n_obs: int
+    log_ratio: float
+    log_spread: float
     updated_at: str
+
+    @property
+    def factor(self) -> float:
+        """Human-readable form of log_ratio: 1.12 means the field prices this
+        bucket 12% above our heuristic."""
+        return math.exp(self.log_ratio)
+
+    def price(self, median: float, small_markdown: float = 0.02) -> tuple[float, float]:
+        """This bucket's correction applied to one item's heuristic median."""
+        return price_item(median, self.log_ratio, self.log_spread, small_markdown)
 
 
 class BucketStore:
-    """CSV-backed table of per-bucket estimator state. One row per bucket_id."""
+    """CSV-backed table of per-bucket estimator state. One row per bucket_id.
+
+    Holds no absolute prices: a bucket spans line items of wildly different
+    size, so only the scale-free correction lives here. Prices come from
+    BucketRow.price(item_median) at the point of use.
+    """
 
     _FIELDNAMES = [f.name for f in fields(BucketRow)]
 
@@ -130,14 +168,12 @@ class BucketStore:
             for row in reader:
                 self._rows[row["bucket_id"]] = BucketRow(
                     bucket_id=row["bucket_id"],
-                    heuristic=float(row["heuristic"]),
                     kappa=float(row["kappa"]),
-                    sum_market_obs=float(row["sum_market_obs"]),
-                    n_market_obs=int(row["n_market_obs"]),
-                    estimate=float(row["estimate"]),
-                    buffer=float(row["buffer"]),
-                    a=float(row["a"]),
-                    b=float(row["b"]),
+                    sum_log_ratio=float(row["sum_log_ratio"]),
+                    sum_sq_log_ratio=float(row["sum_sq_log_ratio"]),
+                    n_obs=int(row["n_obs"]),
+                    log_ratio=float(row["log_ratio"]),
+                    log_spread=float(row["log_spread"]),
                     updated_at=row["updated_at"],
                 )
 
@@ -157,20 +193,23 @@ class BucketStore:
             os.unlink(tmp_path)
             raise
 
-    def seed(self, bucket_id: str, heuristic: float, kappa: float = 4.0) -> BucketRow:
-        """Register a new bucket from the reference-price table, if not already present."""
+    def seed(self, bucket_id: str, kappa: float = 4.0) -> BucketRow:
+        """Register a bucket with no correction yet, if not already present.
+
+        Takes no heuristic: the heuristic is a per-item quantity now, not a
+        per-bucket one. Callers rarely need this — apply_market_ratio()
+        seeds on demand.
+        """
         if bucket_id in self._rows:
             return self._rows[bucket_id]
         row = BucketRow(
             bucket_id=bucket_id,
-            heuristic=heuristic,
             kappa=kappa,
-            sum_market_obs=0.0,
-            n_market_obs=0,
-            estimate=heuristic,
-            buffer=heuristic * 0.2,  # placeholder starting buffer — tune
-            a=heuristic,
-            b=heuristic,
+            sum_log_ratio=0.0,
+            sum_sq_log_ratio=0.0,
+            n_obs=0,
+            log_ratio=0.0,
+            log_spread=BASE_LOG_SPREAD,
             updated_at=_now(),
         )
         self._rows[bucket_id] = row
@@ -179,34 +218,27 @@ class BucketStore:
     def get(self, bucket_id: str) -> BucketRow | None:
         return self._rows.get(bucket_id)
 
-    def apply_market_observation(
-        self,
-        bucket_id: str,
-        market_price: float,
-        small_markdown: float = 0.02,
-        base_uncertainty: float | None = None,
-    ) -> BucketRow:
+    def apply_market_ratio(self, bucket_id: str, ratio: float, kappa: float = 4.0) -> BucketRow:
         """
-        Fold one market-consensus observation (e.g. the median of what other
-        teams charged for this bucket's line item this round) into the
-        estimate, and recompute a/b.
-        """
-        row = self._rows.get(bucket_id)
-        if row is None:
-            raise KeyError(
-                f"Unknown bucket_id '{bucket_id}' — seed() it first from the heuristic table."
-            )
+        Fold one market observation into the bucket, where `ratio` is
+        (field amount / our own heuristic median) for the same line item —
+        typically the median of that ratio across the field this round.
 
-        row.sum_market_obs += market_price
-        row.n_market_obs += 1
-        row.estimate = update_fair_value_estimate(
-            row.heuristic, row.kappa, row.sum_market_obs, row.n_market_obs
+        Seeds the bucket on demand: an unseen bucket_id is the normal case
+        the first time any real game touches a trade, not an error.
+        """
+        if ratio <= 0:
+            raise ValueError(f"bucket '{bucket_id}': ratio must be positive, got {ratio!r}")
+        row = self._rows.get(bucket_id) or self.seed(bucket_id, kappa=kappa)
+
+        y = math.log(ratio)
+        row.sum_log_ratio += y
+        row.sum_sq_log_ratio += y * y
+        row.n_obs += 1
+        row.log_ratio = update_log_ratio(row.kappa, row.sum_log_ratio, row.n_obs)
+        row.log_spread = update_log_spread(
+            row.kappa, row.sum_log_ratio, row.sum_sq_log_ratio, row.n_obs
         )
-
-        if base_uncertainty is None:
-            base_uncertainty = row.heuristic * 0.2
-        row.buffer = default_buffer(base_uncertainty, row.n_market_obs)
-        row.a, row.b = price_from_estimate(row.estimate, small_markdown, row.buffer)
         row.updated_at = _now()
         return row
 
@@ -223,6 +255,7 @@ _TXN_FIELDS = [
     "game_id",
     "line_item_index",
     "bucket_id",
+    "our_median",
     "issuer",
     "reviewer",
     "amount",
@@ -230,14 +263,40 @@ _TXN_FIELDS = [
 ]
 
 
+def market_ratio(row: dict, our_median: float, own_team: str) -> float | None:
+    """
+    (field amount / our heuristic median) for one transaction row, or None
+    if the row carries no market signal.
+
+    Only rows where ANOTHER team issued and we reviewed say anything about
+    what the field charges. Zero amounts are non-submitting teams (the game
+    default), not real prices. Accepts both raw API rows and rows read back
+    from the CSV log, since it only touches issuer/reviewer/amount.
+    """
+    if row["reviewer"] != own_team or row["issuer"] == own_team:
+        return None
+    amount = float(row["amount"])
+    if amount <= 0 or our_median <= 0:
+        return None
+    return amount / our_median
+
+
 class TransactionLog:
     """
-    Append-only CSV log of raw transaction rows pulled from the leaderboard's
-    /transactions endpoint, tagged with our own bucket_id for that
-    (game_id, line_item_index). Two things get derived from this later:
+    Append-only CSV log of raw transaction rows pulled from the
+    leaderboard's /transactions endpoint, tagged with our own bucket_id and
+    the heuristic median we had for that (game_id, line_item_index). The
+    median is denormalised into each row on purpose: it is what makes a row
+    interpretable on its own, since an amount only means something relative
+    to what we thought the item was worth.
 
-      - market_prices(bucket_id): amounts OTHER teams charged for this
-        bucket (rows where we're the reviewer) — feeds apply_market_observation.
+    Two things get derived from this:
+
+      - market_ratios(bucket_id): the full history of field-vs-heuristic
+        ratios for this bucket. Kept for later analysis and regression, NOT
+        for feeding the shrinkage each round — see c2f/eval_ingest.py,
+        which folds only the current game's ratios so history is not
+        re-counted as fresh evidence every time.
       - acceptance_pairs(bucket_id): (our charged amount, accepted) pairs
         (rows where we're the issuer) — raw material for an acceptance
         curve, to be fit separately (not implemented here yet).
@@ -252,11 +311,16 @@ class TransactionLog:
                 csv.DictWriter(f, fieldnames=_TXN_FIELDS).writeheader()
 
     def append_batch(
-        self, game_id: str, line_item_index: int, bucket_id: str, items: list[dict]
+        self,
+        game_id: str,
+        line_item_index: int,
+        bucket_id: str,
+        our_median: float,
+        items: list[dict],
     ) -> None:
         """items = the raw `items` list from the /transactions API response,
         filtered to rows for this one (game_id, line_item_index), which
-        you've mapped to bucket_id via your own feature extraction."""
+        you've mapped to bucket_id and priced at our_median."""
         with self.path.open("a", newline="") as f:
             writer = csv.DictWriter(f, fieldnames=_TXN_FIELDS)
             for item in items:
@@ -266,6 +330,7 @@ class TransactionLog:
                         "game_id": game_id,
                         "line_item_index": line_item_index,
                         "bucket_id": bucket_id,
+                        "our_median": our_median,
                         "issuer": item["issuer"],
                         "reviewer": item["reviewer"],
                         "amount": item["amount"],
@@ -279,21 +344,17 @@ class TransactionLog:
         with self.path.open("r", newline="") as f:
             return list(csv.DictReader(f))
 
-    def market_prices(self, bucket_id: str, exclude_zero: bool = True) -> list[float]:
-        """Amounts charged by OTHER issuing teams for this bucket (rows
-        where we were the reviewer). Zero amounts are almost always
-        non-submissions (the game default), not real prices — excluded by
-        default."""
+    def market_ratios(self, bucket_id: str) -> list[float]:
+        """Every (field amount / our median) ratio logged for this bucket,
+        across all games. Scale-free, so ratios from a 40 EUR item and a
+        3000 EUR item are directly comparable."""
         out = []
         for row in self._read_all():
             if row["bucket_id"] != bucket_id:
                 continue
-            if row["reviewer"] != self.own_team or row["issuer"] == self.own_team:
-                continue
-            amount = float(row["amount"])
-            if exclude_zero and amount == 0.0:
-                continue
-            out.append(amount)
+            ratio = market_ratio(row, float(row["our_median"]), self.own_team)
+            if ratio is not None:
+                out.append(ratio)
         return out
 
     def acceptance_pairs(self, bucket_id: str) -> list[tuple[float, bool]]:
@@ -343,9 +404,13 @@ class ItemStore:
     to, what WE ourselves submitted for it (`our_a`, `our_b` — note `our_b`
     never appears in the /transactions data; it only exists here, sourced
     from the submission pipeline), and whatever engineered features fed
-    that decision. That last part makes this the natural feature store for
-    a later regression model — one row per item, joinable against bucket_id
-    or against TransactionLog's outcome data by (game_id, line_item_index).
+    that decision. `features["median"]` in particular is the per-item
+    heuristic every market ratio is measured against, so an item recorded
+    without it carries no market signal at all.
+
+    That feature dict also makes this the natural feature store for a later
+    regression model — one row per item, joinable against bucket_id or
+    against TransactionLog's outcome data by (game_id, line_item_index).
 
     Upsert semantics (matching the game's own PUT /submissions behavior):
     calling record() again for the same item overwrites it.
@@ -511,18 +576,29 @@ if __name__ == "__main__":
     log = TransactionLog("transactions_log.csv", own_team="Codacabana")
     items = ItemStore("items.csv")
 
-    bucket_id = "example_bucket"  # in real use: derived from feature extraction on this case
-    store.seed(bucket_id, heuristic=150.0, kappa=4.0)
+    bucket_id = "maler"  # in real use: the LLM-assessed trade for this line item
+    our_median = 150.0  # our own heuristic gross total for THIS item
 
-    log.append_batch(game_id="2", line_item_index=1, bucket_id=bucket_id, items=game2_line_item_1)
+    log.append_batch(
+        game_id="2",
+        line_item_index=1,
+        bucket_id=bucket_id,
+        our_median=our_median,
+        items=game2_line_item_1,
+    )
 
-    prices = log.market_prices(bucket_id)
-    print("Market prices observed (other teams' charges):", prices)
-    market_signal = statistics.median(prices)
-    print("Median market price:", market_signal)
+    ratios = log.market_ratios(bucket_id)
+    print("Field / heuristic ratios observed:", [round(r, 3) for r in ratios])
+    signal = statistics.median(ratios)
+    print(f"Median ratio: {signal:.3f}  (the field charges {signal:.2f}x our heuristic)")
 
-    row = store.apply_market_observation(bucket_id, market_signal)
-    print("Updated estimate:", row)
+    row = store.apply_market_ratio(bucket_id, signal)
+    print("Updated bucket:", row)
+
+    # The same bucket state prices items orders of magnitude apart, correctly.
+    for median in (40.0, 150.0, 3000.0):
+        a, b = row.price(median)
+        print(f"  item median {median:>7.0f} -> a {a:>8.2f}  b {b:>8.2f}")
 
     pairs = log.acceptance_pairs(bucket_id)
     print("Our own (charge, accepted) pairs this round:", pairs)
@@ -538,7 +614,7 @@ if __name__ == "__main__":
         bucket_id=bucket_id,
         our_a=286.99,
         our_b=305.0,
-        features={"note": "placeholder — real features come from the extraction pipeline"},
+        features={"median": our_median},
     )
     print("Recorded item:", item_row)
     print("Items in this bucket:", [r.line_item_index for r in items.for_bucket(bucket_id)])
