@@ -1,0 +1,27 @@
+{
+  "cli_version": "0.10.2",
+  "checkpoint_id": "01M0MYVP3BH8ETXTV2EP1T3521",
+  "strategy": "manual-commit",
+  "branch": "steffen/field-model",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "docs/decisions.md",
+    "scripts/analyze_games.py"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 23002,
+    "cache_creation_tokens": 219268,
+    "cache_read_tokens": 15614114,
+    "output_tokens": 92596,
+    "api_call_count": 98
+  }
+}
