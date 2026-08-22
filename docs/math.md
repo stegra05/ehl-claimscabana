@@ -30,6 +30,24 @@ treat `P(covered) = p` as a point mass at 0 mixed with the lognormal (section 6)
 
 ## 2. Issuer: choose `a`
 
+**Shipped rule, measured not derived.** `a = 1.00 * calibrated median` above the coverage gate
+and `a = 0.75 * calibrated median` below it, both the argmax of settled net money over the
+reviewed games (`uv run python -m c2f.backtest`, docs/decisions.md 41 and 42). The derivation
+below is what that replaced and why it still frames the problem: it is correct, and it needs a
+per-item spread we do not have. At the spread our medians actually have, 0.73, the revenue curve
+is flat across a wide band and the LLM's own sigma carries no signal, so a grid solved per item
+was fitting noise around a constant.
+
+Two facts the derivation does not contain, and which move the answer:
+
+- **Charging is free upside below the gate.** An uncovered item has `t = 0`, so any charge is
+  fraud, and rejected fraud costs the issuer nothing. Charging 0 there is the most expensive
+  habit available: +36878 of income over the 100 reviewed items below the gate simply from
+  scaling the charge with the item instead of sending a flat 175 EUR.
+- **A charge above `t` is not lost.** About a quarter of the field pays a charge at the item's
+  own price level (26%, the fitted `r(a)` later in this section), which is why the measured
+  optimum sits at the median rather than at the 0.78 the fair-only rule gives.
+
 Expected income per opponent with limit `b_j`:
 
 ```
@@ -61,19 +79,26 @@ The real field does not. Over games 1 to 6 the 199 fraud charges of all teams we
 fits what the field pays for a charge `a` above `t`, against the item's plausible value `m`:
 
 ```
-r(a) = q * Phi((bias - log(a / m)) / sd)      q = 0.32, bias = +0.40, sd = 0.96
+r(a) = q * Phi((bias - log(a / m)) / sd)      q = 0.42, bias = +0.25, sd = 0.85
 ```
 
-so 21% pay at the price level, 16% at 1.5x, 5% at 4x. Two uses follow. It settles fraud
-income in the benchmark, which used to score every charge above `t` as worthless. And it is
-why an item we believe is uncovered is charged at all: rejected fraud costs the issuer
-nothing, so the expected income is `a r(a) > 0` for any plausible `a`.
+so 26% pay at the price level, 18% at 1.5x, 4% at 4x, over the 27 reviewed games (it was
+q = 0.32 over the first six; the field keeps loosening). Two uses follow. It settles fraud
+income in the benchmark and in `c2f/backtest.py`, which used to score every charge above `t`
+as worthless. And it is why an item we believe is uncovered is charged at all: rejected fraud
+costs the issuer nothing, so the expected income is `a r(a) > 0` for any plausible `a`.
 
-What it does not do is set the charge. Scaling `a` to `m` when `m` is our own calibrated
-median stacks the calibration shift on top of the fraud incentive and pushes fair items over
-`t`: on game 8 that turned 11 fraud charges into 19 and cost about 5700 net. The shipped rule
-keeps the fair-only optimum above the coverage gate and a flat 130 EUR below it
-(docs/bench.md, decision 24).
+What it does not do is set the charge directly. Feeding `r(a)` into a per-item optimiser was
+tried and reverted: scaling `a` to `m` stacks the calibration shift on top of the fraud
+incentive and pushes fair items over `t`, which on game 8 turned 11 fraud charges into 19 and
+cost about 5700 net (docs/bench.md, decision 24).
+
+**That result is superseded, and it is worth being precise about why.** Decision 24 measured a
+rule that read `r(a)` per item and let it push the charge *above* the median. The shipped rule
+does not: it charges the median itself above the gate and 0.75 of it below, so the fraud
+incentive never moves the charge and the game-8 failure mode cannot recur. What the 27-game
+settlement adds is that the *level* was too low, not that the direction was wrong. Decisions 41
+and 42 carry the measurement; decision 49 carries how much of it survives out of sample.
 
 ## 3. Insurer: choose `b`
 
@@ -131,7 +156,40 @@ A common mistake (also produced by an LLM during research): using the newsvendor
 `1/(1+1.5) = 0.4`. That treats the reject cost as `1.5a` instead of the incremental `0.5a`.
 The correct fractile is `0.5/(0.5+1) = 1/3`.
 
-## 4. Simulation check and benchmarks
+## 4. Settling a candidate against the real field
+
+`c2f/backtest.py` is the authority for every pricing constant. For each reviewed item the
+leaderboard brackets the truth, `t_lo <= t < t_hi`, so a candidate `a` and `b` can be settled
+against the charges the field actually sent and received:
+
+```
+income   n * a * [ P(a <= t) + (1 - P(a <= t)) * r(a) ]
+cost     per incoming charge x: x when x <= b, 1.5x when x > b and x was fair, else 0
+```
+
+`P(a <= t)` is 1 below `t_lo`, 0 above `t_hi`, log-linear between. `r(a)` is the fitted share of
+reviewers that pays a fraud charge of that size (section 2). Calibration and field model are
+refitted per game excluding that game, so a round is always priced by evidence from the others.
+
+Two rules keep the harness from flattering itself, both added after it lied:
+
+- **Bounds come from the other teams only.** Including our own charge in `t_lo` lets a policy
+  raise the yardstick it is measured against.
+- **An item nobody ever charged above is closed at `t_hi = 1.61 * t_lo`**, the geometric mean
+  ratio where both bounds are known. Left open and credited half the income at any charge, every
+  parameter that raised the charge scored better, which is what a broken objective looks like.
+
+A third rule is a habit rather than code: when a sweep says a constant should move, check how
+many items carry the effect. Raising the charge coverage gate to 0.7 measured +5385 and was
+picked by 26 of 27 leave-one-out folds, but only 10 items sit in that band and two of them,
+straddling a bracket boundary, are the whole gain. Folds are not independent when a handful of
+items drive the result.
+
+Over the 27 reviewed games: what we submitted nets -61812, the shipped policy nets +33324, and
+an oracle that knows `t` nets +764543. The gap to the oracle is estimator accuracy; no pricing
+rule closes it.
+
+## 5. Simulation check and benchmarks
 
 `c2f/strategies.py` holds five naive rules used as benchmarks, all on the same posterior:
 
@@ -206,7 +264,7 @@ Conclusions for the pipeline:
 - A wrong tight opponent model costs 1% here, less than the 15% measured on the old harness.
   Still keep the cautious default until fitted; the field is what makes this cheap.
 
-## 5. Learning from rounds
+## 6. Learning from rounds
 
 Per round and item we expect to see at least our own settlement (paid or rejected, penalty
 or not), possibly `t`, possibly opponents' `a` and `b` (leaderboard tabs "Transactions",
@@ -223,7 +281,7 @@ or not), possibly `t`, possibly opponents' `a` and `b` (leaderboard tabs "Transa
    tell us `a <= t`. Coarse, but enough to detect whether we cross `t` too often
    (target `P(a > t)` around 5 to 10%, see table in section 2).
 
-## 6. Coverage uncertainty
+## 7. Coverage uncertainty
 
 With `P(covered) = p`, the belief is `p * lognormal + (1 - p) * delta_0`.
 Issuer: `E[income] = p * a * S(a)`, the argmax is unchanged, so `a` does not depend on `p`
@@ -235,7 +293,7 @@ Insurer: `P(t >= a | a)` gets multiplied by roughly `p` (an uncovered item canno
 `b = 0`. That is the asymmetry: doubt about coverage makes us a strict insurer and a
 normal issuer.
 
-## 7. What does not matter
+## 8. What does not matter
 
 - The cap `c >= 4t` only binds on fraud at more than 4x the fair value. Ignore.
 - Correlated errors across items (same VAT mistake, same hourly rate) change the variance

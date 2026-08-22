@@ -39,7 +39,7 @@ class Opponents(BaseModel):
 
     Opponent charge: log a = log t + N(charge_bias, charge_sigma^2).
     Opponent limit:  log b = log t + N(limit_bias, limit_sigma^2).
-    Defaults are a cautious guess; refit from round logs (docs/math.md section 5).
+    Defaults are a cautious guess; refit from round logs (docs/math.md section 6).
     """
 
     charge_bias: float = -0.05
