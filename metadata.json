@@ -3,7 +3,7 @@
   "checkpoint_id": "01M0MY2J6G121C961JWZ4K3GEF",
   "strategy": "manual-commit",
   "branch": "louis/pitch-frontend",
-  "checkpoints_count": 5,
+  "checkpoints_count": 6,
   "files_touched": [
     "scripts/decrypt_cases.py"
   ],
@@ -14,13 +14,20 @@
       "compact_transcript": "/0/transcript.jsonl",
       "content_hash": "/0/content_hash.txt",
       "prompt": "/0/prompt.txt"
+    },
+    {
+      "metadata": "/1/metadata.json",
+      "transcript": "/1/full.jsonl",
+      "compact_transcript": "/1/transcript.jsonl",
+      "content_hash": "/1/content_hash.txt",
+      "prompt": "/1/prompt.txt"
     }
   ],
   "token_usage": {
-    "input_tokens": 62,
-    "cache_creation_tokens": 58104,
-    "cache_read_tokens": 2146850,
-    "output_tokens": 15606,
-    "api_call_count": 31
+    "input_tokens": 280,
+    "cache_creation_tokens": 229100,
+    "cache_read_tokens": 17607891,
+    "output_tokens": 104451,
+    "api_call_count": 140
   }
 }
