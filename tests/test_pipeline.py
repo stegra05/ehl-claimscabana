@@ -178,9 +178,7 @@ def test_assessment_voice_contracts(monkeypatch, tmp_path):
         }
         if schema is assess_mod.LeanAssessment:
             return schema(items=[assess_mod.LeanItemAssessment(**common, reason="covered TV")])
-        return schema(
-            items=[ItemAssessment(**common, trade="electronics", reasoning="covered TV")]
-        )
+        return schema(items=[ItemAssessment(**common, trade="electronics", reasoning="covered TV")])
 
     monkeypatch.setattr(assess_mod, "structured", fake_structured)
     assess_mod.assess_once(case, items)
