@@ -1,0 +1,101 @@
+{
+  "cli_version": "0.10.2",
+  "checkpoint_id": "01M0MWY2HVGV8Z8KV63KZ76BEC",
+  "session_id": "5844adff-d27a-4d7c-8906-8ba53b4545ab",
+  "strategy": "manual-commit",
+  "created_at": "2026-08-22T14:10:31.319745Z",
+  "branch": "steffen/strategy-bench",
+  "checkpoints_count": 2,
+  "save_step_count": 2,
+  "files_touched": [
+    "scripts/analyze_games.py"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-fable-5",
+  "turn_id": "c21faa85e537",
+  "checkpoint_transcript_start": 180,
+  "transcript_lines_at_start": 180,
+  "compact_transcript_start": 21,
+  "token_usage": {
+    "input_tokens": 289,
+    "cache_creation_tokens": 164020,
+    "cache_read_tokens": 1535968,
+    "output_tokens": 23209,
+    "api_call_count": 13
+  },
+  "skill_events_version": 1,
+  "skill_events": [
+    {
+      "id": "claude-skill-toolu_017n4VW46p7qXo3UzurJjUg4",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "artifact-design"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "c21faa85e537",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 169,
+        "end": 170,
+        "entry_ids": [
+          "6b0a5df0-cd4f-4c00-8b83-08aee65016f1"
+        ],
+        "tool_use_id": "toolu_017n4VW46p7qXo3UzurJjUg4"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_017n4VW46p7qXo3UzurJjUg4"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: artifact-design",
+        "default_collapsed": true
+      }
+    }
+  ],
+  "session_metrics": {
+    "turn_count": 2
+  },
+  "initial_attribution": {
+    "calculated_at": "2026-08-22T14:10:31.287748Z",
+    "agent_lines": 0,
+    "agent_removed": 0,
+    "human_added": 0,
+    "human_modified": 0,
+    "human_removed": 197,
+    "total_committed": 197,
+    "total_lines_changed": 197,
+    "agent_percentage": 0,
+    "metric_version": 2
+  },
+  "prompt_attributions": [
+    {
+      "checkpoint_number": 1,
+      "user_lines_added": 0,
+      "user_lines_removed": 0,
+      "agent_lines_added": 0,
+      "agent_lines_removed": 0
+    },
+    {
+      "checkpoint_number": 2,
+      "user_lines_added": 0,
+      "user_lines_removed": 0,
+      "agent_lines_added": 0,
+      "agent_lines_removed": 0
+    },
+    {
+      "checkpoint_number": 3,
+      "user_lines_added": 23,
+      "user_lines_removed": 0,
+      "agent_lines_added": 215,
+      "agent_lines_removed": 7,
+      "user_added_per_file": {
+        ".claude/settings.local.json": 23
+      }
+    }
+  ]
+}
