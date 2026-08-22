@@ -1,0 +1,1 @@
+Also the decrypt cases file should never touch the surface. Also make it so it prints always something like that to console after each game ran, so the results of the analyze_transactions function and sweep_limit function

@@ -1,0 +1,54 @@
+{
+  "cli_version": "0.10.2",
+  "checkpoint_id": "01M0NBTH57A35TQYX5XVAVCW0T",
+  "session_id": "312700b3-4fec-4c9f-842a-69c671bdd775",
+  "strategy": "manual-commit",
+  "created_at": "2026-08-22T18:30:44.838783Z",
+  "branch": "julian/pricing-feedback",
+  "checkpoints_count": 1,
+  "files_touched": [
+    ".githooks/pre-commit",
+    ".gitignore",
+    "c2f/run.py",
+    "c2f/scoreboard.py",
+    "scripts/analyze_transactions.py",
+    "scripts/sweep_limit.py"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-opus-5",
+  "turn_id": "b2e102f29828",
+  "checkpoint_transcript_start": 594,
+  "transcript_lines_at_start": 594,
+  "compact_transcript_start": 119,
+  "token_usage": {
+    "input_tokens": 22,
+    "cache_creation_tokens": 14860,
+    "cache_read_tokens": 2280771,
+    "output_tokens": 9485,
+    "api_call_count": 11
+  },
+  "session_metrics": {
+    "turn_count": 15
+  },
+  "initial_attribution": {
+    "calculated_at": "2026-08-22T18:30:44.793243Z",
+    "agent_lines": 184,
+    "agent_removed": 163,
+    "human_added": 0,
+    "human_modified": 0,
+    "human_removed": 0,
+    "total_committed": 184,
+    "total_lines_changed": 347,
+    "agent_percentage": 100,
+    "metric_version": 2
+  },
+  "prompt_attributions": [
+    {
+      "checkpoint_number": 1,
+      "user_lines_added": 0,
+      "user_lines_removed": 0,
+      "agent_lines_added": 0,
+      "agent_lines_removed": 0
+    }
+  ]
+}
