@@ -18,9 +18,15 @@ import numpy as np
 from c2f import calibrate
 from c2f.models import Estimate, LineItem
 
-MIN_CONTEXT = 5
-PRIOR_STRENGTH = 5.0
-MAX_SHIFT = 0.8
+MIN_CONTEXT = 8
+MIN_UP_OBSERVATIONS = 10
+PRIOR_STRENGTH = 12.0
+# Increasing a price is much more dangerous than decreasing it: an overestimate can cross t
+# and lose the entire fair payout. Contextual history may therefore add at most 10%, while a
+# well-supported downward correction may be larger.
+MAX_UP_SHIFT = math.log(1.10)
+MAX_DOWN_SHIFT = math.log(0.70)
+UP_EVIDENCE_QUANTILE = 0.25
 CONFORMAL_QUANTILE = 0.8
 HIGH_VALUE = re.compile(
     r"\b(luxury|expensive|designer|antique|artwork|painting|restoration|watch|jewel|"
@@ -58,7 +64,13 @@ class RiskModel:
         self.log_medians = log_medians
 
     @classmethod
-    def fit(cls, games: list[dict]) -> RiskModel:
+    def fit(cls, games: list[dict], baseline: calibrate.Calibration | None = None) -> RiskModel:
+        """Fit corrections left over after the existing global/trade calibration.
+
+        Fitting the contextual model to raw residuals and then applying it to an already
+        calibrated estimate stacks two corrections. Subtracting the baseline shift makes
+        this model incremental instead.
+        """
         samples: dict[str, list[float]] = {}
         log_medians: dict[str, list[float]] = {}
         for game in games:
@@ -71,6 +83,13 @@ class RiskModel:
                     continue
                 kind = item.get("kind") or "service"
                 description = item.get("description") or ""
+                if baseline is not None:
+                    residual -= baseline.shift(
+                        kind,
+                        item.get("trade") or "",
+                        description,
+                        item.get("unit") or "",
+                    )
                 keys = ("global", f"kind:{kind}", context_key(kind, median, description))
                 for key in keys:
                     samples.setdefault(key, []).append(float(residual))
@@ -97,15 +116,17 @@ class RiskModel:
         parent_shift = statistics.median(parent)
         local_shift = statistics.median(values)
         weight = len(values) / (len(values) + PRIOR_STRENGTH)
-        shift = float(
-            np.clip(
-                weight * local_shift + (1 - weight) * parent_shift,
-                -MAX_SHIFT,
-                MAX_SHIFT,
-            )
+        shift = weight * local_shift + (1 - weight) * parent_shift
+
+        # Positive corrections require both sample size and broad evidence. A few large
+        # lower bounds must never lift every future price in the bucket.
+        positive_evidence = (
+            len(values) >= MIN_UP_OBSERVATIONS
+            and float(np.quantile(values, UP_EVIDENCE_QUANTILE, method="higher")) > 0
         )
-        errors = np.abs(np.asarray(values) - shift)
-        radius = float(np.quantile(errors, CONFORMAL_QUANTILE, method="higher"))
+        if shift > 0 and not positive_evidence:
+            shift = 0.0
+        shift = float(np.clip(shift, MAX_DOWN_SHIFT, MAX_UP_SHIFT))
 
         historical = self.log_medians.get(key, [])
         ood = 1.0
@@ -116,7 +137,11 @@ class RiskModel:
             sparsity = MIN_CONTEXT / (MIN_CONTEXT + len(values))
             ood = float(np.clip(max(sparsity, robust_z / 4), 0, 1))
 
-        # OOD never guesses a direction. It only makes the posterior humbler.
+        # OOD never guesses a direction. It shrinks the correction back to the calibrated
+        # baseline and makes the posterior humbler.
+        shift *= 1 - ood
+        errors = np.abs(np.asarray(values) - shift)
+        radius = float(np.quantile(errors, CONFORMAL_QUANTILE, method="higher"))
         sigma = max(est.sigma, radius / 1.2816, est.sigma * (1 + 0.5 * ood))
         adjusted = est.model_copy(
             update={

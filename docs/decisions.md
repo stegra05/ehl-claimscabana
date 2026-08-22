@@ -209,3 +209,158 @@ Append-only log of decisions and why. Date, decision, reason, alternative reject
     -0.26; the median is +0.02. Service moves from +0.15 to +0.22. Widening sigma instead was
     rejected: above `SIGMA_MAX` the charge grid bets on fraud income in the tail and charges
     more, not less (median 1000: sigma 0.5 gives 855, sigma 1.0 gives 1563).
+34. **GPT-5.6 Luna is a fourth blind voice, not a verifier.** After game 17 (net -44k) the
+    losses were median errors in both directions, not the limit rule: replaying all incoming
+    charges against `b = k x median` gets worse for every k above 0.91. A verifier that sees
+    the pricer's answer anchors on it, and two round trips break the latency budget. Luna
+    answers the same prompt without the price table, in parallel, on a lean schema (one
+    eight-word reason per item: output tokens made it 15 to 19 s, the lean schema takes 8 s
+    at reasoning `none`). Voices still running at 15 s are dropped. Rejected: one pricer
+    plus three sequential verifiers.
+35. **Price table as low/high ranges, no median column.** Three Gemini calls with the full
+    table agreed within 5% on 41 of 118 items and were wrong by more than 0.4 in log space
+    on half of them (game 17: 82.8 m2 x 9 EUR = 745 three times, `t >= 1690`). Bench over
+    17 games, leave-one-out calibrated: full table 139k, ranges 145k, no table 148k; with
+    Luna 130k, 164k, 148k. Ranges plus Luna wins raw and calibrated. Rejected: dropping the
+    table (loses the luxury tier on valuables, games 10 and 12).
+36. **Aggregate voices by the median in log space, not the mean.** Four voices with one
+    outlier (Luna on goods, a Gemini voice on an anchored m2 line) need a robust centre.
+37. **Calibration shifts per trade x invoice unit, shrunk towards the trade shift.** Hourly
+    lines are right (residual spread 0.2 around 0) while flat drying rates sit at +0.41,
+    plumbing pieces at +0.42 and drying pieces at -0.43; the per-trade median averaged them
+    to 0. Rejected: unit-rate prompting (the errors are in flat and piece amounts, not in
+    hourly rates).
+38. **Valuables without a stated value get `b = 4 x median` (superseded by decision 54).**
+    Games 10 and 12: t at 5x and
+    3x our median, the 0.91 rule rejected nine fair charges each (19.5k and 6.6k). Over all
+    reviewed valuables items accept-all would have cost 16k against 28k.
+39. **The bench calibrates each variant on its own runs of the other games.** Residuals of
+    the live prompt applied to a different prompt double count what that prompt already
+    fixed (game 10 watch: +0.57 shift on top of a corrected 7000 median made the charge
+    unresolvable).
+## 2026-08-22, measured pricing
+
+Everything below was decided by `c2f/backtest.py`, which settles a candidate `a` and `b`
+against every charge the field actually sent and received over the reviewed games. One change
+at a time, each measured against the shipped policy on its own. What was tested and left alone
+matters as much as what changed.
+
+40. **A settlement harness, and every pricing constant becomes an argmax of it.**
+    `uv run python -m c2f.backtest`. Income is `n a [P(a <= t) + (1 - P(a <= t)) r(a)]` with
+    `P(a <= t)` read off the `t_lo <= t < t_hi` bracket the field proved and `r(a)` the fitted
+    share of reviewers that pays a fraud charge of that size; cost settles every incoming charge
+    against `b`. Two rules keep it honest, both from getting it wrong before: the bounds use the
+    other teams only, so a policy cannot raise its own yardstick, and an item nobody ever charged
+    above is closed at `t_hi = 1.61 t_lo` instead of being credited half the income at any charge
+    (decision 23). Baseline over 27 games: the policy shipped before this work nets -8507 and
+    what we actually submitted nets -61812 (the two differ because the submitted numbers predate
+    several of the rules now in `pricing.py`).
+41. **Below the coverage gate the charge scales with the item: `0.75 * median`, not a flat 175.**
+    `t = 0` there, so the charge is fraud by construction and costs nothing when rejected, and a
+    flat amount is wasted on a 30 EUR item and leaves most of a 2000 EUR one behind. +36878 of
+    income over the 100 reviewed items below the gate, better on 76 of them and worse on 21, and
+    leave-one-game-out picks 0.75 in 23 of 27 folds. The flat 175 survives only where there is
+    nothing to scale, an item the assessment priced at 0. Supersedes decisions 22 and 24.
+42. **Above the gate, charge the calibrated median itself: `1.00 * median`, replacing the Myerson
+    grid.** Myerson maximises fair income over a lognormal belief and is the right derivation on
+    an input we do not have: at the spread our medians actually have (0.73) the revenue curve is
+    flat across a wide band, and the LLM's own sigma moved neither decision. +8448 net over 27
+    games, better in 15 games and worse in 8, median +899 per game, trimmed mean (dropping the two
+    best and two worst games) +833 per game, and leave-one-game-out picks 1.00 in 22 of 27 folds.
+    The single worst game is -20103, where two large items crossed `t`; scoring is total money and
+    we are risk neutral, so the trimmed and median measures decide. The charge is now the whole
+    of `c2f/pricing.charge`; the quadrature grid and the `Opponents` argument are gone.
+
+    Consequence, deliberate: `limit`'s `max(base_limit, own_charge)` clause now binds on every
+    covered item, so `b` lands at the median rather than at 0.91 of it. Worth 1458 EUR of cost.
+    Rejecting a charge we would have sent ourselves was never defensible.
+43. **The floor bid is 250 EUR, decoupled from `UNCOVERED_CHARGE`.** The two shared a constant and
+    no longer share a meaning. Game 11 is the only round where the floor bid ever stood: over its
+    22 items 250 EUR earns 27234 against 21536 for 175, on a plateau running to 500. One game of
+    evidence, so the value sits at the low end of the plateau. The limit stays 0 because with no
+    belief at all, rejecting everything costs 633025 against 902508 for accepting everything.
+
+### Measured and deliberately not changed
+
+44. **Per-trade and per-trade-x-unit calibration beats a single global shift, now that there are
+    27 games.** On 15 games the global shift was better out of sample (leave-one-out rms 0.731
+    against 0.749); on 27 it is worse by 8926 net. The split fits noise only while the groups are
+    small. Decision 37 stands.
+45. **The quantile limit rule stands; a flat multiple is worse.** `b = 0.65 * median` costs 6619
+    more than the shipped rule and `b = 1.00 * median` gains 1458, inside the noise of a curve
+    that spans 3% of total cost. The rule already sits at its optimum, which is why this work went
+    to the income side: our costs are the lowest in the field and our income is the lowest of the
+    top five.
+46. **The valuables `4 x median` limit is worth 25654 EUR.** Dropping it to 1x costs that much;
+    raising it to 6x changes nothing, so 4x already accepts everything the field sends on those
+    items. Decision 38 confirmed.
+47. **Raising the charge coverage gate from 0.5 to 0.7 looked like +5385 and was rejected.**
+    Leave-one-game-out picked 0.7 in 26 of 27 folds, which is what a real effect looks like, but
+    only 10 items sit in the disputed band and the whole gain is two of them straddling a bracket
+    boundary in games 8 and 24. Folds are not independent when a handful of items drive the
+    result. The gate stays at 0.5.
+48. **The uninsured-whole-case rule is neutral (+139) and stays.** So does the `b >= a` clamp,
+    which is worth +1458 at the new charge and 0 at the old one.
+
+### How much of this is real
+
+49. **The headline "+41831 over 27 games" is in-sample and roughly twice the honest number.**
+    Three checks, in increasing severity:
+    - *Sensitivity to the fraud channel.* 60% of the income gain flows through `r(a)`, the fitted
+      share of reviewers that pays a charge above `t`. Setting `q = 0` (nobody ever pays fraud)
+      still leaves the new rule ahead of the old by 16169, and the advantage grows as the field
+      loosens. The change is not a bet on sloppy reviewers.
+    - *Blocked split.* Constants chosen on games 1 to 17 and frozen score **-34907** on games 18
+      to 27, against **-31258** for the shipped Myerson rule. On a genuinely held-out block, a
+      frozen constant loses. Leave-one-game-out hid this: dropping one game of 27 barely moves
+      the fit, so LOO stability (22 of 27 folds) says much less than it appears to.
+    - *Expanding window, which is what production actually does.* Retuning from the games played
+      so far before each round: **-63815 against -84137 for the shipped rule, +20322 over 19
+      games**, better in 12 and worse in 5. That is the number to plan with, about half the
+      in-sample figure.
+
+    Two consequences. The constants are not set-and-forget: `c2f/backtest.py` has to be re-run as
+    games accumulate, and the optima do move (games 1 to 17 want 1.05/0.65, games 18 to 27 want
+    0.85/1.00). And the harness measures *relative* policy differences, not money: its replay of
+    what we submitted reads -61812 where the leaderboard read +6267 at the time, because it only
+    credits income where the field proved a bracket. Deltas are directional; euros are not.
+50. **The worst case is one game at -22014 (game 24).** Charging at the median rather than under
+    it costs most when the estimator is badly wrong on an expensive item: game 24 item 3 had a
+    median of 1100 against a bracket of 240 to 1384. Inherent to the rule and bounded, but it is
+    where the variance lives.
+51. **Every pricing decision here is about 5% of the gap to an oracle that knows `t`** (33324
+    against 764543 over the reviewed games). The estimator is still the whole game; decisions 35
+    to 37 moved more than this PR does.
+
+### Found in review
+
+52. **The coverage gate is read before the stated value, and the ordering is now pinned by a
+    test.** Rewriting `charge` had quietly moved the stated-value branch above the gate, so an
+    item we believed was probably uncovered would have been charged its stated value: 900 EUR on
+    a median of 100, where the old rule sent 175 and the new one intends 75. No reviewed item
+    carries both a stated value and coverage doubt, so the harness could not have caught it and
+    none of the measured numbers move. A stated value says what `t` is *given* coverage; below
+    the gate we believe `t = 0` whatever the papers say, so the fraud bet belongs at our own
+    price level, not nine times it.
+53. **One field model, not two.** `c2f/backtest.py` first shipped its own copy of the maximum
+    likelihood fit that `c2f/accept.py` already had, identical down to the optimiser starts and
+    numerically indistinguishable. It now calls `accept.fit`, and both read the log through
+    `accept.games_path()`, resolved per call so a session that starts before `review_finished()`
+    writes `out/games.jsonl` cannot pin itself to the stale committed one. 67 lines removed and
+    every settled number unchanged, which is what made the duplication safe to delete.
+
+54. **Cap every unstated acceptance limit at 3000 EUR.** Exact replay through game 31 saves
+    48,274.57 EUR with no observed added cost, entirely by containing game 27. Games 1 to 20
+    selected a nearby 2500 EUR cap, which saved 45,396.88 EUR on games 21 to 31. Documented
+    stated values remain exempt. Multi-scenario pricing and interval-censored calibration
+    were implemented for replay but not promoted because both regressed out of sample. The
+    3000 EUR choice itself is retrospective; only the 2500 EUR training choice has a genuine
+    later block. Removing game 27 reduces the exact gain to zero. `b` is a threshold for each
+    opponent charge, not an aggregate spend cap, so several smaller fraud charges can still
+    create much larger loss. The invariant is reapplied after every optional post-processor.
+55. **Retune charge constants only for a material gain, not every moving argmax.** Through
+    game 31 the covered-charge sweep prefers 1.05 x median by 2699 EUR over the shipped 1.00,
+    but the late block is 2666 EUR worse and the nearby optimum already moved from 0.95 after
+    one game. The constant stays at 1.00. The regression test now requires a 5000 EUR gain,
+    matching the materiality standard that rejected the concentrated coverage-gate result in
+    decision 47.

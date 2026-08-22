@@ -19,18 +19,21 @@ from pathlib import Path
 
 import requests
 
-from c2f import api, calibrate, eval_ingest, llm, review, ui
+from c2f import api, calibrate, eval_ingest, llm, plugins, review, scoreboard, ui
 from c2f import assess as assess_mod
 from c2f import case as case_io
 from c2f.assess import assess
 from c2f.extract import extract
 from c2f.models import LineItem, Submission
-from c2f.pricing import UNCOVERED_CHARGE, decide
+from c2f.pricing import FLOOR_CHARGE, decide
 
 CASES = Path("cases/[PUBLIC] EHL Cases/cases")
 OUT = Path("out")
 RUNS = OUT / "runs.jsonl"
 KEY_TIMEOUT_SECONDS = 45
+# Kept clear for decrypt, parse, LLM, price and submit (AGENTS.md: well under 20s, on a 60s
+# window). Off-clock work before a case release must finish this far ahead of it.
+CASE_WINDOW_SECONDS = 60
 
 
 say = ui.say
@@ -49,8 +52,13 @@ class Clock:
 
 
 def provisional_submission(items: list[LineItem]) -> list[Submission]:
-    """A free-upside issuer baseline that preserves exact invoice position identifiers."""
-    return [Submission(position=i.position, charge=UNCOVERED_CHARGE, limit=0.0) for i in items]
+    """A free-upside issuer baseline that preserves exact invoice position identifiers.
+
+    Sent before the assessment, so a failure between here and the final submission costs the
+    difference rather than everything. Game 11 lost 36017 EUR, forty times our net at the time,
+    because 22 items went in at 0/0.
+    """
+    return [Submission(position=i.position, charge=FLOOR_CHARGE, limit=0.0) for i in items]
 
 
 def run_case(game_id: int, dry: bool, local_dir: Path | None = None) -> None:
@@ -79,11 +87,14 @@ def run_case(game_id: int, dry: bool, local_dir: Path | None = None) -> None:
     estimates = assess(case, items)
     clock.step("assessed " + " ".join(f"{c['model']}" for c in llm.calls if c["label"] == "assess"))
     cal = calibrate.calibration()
-    item_desc = {i.position: i.description for i in items}
-    priced = [cal.apply(e, item_desc.get(e.position, "")) for e in estimates]
+    by_pos = {i.position: i for i in items}
+    priced = [cal.apply(e, by_pos.get(e.position)) for e in estimates]
     clock.step("calibrated")
     ui.kv(cal.as_dict())
     subs = decide(priced, cal.spread)
+    subs, plugin_report = plugins.apply(subs, priced)
+    if plugin_report["enabled"]:
+        ui.kv({"plugins": plugin_report})
     submission_path.write_text(json.dumps([s.model_dump() for s in subs]))
     clock.step(f"priced, wrote {submission_path}")
     ui.rule("PRICING", ui.BOLD)
@@ -123,6 +134,7 @@ def run_case(game_id: int, dry: bool, local_dir: Path | None = None) -> None:
         "estimates": [e.model_dump() for e in estimates],
         "priced": [e.model_dump() for e in priced],
         "submission": [s.model_dump() for s in subs],
+        "plugins": plugin_report,
         "provisional_submission": [s.model_dump() for s in provisional],
         "provisional_response": provisional_response,
         "submit_response": response,
@@ -180,6 +192,20 @@ def review_finished() -> None:
                 say(f"review of game {g['id']} failed: {e!r}", ui.YELLOW)
 
 
+def post_game_digest(budget: float) -> None:
+    """Print where the money went and what our acceptance limit cost, after a game is scored.
+
+    Off-clock only: it refetches every completed game and sweeps a grid over every reviewed
+    item, both of which grow with every game played. Never fatal, never called once the next
+    case release is close, and handed a hard `budget` in seconds so a slow endpoint stops it
+    early instead of eating into the submission window.
+    """
+    try:
+        scoreboard.main(deadline=time.monotonic() + budget)
+    except Exception as e:
+        say(f"scoreboard failed: {e!r}", ui.YELLOW)
+
+
 def countdown(seconds: float, label: str) -> None:
     """Sleep until the deadline, printing the remaining time at sensible intervals."""
     deadline = time.monotonic() + seconds
@@ -215,6 +241,11 @@ def play(start_from: int) -> None:
             continue  # long over
         if wait > 120:
             review_finished()
+            # needs the review above to have landed the new game. CASE_WINDOW stays clear for
+            # the pipeline no matter how slow the digest's network work turns out to be.
+            left = (start - datetime.now(UTC)).total_seconds()
+            if left > 90:
+                post_game_digest(left - CASE_WINDOW_SECONDS)
             # Bucket ingestion is deliberately NOT run here: it does unbounded paginated
             # network work (eval_client's per-page timeout is 10s) with no cap, so a backlog
             # could eat into the next game's submission window. Run it off-clock instead:

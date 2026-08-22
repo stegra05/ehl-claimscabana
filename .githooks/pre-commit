@@ -9,6 +9,18 @@ if [ -n "$hits" ]; then
   echo "Blocked: possible secret in commit. Move it to .env (gitignored)." >&2
   echo "$hits" >&2; exit 1
 fi
+# Decrypted case material never enters the repo: the zips, the keys that open them, and the
+# files that come out. out/ and cases/ are gitignored, this catches anything staged from
+# elsewhere or force-added. samples/ is exempt: the tracked sample corpus uses these exact
+# filenames and is committed on purpose, and a guard that blocks real work gets --no-verify'd
+# along with the secret scan above.
+case_pattern='\.zip$|(^|/)(policy|description|invoices?)[^/]*\.(txt|pdf)$|(^|/)(decryption_keys|case_keys)'
+case_hits=$(git diff --cached --name-only | grep -Ev '^samples/' | grep -E "$case_pattern")
+if [ -n "$case_hits" ]; then
+  echo "Blocked: decrypted case material or a case key is staged." >&2
+  echo "$case_hits" >&2; exit 1
+fi
+
 if command -v uv >/dev/null && [ -f pyproject.toml ]; then
   uv run -q ruff check . || exit 1
 fi

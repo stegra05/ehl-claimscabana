@@ -20,9 +20,9 @@ def reviewed(position, description, median, residual, kind="service"):
 
 def test_contexts_correct_opposite_errors_without_global_smearing():
     items = []
-    for position in range(1, 7):
+    for position in range(1, 13):
         items.append(reviewed(position, "ordinary cleaning", 100, -0.4))
-    for position in range(7, 13):
+    for position in range(13, 25):
         items.append(reviewed(position, "valuable painting restoration", 800, 0.7))
     model = RiskModel.fit([{"items": items}])
 
@@ -64,3 +64,23 @@ def test_outlier_only_widens_uncertainty():
     assert adjustment.ood_score > 0.8
     assert adjustment.estimate.sigma > estimate.sigma
 
+
+def test_positive_adjustment_is_capped_and_requires_broad_evidence():
+    sparse = [{"items": [reviewed(i, "ordinary cleaning", 100, 0.8) for i in range(1, 9)]}]
+    enough = [{"items": [reviewed(i, "ordinary cleaning", 100, 0.8) for i in range(1, 17)]}]
+    estimate = Estimate(position=1, p_covered=1, median=100, sigma=0.2)
+    item = LineItem(position=1, description="ordinary cleaning", quantity=1, unit="h")
+
+    assert RiskModel.fit(sparse).adjust(estimate, item).estimate.median <= 100
+    assert RiskModel.fit(enough).adjust(estimate, item).estimate.median <= 110
+
+
+def test_contextual_model_learns_only_residual_after_baseline():
+    items = [reviewed(i, "ordinary cleaning", 100, 0.2) for i in range(1, 17)]
+    baseline = __import__("c2f.calibrate", fromlist=["Calibration"]).Calibration({"service": 0.2})
+    estimate = Estimate(position=1, p_covered=1, median=100, sigma=0.2)
+    item = LineItem(position=1, description="ordinary cleaning", quantity=1, unit="h")
+
+    adjustment = RiskModel.fit([{"items": items}], baseline).adjust(estimate, item)
+    assert adjustment.shift == 0
+    assert adjustment.estimate.median == 100

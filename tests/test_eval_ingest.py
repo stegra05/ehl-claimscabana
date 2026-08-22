@@ -1,5 +1,6 @@
 import json
 import math
+from pathlib import Path
 
 import pytest
 
@@ -349,9 +350,11 @@ def test_record_submission_writes_bucket_id_and_our_a_b(tmp_path):
     assert row2.our_a == 0.0
 
 
-def test_default_paths_are_under_out_eval():
-    """Not exercising open_stores() itself here -- calling it for real would create
-    out/eval/*.csv as a side effect. Just check the constants it's built from."""
+def test_default_paths_are_under_tracked_state_eval():
+    """state/eval is tracked so learned state travels between machines; out/ is scratch and
+    gitignored. Not exercising open_stores() itself here -- calling it for real would create
+    the CSVs as a side effect. Just check the constants it's built from."""
+    assert eval_ingest.OUT == Path("state/eval")
     assert eval_ingest.ITEMS_PATH == eval_ingest.OUT / "items.csv"
     assert eval_ingest.BUCKETS_PATH == eval_ingest.OUT / "buckets.csv"
     assert eval_ingest.TXN_LOG_PATH == eval_ingest.OUT / "transactions.csv"
@@ -432,3 +435,30 @@ def test_open_stores_uses_given_paths(tmp_path):
     assert item_store.path == tmp_path / "items.csv"
     assert bucket_store.path == tmp_path / "buckets.csv"
     assert txn_log.path == tmp_path / "transactions.csv"
+
+
+def test_production_ingest_hits_the_live_endpoint(tmp_path, monkeypatch):
+    """The hardcoded rows in c2f/bucket_estimator.py's demo block and tests/fixtures are
+    replay material only. With dry_run left at its default, ingest_game must reach the
+    leaderboard endpoint for the real game id, our team, page 1."""
+    seen = []
+
+    class FakeResponse:
+        status_code = 200
+
+        def json(self):
+            return {"items": [], "page": 1, "page_size": 100, "total": 0, "total_pages": 1}
+
+    def spy(url, **kwargs):
+        seen.append((url, kwargs.get("params")))
+        return FakeResponse()
+
+    monkeypatch.setattr(eval_ingest.eval_client.requests, "get", spy)
+    item_store, bucket_store, txn_log = make_stores(tmp_path)
+
+    ingest_game(2, item_store, bucket_store, txn_log, ingested_path=tmp_path / "ingested.json")
+
+    assert len(seen) == 1
+    url, params = seen[0]
+    assert url.endswith("/leaderboard/api/transactions")
+    assert params == {"game_id": 2, "team": "Codacabana", "page": 1, "page_size": 100}

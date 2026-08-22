@@ -1,15 +1,25 @@
 import json
 import math
 from collections import defaultdict
+from pathlib import Path
 
 SP = "out"
-raw = json.load(open(f"{SP}/raw_games_1-5.json"))
+DATA = Path(__file__).resolve().parent.parent / "data"
+raw_file = (
+    Path(f"{SP}/raw_games.json")
+    if Path(f"{SP}/raw_games.json").exists()
+    else Path(f"{SP}/raw_games_1-5.json")
+)
+raw = json.load(raw_file.open()) if raw_file.exists() else {}
 US = "Codacabana"
+runs_file = Path("out/runs.jsonl") if Path("out/runs.jsonl").exists() else DATA / "runs.jsonl"
 runs = {}
-for line in open("out/runs.jsonl"):
-    r = json.loads(line)
-    if "estimates" in r:
-        runs[r["game_id"]] = r
+if runs_file.exists():
+    for line in runs_file.read_text().splitlines():
+        if line.strip():
+            r = json.loads(line)
+            if "estimates" in r:
+                runs[r["game_id"]] = r
 
 
 def charges(rows, team):

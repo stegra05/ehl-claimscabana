@@ -15,17 +15,23 @@ from pathlib import Path
 import numpy as np
 from scipy.stats import t as student_t
 
-from c2f import calibrate, monte_carlo, pricing
+from c2f import calibrate, monte_carlo, pricing, reviewer_feedback
 from c2f.models import Estimate, LineItem, Submission
 from c2f.risk import RiskModel
 
-GAMES = Path("out/games.jsonl")
+LIVE_GAMES = Path("out/games.jsonl")
+REVIEWED_GAMES = Path("data/games.jsonl")
 MIN_TRAIN_GAMES = 3
 MIN_EVAL_GAMES = 4
 MIN_EVAL_ITEMS = 20
 MIN_WIN_RATE = 0.6
+MIN_ACTIVATIONS = 4
 CONFIDENCE = 0.8
 MAX_RELATIVE_DRAWDOWN = 0.25
+MAX_CHARGE_UPLIFT = 0.10
+MIN_CHARGE_RATIO = 0.70
+MAX_LIMIT_UPLIFT = 0.0
+MIN_LIMIT_RATIO = 0.80
 
 
 @dataclass(frozen=True)
@@ -33,14 +39,18 @@ class Gate:
     promoted: bool
     games: int
     items: int
+    activations: int
     mean_gain: float
     lower_confidence_gain: float
     win_rate: float
+    activation_win_rate: float
     worst_gain: float
     reason: str
 
 
-def load_history(path: Path = GAMES) -> list[dict]:
+def load_history(path: Path | None = None) -> list[dict]:
+    if path is None:
+        path = LIVE_GAMES if LIVE_GAMES.exists() else REVIEWED_GAMES
     if not path.exists():
         return []
     games = []
@@ -52,27 +62,6 @@ def load_history(path: Path = GAMES) -> list[dict]:
         except (json.JSONDecodeError, TypeError):
             continue
     return sorted(games, key=lambda game: game["game_id"])
-
-
-def _calibration(games: list[dict]) -> calibrate.Calibration:
-    groups: dict[str, list[float]] = {}
-    for game in games:
-        for item in game.get("items", []):
-            residual = calibrate.residual(item)
-            if residual is not None:
-                groups.setdefault(item.get("kind") or "service", []).append(residual)
-    shifts = {
-        kind: float(np.clip(statistics.median(values), -calibrate.MAX_SHIFT, calibrate.MAX_SHIFT))
-        for kind, values in groups.items()
-        if len(values) >= calibrate.MIN_ITEMS
-    }
-    centred = [value - shifts.get(kind, 0.0) for kind, values in groups.items() for value in values]
-    spread = (
-        math.sqrt(sum(value * value for value in centred) / len(centred))
-        if centred
-        else pricing.DEFAULT_SPREAD
-    )
-    return calibrate.Calibration(shifts, spread)
 
 
 def _inputs(game: dict) -> tuple[list[Estimate], list[LineItem]]:
@@ -88,14 +77,16 @@ def _inputs(game: dict) -> tuple[list[Estimate], list[LineItem]]:
                 sigma=row["sigma"],
                 stated_value=row.get("stated_value"),
                 kind=row.get("kind") or "service",
+                trade=row.get("trade") or "",
+                reasoning=row.get("reasoning") or "",
             )
         )
         items.append(
             LineItem(
                 position=row["position"],
                 description=row.get("description") or "",
-                quantity=1,
-                unit="",
+                quantity=row.get("quantity") or 1,
+                unit=row.get("unit") or "",
             )
         )
     return estimates, items
@@ -104,30 +95,73 @@ def _inputs(game: dict) -> tuple[list[Estimate], list[LineItem]]:
 def candidates(
     raw: list[Estimate], items: list[LineItem], cal: calibrate.Calibration, history: list[dict]
 ) -> tuple[list[Submission], dict[str, list[Submission]]]:
-    baseline_estimates = [cal.apply(estimate) for estimate in raw]
-    baseline = pricing.decide(baseline_estimates, cal.spread)
-    risk = RiskModel.fit(history)
     by_item = {item.position: item for item in items}
-    contextual = [risk.adjust(estimate, by_item[estimate.position]).estimate for estimate in raw]
-    alternatives = {
+    baseline_estimates = [cal.apply(estimate, by_item[estimate.position]) for estimate in raw]
+    baseline = pricing.decide(baseline_estimates, cal.spread)
+    risk = RiskModel.fit(history, cal)
+    contextual = [
+        risk.adjust(estimate, by_item[estimate.position]).estimate
+        for estimate in baseline_estimates
+    ]
+    raw_alternatives = {
         "contextual": pricing.decide(contextual, cal.spread),
         "robust_mc": monte_carlo.decide_robust(baseline_estimates, spread=cal.spread),
         "contextual_robust": monte_carlo.decide_robust(contextual, spread=cal.spread),
     }
+    alternatives = {
+        name: safety_envelope(baseline, submissions)
+        for name, submissions in raw_alternatives.items()
+    }
+    alternatives["adaptive_review"] = reviewer_feedback.apply(baseline, baseline_estimates, history)
     return baseline, alternatives
 
 
+def safety_envelope(baseline: list[Submission], candidate: list[Submission]) -> list[Submission]:
+    """Bound a research policy around the production policy before scoring it.
+
+    A model with little history cannot create exposure where production chose zero, raise a
+    reviewer limit, or aggressively reprice an item. The gate still decides whether the
+    bounded candidate has earned promotion.
+    """
+    candidate_by_position = {submission.position: submission for submission in candidate}
+    out = []
+    for base in baseline:
+        proposed = candidate_by_position.get(base.position, base)
+        if base.charge > 0:
+            charge = float(
+                np.clip(
+                    proposed.charge,
+                    base.charge * MIN_CHARGE_RATIO,
+                    base.charge * (1 + MAX_CHARGE_UPLIFT),
+                )
+            )
+        else:
+            charge = 0.0
+        if base.limit > 0:
+            limit = float(
+                np.clip(
+                    proposed.limit,
+                    base.limit * MIN_LIMIT_RATIO,
+                    base.limit * (1 + MAX_LIMIT_UPLIFT),
+                )
+            )
+        else:
+            limit = 0.0
+        out.append(
+            Submission(position=base.position, charge=round(charge, 2), limit=round(limit, 2))
+        )
+    return out
+
+
 def _p_fair(item: dict, charge: float) -> float:
+    """Lower-bound probability used by the promotion gate.
+
+    The leaderboard identifies an interval for t, not a distribution inside that interval.
+    A charge no greater than t_lo is proven fair. Anything above it receives no issuer credit;
+    interpolating toward t_hi made aggressive prices look better without evidence.
+    """
     lo = item.get("t_lo") or 0.0
-    hi = item.get("t_hi")
-    if charge <= 0 or lo <= 0:
-        return 0.0
-    if charge <= lo:
-        return 1.0
-    upper = hi or lo * 2.0
-    if charge >= upper:
-        return 0.0
-    return 1 - math.log(charge / lo) / math.log(upper / lo)
+    return float(0 < charge <= lo)
 
 
 def score(game: dict, submissions: list[Submission]) -> float:
@@ -151,31 +185,61 @@ def score(game: dict, submissions: list[Submission]) -> float:
     return income - cost
 
 
-def gate(values: list[float], items: int, baseline_scores: list[float]) -> Gate:
+def gate(
+    values: list[float],
+    items: int,
+    baseline_scores: list[float],
+    active: list[bool] | None = None,
+) -> Gate:
+    active_flags = active or [True] * len(values)
+    active_values = [value for value, changed in zip(values, active_flags, strict=True) if changed]
     if len(values) < MIN_EVAL_GAMES or items < MIN_EVAL_ITEMS:
-        return Gate(False, len(values), items, 0.0, 0.0, 0.0, 0.0, "insufficient_history")
+        return Gate(
+            False,
+            len(values),
+            items,
+            len(active_values),
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            "insufficient_history",
+        )
     array = np.asarray(values, dtype=float)
     mean = float(array.mean())
     se = float(array.std(ddof=1) / math.sqrt(len(array)))
     lower = mean - float(student_t.ppf(CONFIDENCE, len(array) - 1)) * se
     win_rate = float((array > 0).mean())
+    activation_win_rate = (
+        float((np.asarray(active_values, dtype=float) > 0).mean()) if active_values else 0.0
+    )
     scale = statistics.median(abs(value) for value in baseline_scores) if baseline_scores else 0
     drawdown_ok = float(array.min()) >= -(MAX_RELATIVE_DRAWDOWN * scale + 100)
-    promoted = lower > 0 and win_rate >= MIN_WIN_RATE and drawdown_ok
+    enough_activations = len(active_values) >= MIN_ACTIVATIONS
+    promoted = (
+        lower > 0 and activation_win_rate >= MIN_WIN_RATE and drawdown_ok and enough_activations
+    )
+    reason = "promoted" if promoted else "no_reliable_gain"
+    if not enough_activations:
+        reason = "insufficient_activations"
     return Gate(
         promoted=promoted,
         games=len(values),
         items=items,
+        activations=len(active_values),
         mean_gain=round(mean, 2),
         lower_confidence_gain=round(lower, 2),
         win_rate=round(win_rate, 3),
+        activation_win_rate=round(activation_win_rate, 3),
         worst_gain=round(float(array.min()), 2),
-        reason="promoted" if promoted else "no_reliable_gain",
+        reason=reason,
     )
 
 
 def evaluate(history: list[dict]) -> dict[str, Gate]:
     gains: dict[str, list[float]] = {}
+    active: dict[str, list[bool]] = {}
     item_counts: dict[str, int] = {}
     baseline_scores: list[float] = []
     for index in range(MIN_TRAIN_GAMES, len(history)):
@@ -183,15 +247,21 @@ def evaluate(history: list[dict]) -> dict[str, Gate]:
         raw, items = _inputs(game)
         if not raw:
             continue
-        baseline, alternatives = candidates(raw, items, _calibration(train), train)
+        baseline, alternatives = candidates(raw, items, calibrate.calibration(games=train), train)
         baseline_score = score(game, baseline)
         baseline_scores.append(baseline_score)
         for name, submissions in alternatives.items():
             gains.setdefault(name, []).append(score(game, submissions) - baseline_score)
+            active.setdefault(name, []).append(submissions != baseline)
             item_counts[name] = item_counts.get(name, 0) + len(raw)
     return {
-        name: gate(gains.get(name, []), item_counts.get(name, 0), baseline_scores)
-        for name in ("contextual", "robust_mc", "contextual_robust")
+        name: gate(
+            gains.get(name, []),
+            item_counts.get(name, 0),
+            baseline_scores,
+            active.get(name, []),
+        )
+        for name in ("contextual", "robust_mc", "contextual_robust", "adaptive_review")
     }
 
 

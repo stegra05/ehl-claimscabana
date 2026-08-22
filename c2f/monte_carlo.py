@@ -147,14 +147,10 @@ def _robust_draws(
     )
     true_t = np.where(covered, conditional_t, 0.0)
     charge_covered = np.logical_xor(covered, u[:, 2] < opp.coverage_error)
-    opponent_charge = conditional_t * np.exp(
-        opp.charge_bias + opp.charge_sigma * norm.ppf(u[:, 3])
-    )
+    opponent_charge = conditional_t * np.exp(opp.charge_bias + opp.charge_sigma * norm.ppf(u[:, 3]))
     opponent_charge = np.where(charge_covered, opponent_charge, 0.0)
     limit_covered = np.logical_xor(covered, u[:, 4] < opp.coverage_error)
-    opponent_limit = conditional_t * np.exp(
-        opp.limit_bias + opp.limit_sigma * norm.ppf(u[:, 5])
-    )
+    opponent_limit = conditional_t * np.exp(opp.limit_bias + opp.limit_sigma * norm.ppf(u[:, 5]))
     opponent_limit = np.where(limit_covered, opponent_limit, 0.0)
     return true_t, opponent_charge, opponent_limit
 
