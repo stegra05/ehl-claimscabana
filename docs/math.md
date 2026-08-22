@@ -44,9 +44,9 @@ Two facts the derivation does not contain, and which move the answer:
   fraud, and rejected fraud costs the issuer nothing. Charging 0 there is the most expensive
   habit available: +36878 of income over the 100 reviewed items below the gate simply from
   scaling the charge with the item instead of sending a flat 175 EUR.
-- **A charge above `t` is not lost.** About 40% of the field has a limit that clears the item's
-  price level (section 2 below), which is why the measured optimum sits at the median rather than
-  at the 0.78 the fair-only rule gives.
+- **A charge above `t` is not lost.** About a quarter of the field pays a charge at the item's
+  own price level (26%, the fitted `r(a)` later in this section), which is why the measured
+  optimum sits at the median rather than at the 0.78 the fair-only rule gives.
 
 Expected income per opponent with limit `b_j`:
 
@@ -79,19 +79,26 @@ The real field does not. Over games 1 to 6 the 199 fraud charges of all teams we
 fits what the field pays for a charge `a` above `t`, against the item's plausible value `m`:
 
 ```
-r(a) = q * Phi((bias - log(a / m)) / sd)      q = 0.32, bias = +0.40, sd = 0.96
+r(a) = q * Phi((bias - log(a / m)) / sd)      q = 0.42, bias = +0.25, sd = 0.85
 ```
 
-so 21% pay at the price level, 16% at 1.5x, 5% at 4x. Two uses follow. It settles fraud
-income in the benchmark, which used to score every charge above `t` as worthless. And it is
-why an item we believe is uncovered is charged at all: rejected fraud costs the issuer
-nothing, so the expected income is `a r(a) > 0` for any plausible `a`.
+so 26% pay at the price level, 18% at 1.5x, 4% at 4x, over the 27 reviewed games (it was
+q = 0.32 over the first six; the field keeps loosening). Two uses follow. It settles fraud
+income in the benchmark and in `c2f/backtest.py`, which used to score every charge above `t`
+as worthless. And it is why an item we believe is uncovered is charged at all: rejected fraud
+costs the issuer nothing, so the expected income is `a r(a) > 0` for any plausible `a`.
 
-What it does not do is set the charge. Scaling `a` to `m` when `m` is our own calibrated
-median stacks the calibration shift on top of the fraud incentive and pushes fair items over
-`t`: on game 8 that turned 11 fraud charges into 19 and cost about 5700 net. The shipped rule
-keeps the fair-only optimum above the coverage gate and a flat 130 EUR below it
-(docs/bench.md, decision 24).
+What it does not do is set the charge directly. Feeding `r(a)` into a per-item optimiser was
+tried and reverted: scaling `a` to `m` stacks the calibration shift on top of the fraud
+incentive and pushes fair items over `t`, which on game 8 turned 11 fraud charges into 19 and
+cost about 5700 net (docs/bench.md, decision 24).
+
+**That result is superseded, and it is worth being precise about why.** Decision 24 measured a
+rule that read `r(a)` per item and let it push the charge *above* the median. The shipped rule
+does not: it charges the median itself above the gate and 0.75 of it below, so the fraud
+incentive never moves the charge and the game-8 failure mode cannot recur. What the 27-game
+settlement adds is that the *level* was too low, not that the direction was wrong. Decisions 41
+and 42 carry the measurement; decision 49 carries how much of it survives out of sample.
 
 ## 3. Insurer: choose `b`
 

@@ -36,6 +36,15 @@ def test_covered_items_are_charged_what_we_think_they_are_worth():
     assert charge(uncovered) < charge(covered)
 
 
+def test_coverage_doubt_outranks_a_stated_value():
+    """A stated value says what t is *given coverage*. Below the gate we believe t = 0 whatever
+    the papers say, so the fraud bet stays at our own price level instead of nine times it."""
+    doubted = Estimate(position=1, p_covered=0.2, median=100.0, sigma=0.2, stated_value=900.0)
+    assert charge(doubted) == UNCOVERED_CHARGE_MULT * 100.0
+    covered = Estimate(position=1, p_covered=0.9, median=100.0, sigma=0.2, stated_value=900.0)
+    assert charge(covered) == 900.0
+
+
 def test_charge_ignores_the_per_item_spread():
     """The LLM's own sigma moved neither decision on any reviewed game, so the rule does not
     read it. Keeping it would reintroduce the per-item Myerson grid this replaced."""

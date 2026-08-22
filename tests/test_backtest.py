@@ -8,7 +8,7 @@ import json
 
 import pytest
 
-from c2f import backtest, pricing
+from c2f import accept, backtest, pricing
 from c2f.models import Estimate
 
 
@@ -28,7 +28,7 @@ def make(t_lo=100.0, t_hi=200.0, incoming=(), opponents=16, median=100.0):
     )
 
 
-NO_PAYERS = backtest.Field(0.0, 0.0, 1.0)
+NO_PAYERS = accept.Field(0.0, 0.0, 1.0)
 
 
 def test_a_charge_under_the_proven_fair_value_is_paid_by_everyone():
@@ -38,7 +38,7 @@ def test_a_charge_under_the_proven_fair_value_is_paid_by_everyone():
 def test_a_charge_over_the_proven_fraud_bound_is_worth_only_what_the_field_pays():
     item = make()
     assert backtest.income(200.0, item, NO_PAYERS) == 0.0
-    generous = backtest.Field(q=0.5, bias=10.0, sd=0.1)  # everyone pays anything
+    generous = accept.Field(q=0.5, bias=10.0, sd=0.1)  # everyone pays anything
     assert backtest.income(200.0, item, generous) == pytest.approx(0.5 * 16 * 200.0)
 
 
@@ -98,7 +98,7 @@ def test_bounds_ignore_our_own_charge(tmp_path, monkeypatch):
     }
     path = tmp_path / "games.jsonl"
     path.write_text(json.dumps(record) + "\n")
-    monkeypatch.setattr(backtest, "GAMES", path)
+    monkeypatch.setattr(accept, "games_path", lambda: path)
     item = backtest.load()[0]
     assert item.t_lo == 100.0  # ours dropped
     assert item.t_hi == 400.0

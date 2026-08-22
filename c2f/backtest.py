@@ -7,9 +7,10 @@ candidate `a` and `b` can be scored against the real opposition instead of a sim
   cost     per incoming charge x: x when x <= b, 1.5x when x > b and x was fair, else 0
 
 `P(a <= t)` comes from the bracket the field proved, log-linear between the bounds. `r(a)` is
-the share of reviewers that pays a fraud charge of that size, fitted on the other games: a
-charge above `t` is not worthless, roughly a fifth of the field pays it, and scoring it 0 makes
-a sweep prefer arbitrarily large charges.
+the share of reviewers that pays a fraud charge of that size, fitted on the other games by
+`c2f/accept.py` (the same model `c2f/bench.py` settles with, so the two cannot disagree): a
+charge above `t` is not worthless, about a quarter of the field pays one at the price level,
+and scoring it 0 makes a sweep prefer arbitrarily large charges.
 
 Two rules keep the numbers honest, both learned by getting them wrong:
   - bounds come from the other teams only, so a policy cannot move its own yardstick;
@@ -24,24 +25,13 @@ import argparse
 import json
 import math
 from dataclasses import dataclass
-from functools import cache
-from pathlib import Path
 
-import numpy as np
-from scipy.optimize import minimize
-from scipy.stats import norm
-
-from c2f import calibrate, pricing
+from c2f import accept, calibrate, pricing
 from c2f.models import Estimate, LineItem, Submission
 
-DATA = Path(__file__).resolve().parent.parent / "data"
-GAMES = Path("out/games.jsonl") if Path("out/games.jsonl").exists() else DATA / "games.jsonl"
 # Ratio between the two bounds on the items where both are known, geometric mean over the
 # reviewed games. Closes the bracket on items nobody ever charged above.
 HI_RATIO = 1.61
-MIN_FRAUD_CHARGES = 20
-DEFAULT_FIELD = (0.20, 0.0, 0.8)  # cautious prior: a fifth of the field pays at price level
-FIELD_STARTS = ((0.2, 0.0, 0.6), (0.3, 0.4, 1.0), (0.5, -0.2, 0.3))
 
 
 @dataclass
@@ -69,7 +59,7 @@ class Item:
 
 def load(games: list[int] | None = None) -> list[Item]:
     rows: list[Item] = []
-    for line in GAMES.read_text().splitlines():
+    for line in accept.games_path().read_text().splitlines():
         game = json.loads(line)
         if games and game["game_id"] not in games:
             continue
@@ -116,63 +106,6 @@ def load(games: list[int] | None = None) -> list[Item]:
     return rows
 
 
-class Field:
-    """How much of a charge above `t` the field pays, relative to the item's price level."""
-
-    def __init__(self, q: float, bias: float, sd: float) -> None:
-        self.q, self.bias, self.sd = q, bias, sd
-
-    def rate(self, charge: float, anchor: float) -> float:
-        if charge <= 0 or anchor <= 0:
-            return 0.0
-        return float(self.q * norm.sf(math.log(charge / anchor), loc=self.bias, scale=self.sd))
-
-    def as_dict(self) -> dict:
-        return {"q": round(self.q, 3), "bias": round(self.bias, 3), "sd": round(self.sd, 3)}
-
-
-def fit_field(exclude_game: int | None = None) -> Field:
-    """Maximum likelihood over every fraud charge of every team, binomial over the reviewers.
-
-    Cached against the log's mtime: a sweep refits this per game per candidate policy.
-    """
-    stamp = GAMES.stat().st_mtime_ns if GAMES.exists() else 0
-    return _fit_field(exclude_game, str(GAMES), stamp)
-
-
-@cache
-def _fit_field(exclude_game: int | None, _path: str, _stamp: int) -> Field:
-    charges, accepted, reviewers = [], [], []
-    for line in GAMES.read_text().splitlines():
-        game = json.loads(line)
-        if game["game_id"] == exclude_game:
-            continue
-        level: dict[str, list[float]] = {}
-        for record in game["teams"].values():
-            for position, it in record["items"].items():
-                if it["a"]:
-                    level.setdefault(position, []).append(it["a"])
-        for record in game["teams"].values():
-            for position, it in record["items"].items():
-                if it["verdict"] == "fraud" and it["a"]:
-                    charges.append(math.log(it["a"] / float(np.median(level[position]))))
-                    accepted.append(len(it["accepted_by"]))
-                    reviewers.append(game["n_opp"])
-    if len(charges) < MIN_FRAUD_CHARGES:
-        return Field(*DEFAULT_FIELD)
-    x, k, n = np.array(charges), np.array(accepted, float), np.array(reviewers, float)
-
-    def nll(par: np.ndarray) -> float:
-        q, bias, sd = par
-        if not (0.01 < q < 0.95 and 0.05 < sd < 3.0):
-            return 1e9
-        p = np.clip(q * norm.sf(x, loc=bias, scale=sd), 1e-6, 1 - 1e-6)
-        return float(-(k * np.log(p) + (n - k) * np.log(1 - p)).sum())
-
-    best = min((minimize(nll, s, method="Nelder-Mead") for s in FIELD_STARTS), key=lambda r: r.fun)
-    return Field(*best.x)
-
-
 def p_fair(charge: float, item: Item) -> float:
     lo, hi = item.bracket
     if charge <= 0:
@@ -186,7 +119,7 @@ def p_fair(charge: float, item: Item) -> float:
     return 1.0 - math.log(charge / lo) / math.log(hi / lo)
 
 
-def income(charge: float, item: Item, field: Field) -> float:
+def income(charge: float, item: Item, field: accept.Field) -> float:
     if charge <= 0:
         return 0.0
     fair = p_fair(charge, item)
@@ -226,17 +159,17 @@ def shipped(items: list[Item], cal: calibrate.Calibration) -> dict[int, Submissi
     return by_position
 
 
-def evaluate(rows: list[Item], policy=None, walk_forward: bool = True) -> dict:
-    """Net money of a policy. With walk_forward, each game is priced by a calibration and a
-    field model fitted only on the other games.
+def evaluate(rows: list[Item], policy=None) -> dict:
+    """Net money of a policy, walked forward: each game is priced by a calibration and a field
+    model fitted only on the other games.
 
     `policy` maps (Item, Calibration) to (a, b). None means the shipped `pricing.decide`.
     """
     income_total = cost_total = 0.0
     per_game: dict[int, float] = {}
     for game in sorted({r.game for r in rows}):
-        cal = calibrate.calibration(exclude_game=game if walk_forward else None)
-        field = fit_field(exclude_game=game if walk_forward else None)
+        cal = calibrate.calibration(exclude_game=game)
+        field = accept.fit(exclude_game=game)
         here = [r for r in rows if r.game == game]
         default = shipped(here, cal) if policy is None else {}
         for item in here:
@@ -259,13 +192,13 @@ def evaluate(rows: list[Item], policy=None, walk_forward: bool = True) -> dict:
 
 def replay(rows: list[Item]) -> dict:
     """What the numbers we actually sent earned, settled the same way."""
-    field = fit_field()
+    field = accept.fit()
     got = sum(income(r.submitted[0], r, field) for r in rows)
     paid = sum(cost(r.submitted[1], r) for r in rows)
     return {"income": got, "cost": paid, "net": got - paid}
 
 
-def report(rows: list[Item], label: str, result: dict, base: dict | None = None) -> None:
+def report(label: str, result: dict, base: dict | None = None) -> None:
     delta = f"{result['net'] - base['net']:>+11.0f}" if base else " " * 11
     print(
         f"{label:<40}{result['income']:>11.0f}{result['cost']:>11.0f}{result['net']:>11.0f}{delta}"
@@ -277,21 +210,21 @@ def main() -> None:
     parser.add_argument("--games", type=int, nargs="*")
     args = parser.parse_args()
     rows = load(args.games)
-    field = fit_field()
-    print(f"{len(rows)} items over {len({r.game for r in rows})} games, log {GAMES}")
+    field = accept.fit()
+    print(f"{len(rows)} items over {len({r.game for r in rows})} games, log {accept.games_path()}")
     print(f"calibration {calibrate.calibration().as_dict()}")
     print(f"field       {field.as_dict()}\n")
     print(f"{'policy':<40}{'income':>11}{'cost':>11}{'net':>11}{'vs live':>11}")
     base = replay(rows)
-    report(rows, "replay of what we submitted", base)
-    report(rows, "submit nothing", evaluate(rows, lambda i, c: (0.0, 0.0)), base)
+    report("replay of what we submitted", base)
+    report("submit nothing", evaluate(rows, lambda i, c: (0.0, 0.0)), base)
     oracle = {
         "income": sum(income(r.t_lo, r, field) for r in rows),
         "cost": sum(cost(r.t_lo, r) for r in rows),
     }
     oracle["net"] = oracle["income"] - oracle["cost"]
-    report(rows, "oracle: a = b = t_lo", oracle, base)
-    report(rows, "shipped policy (walk forward)", evaluate(rows), base)
+    report("oracle: a = b = t_lo", oracle, base)
+    report("shipped policy (walk forward)", evaluate(rows), base)
 
 
 if __name__ == "__main__":

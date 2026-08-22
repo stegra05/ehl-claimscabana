@@ -11,7 +11,7 @@ their limit b). In log space:
                      by matching the observed acceptance rate of our charges at their
                      residual level (probit), keeping limit_sigma at the charge_sigma.
 
-Exponential forgetting over games (docs/math.md section 5) so adapting opponents are tracked.
+Exponential forgetting over games (docs/math.md section 6) so adapting opponents are tracked.
 """
 
 import json
@@ -24,7 +24,9 @@ from scipy.stats import norm
 
 from c2f import api, calibrate, hmm
 from c2f.models import Opponents
-from c2f.pricing import DEFAULT_OPPONENTS
+
+# The cautious prior the fit falls back to when a team has too little evidence.
+DEFAULT_OPPONENTS = Opponents()
 
 DATA = Path(__file__).resolve().parent.parent / "data"
 RUNS = Path("out/runs.jsonl") if Path("out/runs.jsonl").exists() else DATA / "runs.jsonl"

@@ -6,7 +6,7 @@ Derivations and numbers in docs/math.md.
 import numpy as np
 from scipy.stats import norm
 
-from c2f.models import Estimate, Opponents, Submission
+from c2f.models import Estimate, Submission
 
 # Reject when P(t >= a | a) < 2/3: wrongful rejection costs 0.5a extra, accepting fraud costs a.
 REJECT_BELOW = 2 / 3
@@ -21,7 +21,7 @@ CHARGE_MIN_P_COVERED = 0.5
 # Below the gate the charge scales with the item instead of being a flat 175 EUR. A flat amount
 # is wasted on a 30 EUR item and leaves most of a 2000 EUR one behind. Over the 100 reviewed
 # items below the gate this is +36878 of income, better on 76 of them and worse on 21, and
-# leave-one-game-out picks 0.75 in 23 of 27 folds (c2f/backtest.py, docs/decisions.md 34).
+# leave-one-game-out picks 0.75 in 23 of 27 folds (c2f/backtest.py, docs/decisions.md 41).
 UNCOVERED_CHARGE_MULT = 0.75
 # Only for an item the assessment priced at 0: there is nothing to scale, so the old flat
 # charge stays as the fallback.
@@ -50,7 +50,6 @@ VALUABLES_LIMIT_MULT = 4.0
 # 175 it used to send, on a plateau that runs from 250 to 500. One game of evidence, so the
 # value sits at the low end of that plateau.
 FLOOR_CHARGE = 250.0
-DEFAULT_OPPONENTS = Opponents()  # kept for c2f/fit.py, the offline opponent fit
 
 
 def charge(est: Estimate, uninsured_case: bool = False) -> float:
@@ -66,6 +65,9 @@ def charge(est: Estimate, uninsured_case: bool = False) -> float:
     fallback) because t = 0 for all items and there is zero risk of turning fair payouts into
     fraud.
 
+    The gate is read first, so a stated value only sets the charge above it. No reviewed item
+    carries both a stated value and coverage doubt, so this branch is reasoned, not measured.
+
     Both multiples are the argmax of settled net money over every reviewed game
     (`uv run python -m c2f.backtest`), not a model. The Myerson grid this replaces optimises
     fair income over a lognormal belief, which is correct given a per-item spread we do not
@@ -80,12 +82,14 @@ def charge(est: Estimate, uninsured_case: bool = False) -> float:
 
     if est.median <= 0:
         return UNCOVERED_CHARGE if est.p_covered < CHARGE_MIN_P_COVERED else 0.0
+    # The gate is decided before the stated value, as it always was. A stated value is a
+    # statement about t given coverage; below the gate we believe t = 0 whatever the papers
+    # say, and the fraud bet belongs at our own price level, not at a figure nine times it.
+    if est.p_covered < CHARGE_MIN_P_COVERED:
+        return round(UNCOVERED_CHARGE_MULT * est.median, 2)
     if est.stated_value:
         return round(est.stated_value, 2)
-    multiple = (
-        COVERED_CHARGE_MULT if est.p_covered >= CHARGE_MIN_P_COVERED else UNCOVERED_CHARGE_MULT
-    )
-    return round(multiple * est.median, 2)
+    return round(COVERED_CHARGE_MULT * est.median, 2)
 
 
 def limit(

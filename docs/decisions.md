@@ -252,8 +252,9 @@ matters as much as what changed.
     against `b`. Two rules keep it honest, both from getting it wrong before: the bounds use the
     other teams only, so a policy cannot raise its own yardstick, and an item nobody ever charged
     above is closed at `t_hi = 1.61 t_lo` instead of being credited half the income at any charge
-    (decision 23). Baseline over 27 games: the shipped policy nets -8507 where what we actually
-    submitted nets -61812.
+    (decision 23). Baseline over 27 games: the policy shipped before this work nets -8507 and
+    what we actually submitted nets -61812 (the two differ because the submitted numbers predate
+    several of the rules now in `pricing.py`).
 41. **Below the coverage gate the charge scales with the item: `0.75 * median`, not a flat 175.**
     `t = 0` there, so the charge is fraud by construction and costs nothing when rejected, and a
     flat amount is wasted on a 30 EUR item and leaves most of a 2000 EUR one behind. +36878 of
@@ -330,3 +331,20 @@ matters as much as what changed.
 51. **Every pricing decision here is about 5% of the gap to an oracle that knows `t`** (33324
     against 764543 over the reviewed games). The estimator is still the whole game; decisions 35
     to 37 moved more than this PR does.
+
+### Found in review
+
+52. **The coverage gate is read before the stated value, and the ordering is now pinned by a
+    test.** Rewriting `charge` had quietly moved the stated-value branch above the gate, so an
+    item we believed was probably uncovered would have been charged its stated value: 900 EUR on
+    a median of 100, where the old rule sent 175 and the new one intends 75. No reviewed item
+    carries both a stated value and coverage doubt, so the harness could not have caught it and
+    none of the measured numbers move. A stated value says what `t` is *given* coverage; below
+    the gate we believe `t = 0` whatever the papers say, so the fraud bet belongs at our own
+    price level, not nine times it.
+53. **One field model, not two.** `c2f/backtest.py` first shipped its own copy of the maximum
+    likelihood fit that `c2f/accept.py` already had, identical down to the optimiser starts and
+    numerically indistinguishable. It now calls `accept.fit`, and both read the log through
+    `accept.games_path()`, resolved per call so a session that starts before `review_finished()`
+    writes `out/games.jsonl` cannot pin itself to the stale committed one. 67 lines removed and
+    every settled number unchanged, which is what made the duplication safe to delete.
