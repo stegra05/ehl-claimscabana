@@ -92,9 +92,7 @@ def fit(exclude_game: int | None = None, before_game: int | None = None) -> Fiel
 
 
 @cache
-def _fit(
-    exclude_game: int | None, before_game: int | None, _path: str, _stamp: int
-) -> Field:
+def _fit(exclude_game: int | None, before_game: int | None, _path: str, _stamp: int) -> Field:
     obs = observations(exclude_game, before_game)
     if len(obs) < MIN_CHARGES:
         return Field(*DEFAULT)

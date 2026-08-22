@@ -262,9 +262,7 @@ def residuals(
     return kind_out, trade_out, unit_out
 
 
-def shrink(
-    local: list[float], prior: float, config: CalibrationConfig = DEFAULT_CONFIG
-) -> float:
+def shrink(local: list[float], prior: float, config: CalibrationConfig = DEFAULT_CONFIG) -> float:
     lam = len(local) / (len(local) + config.shrinkage_items)
     s = lam * statistics.median(local) + (1 - lam) * prior
     return max(min(s, config.max_shift), -config.max_shift)
