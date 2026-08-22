@@ -16,6 +16,7 @@ QuantCo **Claim to Fame**: set a charge price `a` and an acceptance limit `b` pe
 
 - [docs/challenge.md](docs/challenge.md): rules condensed, what follows from the payoff table, open questions
 - [docs/architecture.md](docs/architecture.md): pipeline architecture with diagrams per step
+- [docs/decisions.md](docs/decisions.md): decision log with reasons
 - [docs/math.md](docs/math.md): derivation of the `a`/`b` rules, tables, simulation, calibration plan
 - [docs/research.md](docs/research.md): leaderboard API, price sources, domain rules, extraction and LLM calibration references
 - [docs/GAME_DESCRIPTION.md](docs/GAME_DESCRIPTION.md): official rules
