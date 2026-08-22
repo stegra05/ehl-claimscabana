@@ -15,11 +15,13 @@ https://tum-ai.notion.site/Welcome-to-the-Munich-EHL-Hackathon-3b47306bfd6280d2b
 QuantCo **Claim to Fame**: set a charge price `a` and an acceptance limit `b` per invoice line item, one minute per case, matched against every other team in both roles.
 
 - [docs/challenge.md](docs/challenge.md): rules condensed, what follows from the payoff table, open questions
-- [docs/architecture.md](docs/architecture.md): pipeline architecture with diagrams per step
+- [docs/architecture.md](docs/architecture.md): structural reference, system map, a diagram per step, module inventory, state layout, sharp edges
+- [docs/experiments.md](docs/experiments.md): every documented experiment with its harness, evidence tier and result
 - [docs/decisions.md](docs/decisions.md): decision log with reasons
 - [docs/math.md](docs/math.md): derivation of the `a`/`b` rules, tables, simulation, calibration plan
 - [docs/research.md](docs/research.md): leaderboard API, price sources, domain rules, extraction and LLM calibration references
 - [docs/evaluation.md](docs/evaluation.md): game-by-game evaluation timeline and what we changed
+- [docs/core-model-strategy-run-report.md](docs/core-model-strategy-run-report.md): game-by-game post mortem of games 1 to 28
 - [docs/GAME_DESCRIPTION.md](docs/GAME_DESCRIPTION.md): official rules
 - Leaderboard: https://c2f.public.quantco.cloud/leaderboard/
 
@@ -57,7 +59,7 @@ uv run ruff check . && uv run ruff format .
 
 Hard constraint: proposal for `a` and `b` within 20 seconds of case release, submit before 60.
 
-Pipeline (`c2f/`): `case.py` decrypt and load, `extract.py` line items (deterministic table parser, LLM only as fallback), `assess.py` four blind LLM voices for coverage and price quantiles, combined with `data/prices.csv`, `pricing.py` turns the belief into `a` and `b`, `api.py` key and submit (`docs/API_HANDBOOK.md`), `run.py` CLI. Every LLM call is metered; each run appends to `out/runs.jsonl`, summarized by `uv run python -m c2f.insights`. After each game `review.py` reconstructs fair/fraud verdicts and `t` bounds from the leaderboard into `out/games.jsonl` (automatic in `play`, manual via `uv run python -m c2f.review [game_id]`); `calibrate.py` turns them into a median shift and sigma floor for the next run. The `data/*.jsonl` files are committed snapshots, while `out/*.jsonl` is the live authority. Model via `C2F_MODEL` (default `gemini-3.7-flash`, thinking level high, key `GEMINI_API_KEY`).
+Pipeline (`c2f/`): `case.py` decrypt and load, `extract.py` line items (deterministic table parser, LLM only as fallback), `assess.py` four blind LLM voices for coverage and price quantiles, combined with `data/prices.csv`, `pricing.py` turns the belief into `a` and `b`, `api.py` key and submit (`docs/API_HANDBOOK.md`), `run.py` CLI. Every LLM call is metered; each run appends to `out/runs.jsonl`, summarized by `uv run python -m c2f.insights`. After each game `review.py` reconstructs fair/fraud verdicts and `t` bounds from the leaderboard into `out/games.jsonl` (automatic in `play`, manual via `uv run python -m c2f.review [game_id]`); `calibrate.py` turns them into a median shift and sigma floor for the next run. The `data/*.jsonl` files are committed snapshots, while `out/*.jsonl` is the live authority. Model via `C2F_MODEL` (default `gemini-3.7-flash`, thinking level low, key `GEMINI_API_KEY`); the Luna voice and the fallback use `OPENAI_KEY`.
 
 ```bash
 uv run python -m c2f.run sample samples/car_glass   # synthetic case, no API
@@ -86,7 +88,7 @@ activation and no-op decision is written to `out/runs.jsonl` under `plugins`. It
 charges, and if the controller raises, the submission is left exactly as it stood before it ran,
 with the exception type recorded under `plugins.errors`.
 
-The two charge multiples in `pricing.py` were selected with `backtest.py`, which settles a candidate `a`/`b` against the charges the field actually sent and received in the reviewed games. `tests/test_backtest.py` alerts when another candidate gains at least EUR 5,000, avoiding churn on a shallow moving optimum. The coverage gate is deliberately *not* the argmax (decision 47), and the limit rule was measured and left alone (decision 45). `accept.py` fits the share of the field that pays a charge above `t`, and both `backtest.py` and `scoreboard.py` settle through it so a sweep and a digest can never disagree. `llm.py` races `gemini-3.7-flash` against `gemini-3.6-flash` and takes the first answer (3.7 returns 503 under load). Setting `C2F_TEAM` (our leaderboard team name) is what enables post-game review and calibration.
+The two charge multiples in `pricing.py` were selected with `backtest.py`, which settles a candidate `a`/`b` against the charges the field actually sent and received in the reviewed games. `tests/test_backtest.py` alerts when another candidate gains at least EUR 5,000, avoiding churn on a shallow moving optimum. The coverage gate is deliberately *not* the argmax (decision 47), and the limit rule was measured and left alone (decision 45). `accept.py` fits the share of the field that pays a charge above `t`, and both `backtest.py` and `scoreboard.py` settle through it so a sweep and a digest can never disagree. `llm.py` calls `gemini-3.7-flash` with four retries on 429/503 and falls back to `gpt-5.6-luna`. Setting `C2F_TEAM` (our leaderboard team name) is what enables post-game review and calibration.
 
 The synthetic tournament simulator, the fitted opponent model, the Monte Carlo and HMM prediction modes, the assessment bench and the walk-forward policy lab were removed once real reviewed games superseded them (decision 56).
 
