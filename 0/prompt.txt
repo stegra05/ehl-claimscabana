@@ -1,0 +1,1 @@
+Was sind Hidden Markov Models und wie können diese in unserem Projekt helfen?
