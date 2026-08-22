@@ -1,0 +1,28 @@
+in the decision engine page in the dashboard: the current content should be removed and be replaced by an interactive pipeline visualisation of our implementation. one should be able to input image, description, policy and invoice and then the separate steps (which might run in parallel of the process diagram) light up and show how the data flows between components. interim results should also be visible on the nodes
+
+---
+
+rewrite the call to llm that the OPEN_AI_API_KEY out of env gets used for the demo
+
+---
+
+in the ui it still says No model key on this machine. Set GEMINI_API_KEY in .env.
+
+---
+
+(c2f) louis@Louis-MacBook-Air munich-code % uv run uvicorn c2f.web:app --port 8000
+INFO:     Started server process [21617]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+ERROR:    [Errno 48] error while attempting to bind on address ('127.0.0.1', 8000): [errno 48] address already in use
+INFO:     Waiting for application shutdown.
+INFO:     Application shutdown complete.
+
+---
+
+collapse sidebar for this screen
+
+---
+
+remove the "Live
+31 cases scored" component if the sidebar is small. replace the Codacabana icon in the sidebar with the favicon. that should be centered horizontically in the sidebar when collapsed
