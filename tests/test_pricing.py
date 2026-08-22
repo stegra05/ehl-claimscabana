@@ -1,7 +1,7 @@
 from scipy.stats import lognorm
 
 from c2f.models import Estimate, Opponents
-from c2f.pricing import charge, limit
+from c2f.pricing import UNCOVERED_CHARGE, charge, limit
 
 TIGHT = Opponents(charge_sigma=0.1, limit_sigma=0.1, charge_bias=-0.1, limit_bias=-0.1)
 BLIND = Opponents(charge_sigma=100.0, limit_sigma=100.0)
@@ -11,23 +11,37 @@ def est(sigma: float = 0.2):
     return Estimate(position=1, p_covered=1.0, median=100.0, sigma=sigma)
 
 
-def test_uncovered_is_zero():
+def test_uncovered_still_charges_and_never_accepts():
+    """Rejected fraud costs the issuer nothing, so a flat charge on an uncovered item is
+    free upside; the limit stays 0 because an uncovered item can never be fair."""
     e = Estimate(position=1, p_covered=0.0, median=100.0, sigma=0.2)
-    assert charge(e) == 0.0 and limit(e) == 0.0
+    assert charge(e) == UNCOVERED_CHARGE and limit(e) == 0.0
 
 
-def test_limit_is_prior_third_quantile_when_opponents_uninformative():
-    assert abs(limit(est(), BLIND) - lognorm(s=0.2, scale=100).ppf(1 / 3)) < 0.5
+def test_charge_falls_as_coverage_doubt_falls_away():
+    """A covered item is priced under t; an uncovered one gets the flat charge."""
+    covered = Estimate(position=1, p_covered=1.0, median=100.0, sigma=0.2)
+    uncovered = Estimate(position=1, p_covered=0.0, median=100.0, sigma=0.2)
+    assert charge(covered) < 100 < charge(uncovered) == UNCOVERED_CHARGE
 
 
-def test_limit_rises_with_precise_fair_opponents():
-    assert limit(est(), BLIND) < limit(est(), TIGHT)
-    assert limit(est(), TIGHT) > 100  # their a is as informative as our prior
+def test_limit_is_the_third_quantile_of_the_measured_spread():
+    assert abs(limit(est(), 0.2) - lognorm(s=0.2, scale=100).ppf(1 / 3)) < 0.5
+
+
+def test_limit_falls_as_our_medians_prove_less_accurate():
+    assert limit(est(), 0.8) < limit(est(), 0.4) < limit(est(), 0.2) < 100
+
+
+def test_limit_tightens_with_coverage_doubt_and_dies_at_two_thirds():
+    doubtful = Estimate(position=1, p_covered=0.8, median=100.0, sigma=0.2)
+    assert 0 < limit(doubtful, 0.4) < limit(est(), 0.4)
+    assert limit(Estimate(position=1, p_covered=2 / 3, median=100.0, sigma=0.2), 0.4) == 0.0
 
 
 def test_charge_below_median_and_tighter_posterior_moves_closer():
     loose, tight = est(), est(sigma=0.05)
-    assert charge(loose, TIGHT) < charge(tight, TIGHT) < 100
+    assert charge(loose) < charge(tight) < 100
 
 
 def test_charge_fair_only_matches_hazard_rule_against_tight_opponents():

@@ -5,8 +5,12 @@ highest fair charge anyone made) and an upper bound t_hi (the lowest charge reje
 fraud). The residual log(t / m) lies in [log(t_lo / m), log(t_hi / m)]; we take the midpoint
 when both bounds exist, else the one bound we have. The mean per item kind (service or goods)
 shifts every median of that kind before pricing, in either direction (game 4 showed goods
-priced above t). A kind with too few observations gets no shift. The spread of the residuals
-is a floor for sigma. Both come from out/games.jsonl, so they improve with every game.
+priced above t). A kind with too few observations gets no shift.
+
+The spread of the residuals is how far off our medians actually are. It drives the
+acceptance limit (c2f/pricing.limit) and, capped at SIGMA_MAX because the charge grid is
+fragile at wide sigma, floors the estimate's own sigma. Everything comes from
+out/games.jsonl, so it improves with every game.
 """
 
 import json
@@ -15,6 +19,7 @@ from pathlib import Path
 
 from c2f.assess import SIGMA_MAX, flags
 from c2f.models import Estimate, LineItem
+from c2f.pricing import DEFAULT_SPREAD
 
 GAMES = Path("out/games.jsonl")
 MAX_SHIFT = 0.8
@@ -22,9 +27,12 @@ MIN_ITEMS = 5
 
 
 class Calibration:
-    def __init__(self, shifts: dict[str, float] | None = None, sigma_floor: float = 0.0) -> None:
+    def __init__(
+        self, shifts: dict[str, float] | None = None, spread: float = DEFAULT_SPREAD
+    ) -> None:
         self.shifts = shifts or {}
-        self.sigma_floor = sigma_floor
+        self.spread = spread  # measured log error of our medians, the input to pricing.limit
+        self.sigma_floor = min(spread, SIGMA_MAX)
 
     def shift(self, kind: str) -> float:
         return self.shifts.get(kind, 0.0)
@@ -42,6 +50,7 @@ class Calibration:
     def as_dict(self) -> dict:
         return {
             "shifts": {k: round(v, 3) for k, v in self.shifts.items()},
+            "spread": round(self.spread, 3),
             "sigma_floor": round(self.sigma_floor, 3),
         }
 
@@ -91,8 +100,7 @@ def calibration(exclude_game: int | None = None) -> Calibration:
     centred = [x - shifts.get(kind, 0.0) for kind, r in groups.items() for x in r]
     if not centred:
         return Calibration()
-    spread = min((sum(x**2 for x in centred) / len(centred)) ** 0.5, SIGMA_MAX)
-    return Calibration(shifts, spread)
+    return Calibration(shifts, (sum(x**2 for x in centred) / len(centred)) ** 0.5)
 
 
 if __name__ == "__main__":
