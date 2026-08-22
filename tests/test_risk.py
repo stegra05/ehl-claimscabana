@@ -63,4 +63,3 @@ def test_outlier_only_widens_uncertainty():
     adjustment = model.adjust(estimate, item)
     assert adjustment.ood_score > 0.8
     assert adjustment.estimate.sigma > estimate.sigma
-
