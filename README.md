@@ -7,7 +7,7 @@ https://tum-ai.notion.site/Welcome-to-the-Munich-EHL-Hackathon-3b47306bfd6280d2b
 
 - Steffen Grabert (Lead)
 - Julian Fritz
-- Joao Zuffo
+- João Zuffo
 - Louis Heinrich
 
 ## Challenge
