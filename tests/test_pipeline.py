@@ -217,6 +217,8 @@ def test_assessment_voice_contracts(monkeypatch, tmp_path):
             "price_median": 700,
             "price_p90": 900,
             "stated_value": None,
+            "cap_kind": "none",
+            "cap_amount": None,
             "kind": "goods",
         }
         if schema is assess_mod.LeanAssessment:
@@ -272,6 +274,8 @@ def test_assessment_rejects_duplicate_or_missing_positions(positions, monkeypatc
                     price_median=150,
                     price_p90=200,
                     stated_value=None,
+                    cap_kind="none",
+                    cap_amount=None,
                     trade="electronics",
                     kind="goods",
                     reasoning="covered",
