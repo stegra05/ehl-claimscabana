@@ -1,0 +1,98 @@
+{
+  "cli_version": "0.10.2",
+  "checkpoint_id": "01M0MYVP3BH8ETXTV2EP1T3521",
+  "session_id": "5844adff-d27a-4d7c-8906-8ba53b4545ab",
+  "strategy": "manual-commit",
+  "created_at": "2026-08-22T14:44:09.290469Z",
+  "branch": "steffen/field-model",
+  "checkpoints_count": 1,
+  "save_step_count": 1,
+  "files_touched": [
+    "docs/decisions.md",
+    "scripts/analyze_games.py"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-fable-5",
+  "turn_id": "757670a63fe8",
+  "checkpoint_transcript_start": 275,
+  "transcript_lines_at_start": 275,
+  "compact_transcript_start": 40,
+  "token_usage": {
+    "input_tokens": 178,
+    "cache_creation_tokens": 478872,
+    "cache_read_tokens": 22019843,
+    "output_tokens": 107187,
+    "api_call_count": 89
+  },
+  "skill_events_version": 1,
+  "skill_events": [
+    {
+      "id": "claude-skill-toolu_017n4VW46p7qXo3UzurJjUg4",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "artifact-design"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "757670a63fe8",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 169,
+        "end": 170,
+        "entry_ids": [
+          "6b0a5df0-cd4f-4c00-8b83-08aee65016f1"
+        ],
+        "tool_use_id": "toolu_017n4VW46p7qXo3UzurJjUg4"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_017n4VW46p7qXo3UzurJjUg4"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: artifact-design",
+        "default_collapsed": true
+      }
+    }
+  ],
+  "session_metrics": {
+    "turn_count": 3
+  },
+  "prompt_attributions": [
+    {
+      "checkpoint_number": 1,
+      "user_lines_added": 0,
+      "user_lines_removed": 0,
+      "agent_lines_added": 0,
+      "agent_lines_removed": 0
+    },
+    {
+      "checkpoint_number": 2,
+      "user_lines_added": 207,
+      "user_lines_removed": 98,
+      "agent_lines_added": 633,
+      "agent_lines_removed": 87,
+      "user_added_per_file": {
+        ".claude/settings.local.json": 24,
+        "c2f/calibrate.py": 14,
+        "c2f/llm.py": 27,
+        "c2f/pricing.py": 43,
+        "c2f/run.py": 3,
+        "docs/bench.md": 58,
+        "docs/math.md": 26,
+        "tests/test_pricing.py": 12
+      },
+      "user_removed_per_file": {
+        "c2f/calibrate.py": 6,
+        "c2f/llm.py": 8,
+        "c2f/pricing.py": 40,
+        "c2f/run.py": 19,
+        "docs/math.md": 9,
+        "tests/test_pricing.py": 16
+      }
+    }
+  ]
+}
