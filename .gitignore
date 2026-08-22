@@ -31,3 +31,12 @@ venv/
 .ipynb_checkpoints/
 out/
 cases/
+
+# Decrypted case material and the keys that open it: never committed. See .githooks/pre-commit,
+# which blocks these even if force-added.
+*.zip
+decryption_keys*
+case_keys*
+policy.txt
+description.txt
+invoice*.pdf

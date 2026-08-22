@@ -9,6 +9,15 @@ if [ -n "$hits" ]; then
   echo "Blocked: possible secret in commit. Move it to .env (gitignored)." >&2
   echo "$hits" >&2; exit 1
 fi
+# Decrypted case material never enters the repo: the zips, the keys that open them, and the
+# files that come out. out/ and cases/ are gitignored, this catches anything staged from
+# elsewhere or force-added.
+if git diff --cached --name-only | grep -Eq '\.zip$|(^|/)(policy|description|invoices?)[^/]*\.(txt|pdf)$|decrypt.*key|case.*key'; then
+  echo "Blocked: decrypted case material or a case key is staged." >&2
+  git diff --cached --name-only | grep -E '\.zip$|(^|/)(policy|description|invoices?)[^/]*\.(txt|pdf)$|decrypt.*key|case.*key' >&2
+  exit 1
+fi
+
 if command -v uv >/dev/null && [ -f pyproject.toml ]; then
   uv run -q ruff check . || exit 1
 fi

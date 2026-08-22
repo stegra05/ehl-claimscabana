@@ -19,7 +19,7 @@ from pathlib import Path
 
 import requests
 
-from c2f import api, calibrate, eval_ingest, llm, plugins, review, ui
+from c2f import api, calibrate, eval_ingest, llm, plugins, review, scoreboard, ui
 from c2f import assess as assess_mod
 from c2f import case as case_io
 from c2f.assess import assess
@@ -184,6 +184,18 @@ def review_finished() -> None:
                 say(f"review of game {g['id']} failed: {e!r}", ui.YELLOW)
 
 
+def post_game_digest() -> None:
+    """Print where the money went and what our acceptance limit cost, after a game is scored.
+
+    Off-clock only: it refetches every completed game and sweeps a grid over every reviewed
+    item. Never fatal, and never called once the next case release is close.
+    """
+    try:
+        scoreboard.main()
+    except Exception as e:
+        say(f"scoreboard failed: {e!r}", ui.YELLOW)
+
+
 def countdown(seconds: float, label: str) -> None:
     """Sleep until the deadline, printing the remaining time at sensible intervals."""
     deadline = time.monotonic() + seconds
@@ -219,6 +231,8 @@ def play(start_from: int) -> None:
             continue  # long over
         if wait > 120:
             review_finished()
+            if (start - datetime.now(UTC)).total_seconds() > 90:
+                post_game_digest()  # needs the review above to have landed the new game
             # Bucket ingestion is deliberately NOT run here: it does unbounded paginated
             # network work (eval_client's per-page timeout is 10s) with no cap, so a backlog
             # could eat into the next game's submission window. Run it off-clock instead:
