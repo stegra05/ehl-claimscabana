@@ -1,0 +1,49 @@
+do not commit changes, and remove the counterparties tab and the table of the other teams in the results tab
+
+---
+
+also show the image of the cases in the case file and why are positions in there that are not on the invoice
+
+---
+
+for the results on the first page there should be less naked numbers and percentages and more graphs
+
+---
+
+can you insprire the design of the design on this template https://dribbble.com/shots/23683691-Sequence-Financial-Dashboard
+
+---
+
+looks nice but another problem: in the case file there are only data for the first two games, why does this not work
+
+---
+
+just name them case 1 to n
+
+---
+
+just name them "Case 1" to n
+
+---
+
+i think you create the _pages every time yourself add this to the decrypt_cases.py and there are still names in the Titles:
+
+---
+
+why are there sample and not real cases in there, remove if so
+
+---
+
+where does it get the run of the two runs from?
+
+---
+
+why is the run this case now button disabled
+
+---
+
+change the buttons of the cases layout, there will be 100 games so that horizontal scrolling and searching would be nice
+
+---
+
+the left and right buttons are not centered vertically

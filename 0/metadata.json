@@ -1,0 +1,341 @@
+{
+  "cli_version": "0.10.2",
+  "checkpoint_id": "01M0N3Q5FPWASHVK432H51PJVD",
+  "session_id": "e2e142ea-a86b-4838-b101-b28f3ae704c2",
+  "strategy": "manual-commit",
+  "created_at": "2026-08-22T16:09:04.497499Z",
+  "branch": "louis/pitch-frontend",
+  "checkpoints_count": 13,
+  "save_step_count": 13,
+  "files_touched": [
+    "README.md",
+    "c2f/case.py",
+    "c2f/run.py",
+    "c2f/web.py",
+    "pyproject.toml",
+    "scripts/decrypt_cases.py",
+    "uv.lock",
+    "web/app.js",
+    "web/fixtures/game1.json",
+    "web/fixtures/game2.json",
+    "web/index.html",
+    "web/style.css"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-opus-5",
+  "turn_id": "d5abaf19177a",
+  "checkpoint_transcript_start": 590,
+  "transcript_lines_at_start": 590,
+  "compact_transcript_start": 117,
+  "token_usage": {
+    "input_tokens": 402,
+    "cache_creation_tokens": 196517,
+    "cache_read_tokens": 60785111,
+    "output_tokens": 143609,
+    "api_call_count": 201
+  },
+  "skill_events_version": 1,
+  "skill_events": [
+    {
+      "id": "claude-skill-toolu_01FxF7bbxLpTdnuUdVr61rMp",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "frontend-design:frontend-design"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "d5abaf19177a",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 62,
+        "end": 63,
+        "entry_ids": [
+          "7ecc8c46-6983-4fae-bea2-beca337b7573"
+        ],
+        "tool_use_id": "toolu_01FxF7bbxLpTdnuUdVr61rMp"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_01FxF7bbxLpTdnuUdVr61rMp"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: frontend-design:frontend-design",
+        "default_collapsed": true
+      }
+    }
+  ],
+  "session_metrics": {
+    "turn_count": 13
+  },
+  "initial_attribution": {
+    "calculated_at": "2026-08-22T16:09:04.255638Z",
+    "agent_lines": 0,
+    "agent_removed": 0,
+    "human_added": 5086,
+    "human_modified": 3656,
+    "human_removed": 0,
+    "total_committed": 5086,
+    "total_lines_changed": 8744,
+    "agent_percentage": 0,
+    "metric_version": 2
+  },
+  "prompt_attributions": [
+    {
+      "checkpoint_number": 1,
+      "user_lines_added": 0,
+      "user_lines_removed": 0,
+      "agent_lines_added": 0,
+      "agent_lines_removed": 0
+    },
+    {
+      "checkpoint_number": 2,
+      "user_lines_added": 94,
+      "user_lines_removed": 2,
+      "agent_lines_added": 96,
+      "agent_lines_removed": 0,
+      "user_added_per_file": {
+        ".codex/hooks.json": 94
+      },
+      "user_removed_per_file": {
+        ".codex/hooks.json": 2
+      }
+    },
+    {
+      "checkpoint_number": 3,
+      "user_lines_added": 94,
+      "user_lines_removed": 2,
+      "agent_lines_added": 2060,
+      "agent_lines_removed": 2,
+      "user_added_per_file": {
+        ".codex/hooks.json": 94
+      },
+      "user_removed_per_file": {
+        ".codex/hooks.json": 2
+      }
+    },
+    {
+      "checkpoint_number": 4,
+      "user_lines_added": 297,
+      "user_lines_removed": 50,
+      "agent_lines_added": 2060,
+      "agent_lines_removed": 2,
+      "user_added_per_file": {
+        ".codex/hooks.json": 94,
+        "c2f/web.py": 72,
+        "web/app.js": 95,
+        "web/index.html": 10,
+        "web/style.css": 26
+      },
+      "user_removed_per_file": {
+        ".codex/hooks.json": 2,
+        "c2f/web.py": 18,
+        "web/app.js": 27,
+        "web/index.html": 2,
+        "web/style.css": 1
+      }
+    },
+    {
+      "checkpoint_number": 5,
+      "user_lines_added": 496,
+      "user_lines_removed": 98,
+      "agent_lines_added": 2060,
+      "agent_lines_removed": 2,
+      "user_added_per_file": {
+        ".codex/hooks.json": 94,
+        "c2f/web.py": 72,
+        "web/app.js": 208,
+        "web/index.html": 47,
+        "web/style.css": 75
+      },
+      "user_removed_per_file": {
+        ".codex/hooks.json": 2,
+        "c2f/web.py": 18,
+        "web/app.js": 56,
+        "web/index.html": 9,
+        "web/style.css": 13
+      }
+    },
+    {
+      "checkpoint_number": 6,
+      "user_lines_added": 741,
+      "user_lines_removed": 359,
+      "agent_lines_added": 2060,
+      "agent_lines_removed": 2,
+      "user_added_per_file": {
+        ".codex/hooks.json": 94,
+        "c2f/web.py": 72,
+        "web/app.js": 257,
+        "web/index.html": 68,
+        "web/style.css": 250
+      },
+      "user_removed_per_file": {
+        ".codex/hooks.json": 2,
+        "c2f/web.py": 18,
+        "web/app.js": 97,
+        "web/index.html": 24,
+        "web/style.css": 218
+      }
+    },
+    {
+      "checkpoint_number": 7,
+      "user_lines_added": 837,
+      "user_lines_removed": 368,
+      "agent_lines_added": 2060,
+      "agent_lines_removed": 2,
+      "user_added_per_file": {
+        ".codex/hooks.json": 94,
+        "c2f/web.py": 168,
+        "web/app.js": 257,
+        "web/index.html": 68,
+        "web/style.css": 250
+      },
+      "user_removed_per_file": {
+        ".codex/hooks.json": 2,
+        "c2f/web.py": 27,
+        "web/app.js": 97,
+        "web/index.html": 24,
+        "web/style.css": 218
+      }
+    },
+    {
+      "checkpoint_number": 8,
+      "user_lines_added": 843,
+      "user_lines_removed": 374,
+      "agent_lines_added": 2060,
+      "agent_lines_removed": 2,
+      "user_added_per_file": {
+        ".codex/hooks.json": 94,
+        "c2f/web.py": 174,
+        "web/app.js": 257,
+        "web/index.html": 68,
+        "web/style.css": 250
+      },
+      "user_removed_per_file": {
+        ".codex/hooks.json": 2,
+        "c2f/web.py": 33,
+        "web/app.js": 97,
+        "web/index.html": 24,
+        "web/style.css": 218
+      }
+    },
+    {
+      "checkpoint_number": 9,
+      "user_lines_added": 881,
+      "user_lines_removed": 381,
+      "agent_lines_added": 2081,
+      "agent_lines_removed": 3,
+      "user_added_per_file": {
+        ".codex/hooks.json": 94,
+        "c2f/web.py": 203,
+        "scripts/decrypt_cases.py": 9,
+        "web/app.js": 257,
+        "web/index.html": 68,
+        "web/style.css": 250
+      },
+      "user_removed_per_file": {
+        ".codex/hooks.json": 2,
+        "c2f/web.py": 37,
+        "scripts/decrypt_cases.py": 3,
+        "web/app.js": 97,
+        "web/index.html": 24,
+        "web/style.css": 218
+      }
+    },
+    {
+      "checkpoint_number": 10,
+      "user_lines_added": 862,
+      "user_lines_removed": 400,
+      "agent_lines_added": 2081,
+      "agent_lines_removed": 3,
+      "user_added_per_file": {
+        ".codex/hooks.json": 94,
+        "c2f/web.py": 183,
+        "scripts/decrypt_cases.py": 9,
+        "web/app.js": 258,
+        "web/index.html": 68,
+        "web/style.css": 250
+      },
+      "user_removed_per_file": {
+        ".codex/hooks.json": 2,
+        "c2f/web.py": 55,
+        "scripts/decrypt_cases.py": 3,
+        "web/app.js": 98,
+        "web/index.html": 24,
+        "web/style.css": 218
+      }
+    },
+    {
+      "checkpoint_number": 11,
+      "user_lines_added": 862,
+      "user_lines_removed": 400,
+      "agent_lines_added": 2081,
+      "agent_lines_removed": 3,
+      "user_added_per_file": {
+        ".codex/hooks.json": 94,
+        "c2f/web.py": 183,
+        "scripts/decrypt_cases.py": 9,
+        "web/app.js": 258,
+        "web/index.html": 68,
+        "web/style.css": 250
+      },
+      "user_removed_per_file": {
+        ".codex/hooks.json": 2,
+        "c2f/web.py": 55,
+        "scripts/decrypt_cases.py": 3,
+        "web/app.js": 98,
+        "web/index.html": 24,
+        "web/style.css": 218
+      }
+    },
+    {
+      "checkpoint_number": 12,
+      "user_lines_added": 862,
+      "user_lines_removed": 400,
+      "agent_lines_added": 2081,
+      "agent_lines_removed": 3,
+      "user_added_per_file": {
+        ".codex/hooks.json": 94,
+        "c2f/web.py": 183,
+        "scripts/decrypt_cases.py": 9,
+        "web/app.js": 258,
+        "web/index.html": 68,
+        "web/style.css": 250
+      },
+      "user_removed_per_file": {
+        ".codex/hooks.json": 2,
+        "c2f/web.py": 55,
+        "scripts/decrypt_cases.py": 3,
+        "web/app.js": 98,
+        "web/index.html": 24,
+        "web/style.css": 218
+      }
+    },
+    {
+      "checkpoint_number": 13,
+      "user_lines_added": 983,
+      "user_lines_removed": 412,
+      "agent_lines_added": 2081,
+      "agent_lines_removed": 3,
+      "user_added_per_file": {
+        ".codex/hooks.json": 94,
+        "c2f/web.py": 183,
+        "scripts/decrypt_cases.py": 9,
+        "web/app.js": 328,
+        "web/index.html": 84,
+        "web/style.css": 285
+      },
+      "user_removed_per_file": {
+        ".codex/hooks.json": 2,
+        "c2f/web.py": 55,
+        "scripts/decrypt_cases.py": 3,
+        "web/app.js": 108,
+        "web/index.html": 25,
+        "web/style.css": 219
+      }
+    }
+  ]
+}
