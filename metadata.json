@@ -1,0 +1,36 @@
+{
+  "cli_version": "0.10.2",
+  "checkpoint_id": "01M0NW3MFJ7SV5V3D02RDYQJQ9",
+  "strategy": "manual-commit",
+  "branch": "steffen/policy-cap",
+  "checkpoints_count": 7,
+  "files_touched": [
+    "c2f/pricing.py",
+    "docs/decisions.md",
+    "docs/math.md",
+    "tests/test_pricing.py"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 5259,
+    "cache_creation_tokens": 451664,
+    "cache_read_tokens": 16343605,
+    "output_tokens": 210328,
+    "api_call_count": 52,
+    "subagent_tokens": {
+      "input_tokens": 15946,
+      "cache_creation_tokens": 421649,
+      "cache_read_tokens": 4366990,
+      "output_tokens": 100269,
+      "api_call_count": 36
+    }
+  }
+}
