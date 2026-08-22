@@ -1,0 +1,26 @@
+{
+  "cli_version": "0.10.2",
+  "checkpoint_id": "01M0N836ACB98VJCZBFCGD97T9",
+  "strategy": "manual-commit",
+  "branch": "steffen/pipeline-rebuild",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "docs/math.md"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": ""
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 50,
+    "cache_creation_tokens": 42318,
+    "cache_read_tokens": 7951429,
+    "output_tokens": 28525,
+    "api_call_count": 25
+  }
+}
