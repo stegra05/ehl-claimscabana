@@ -1,0 +1,65 @@
+{
+  "cli_version": "0.10.2",
+  "checkpoint_id": "01M0NKB0BD7KBAKZ1KWT0E7N0D",
+  "session_id": "39ac60fa-58aa-4de6-94c7-85ecf779777c",
+  "strategy": "manual-commit",
+  "created_at": "2026-08-22T20:42:03.091462Z",
+  "branch": "steffen/docs-deep-dive",
+  "checkpoints_count": 2,
+  "save_step_count": 1,
+  "files_touched": [
+    "docs/architecture.md",
+    "docs/experiments.md"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-opus-5[1m]",
+  "turn_id": "c4cf509aa64a",
+  "compact_transcript_start": 0,
+  "token_usage": {
+    "input_tokens": 114,
+    "cache_creation_tokens": 603711,
+    "cache_read_tokens": 12358069,
+    "output_tokens": 67947,
+    "api_call_count": 57
+  },
+  "skill_events_version": 1,
+  "skill_events": [
+    {
+      "id": "prompt-skill-claude-code-goal-2026-08-22T20:19:14.707899Z",
+      "event_type": "prompt_invocation",
+      "skill": {
+        "name": "goal"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "prompt_slash_command",
+        "confidence": "explicit"
+      },
+      "turn_id": "3fd6b5aff5cf",
+      "timestamp": "2026-08-22T20:19:14.707899Z",
+      "native": {
+        "command": "/goal"
+      },
+      "collapse": {
+        "target": "user_message",
+        "label": "/goal",
+        "default_collapsed": true
+      }
+    }
+  ],
+  "session_metrics": {
+    "turn_count": 2
+  },
+  "initial_attribution": {
+    "calculated_at": "2026-08-22T20:42:03.037861Z",
+    "agent_lines": 0,
+    "agent_removed": 0,
+    "human_added": 868,
+    "human_modified": 128,
+    "human_removed": 0,
+    "total_committed": 868,
+    "total_lines_changed": 1008,
+    "agent_percentage": 0,
+    "metric_version": 2
+  }
+}

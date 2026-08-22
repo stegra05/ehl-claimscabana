@@ -1,0 +1,9 @@
+/goal Update the docs, we want to understand the current system in depth. Architecture graph, in depth graphs of each step, explanations of parts: More structurally, than mathematically. Table with experiments and their results as far as documented. suggest 3 more things to add and let me opt in
+
+---
+
+commit, push, merge
+
+---
+
+go on
