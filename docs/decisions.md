@@ -230,14 +230,14 @@ Append-only log of decisions and why. Date, decision, reason, alternative reject
     plumbing pieces at +0.42 and drying pieces at -0.43; the per-trade median averaged them
     to 0. Rejected: unit-rate prompting (the errors are in flat and piece amounts, not in
     hourly rates).
-38. **Valuables without a stated value get `b = 4 x median`.** Games 10 and 12: t at 5x and
+38. **Valuables without a stated value get `b = 4 x median` (superseded by decision 54).**
+    Games 10 and 12: t at 5x and
     3x our median, the 0.91 rule rejected nine fair charges each (19.5k and 6.6k). Over all
     reviewed valuables items accept-all would have cost 16k against 28k.
 39. **The bench calibrates each variant on its own runs of the other games.** Residuals of
     the live prompt applied to a different prompt double count what that prompt already
     fixed (game 10 watch: +0.57 shift on top of a corrected 7000 median made the charge
     unresolvable).
-
 ## 2026-08-22, measured pricing
 
 Everything below was decided by `c2f/backtest.py`, which settles a candidate `a` and `b`
@@ -348,3 +348,19 @@ matters as much as what changed.
     `accept.games_path()`, resolved per call so a session that starts before `review_finished()`
     writes `out/games.jsonl` cannot pin itself to the stale committed one. 67 lines removed and
     every settled number unchanged, which is what made the duplication safe to delete.
+
+54. **Cap every unstated acceptance limit at 3000 EUR.** Exact replay through game 31 saves
+    48,274.57 EUR with no observed added cost, entirely by containing game 27. Games 1 to 20
+    selected a nearby 2500 EUR cap, which saved 45,396.88 EUR on games 21 to 31. Documented
+    stated values remain exempt. Multi-scenario pricing and interval-censored calibration
+    were implemented for replay but not promoted because both regressed out of sample. The
+    3000 EUR choice itself is retrospective; only the 2500 EUR training choice has a genuine
+    later block. Removing game 27 reduces the exact gain to zero. `b` is a threshold for each
+    opponent charge, not an aggregate spend cap, so several smaller fraud charges can still
+    create much larger loss. The invariant is reapplied after every optional post-processor.
+55. **Retune charge constants only for a material gain, not every moving argmax.** Through
+    game 31 the covered-charge sweep prefers 1.05 x median by 2699 EUR over the shipped 1.00,
+    but the late block is 2666 EUR worse and the nearby optimum already moved from 0.95 after
+    one game. The constant stays at 1.00. The regression test now requires a 5000 EUR gain,
+    matching the materiality standard that rejected the concentrated coverage-gate result in
+    decision 47.

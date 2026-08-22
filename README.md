@@ -106,11 +106,11 @@ activation and no-op decision is written to `out/runs.jsonl` under `plugins`. It
 charges, and if the controller raises, the submission is left exactly as it stood before it ran,
 with the exception type recorded under `plugins.errors`.
 
-The two charge multiples in `pricing.py` were selected with `backtest.py`, which is a
-leave-one-game-out diagnostic and not a strict temporal replay. Strict expanding-window
-promotion lives in `policy_lab.py`. Strategies, Monte Carlo, HMM and the tournament simulator
-remain research modules until they pass those promotion gates. `uv run python -m c2f.fit
-<team>` prints the pooled opponent fit; `--hmm` prints the experimental HMM fit.
+The current pricing constants are monitored by `backtest.py`; its result is a
+leave-one-game-out diagnostic, not a strict temporal replay. Strict expanding-window research
+lives in `policy_lab.py` and `strategy_backtest.py`. Strategies, Monte Carlo, HMM and the
+tournament simulator remain offline research. `uv run python -m c2f.fit <team>` prints the
+pooled opponent fit; `--hmm` prints the experimental HMM fit.
 
 ## Coding agents
 

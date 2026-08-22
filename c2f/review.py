@@ -61,7 +61,7 @@ def our_run(game_id: int) -> dict | None:
     rec = None
     for line in RUNS.read_text().splitlines():
         r = json.loads(line)
-        if r.get("game_id") == game_id and "estimates" in r:
+        if r.get("game_id") == game_id and "priced" in r:
             rec = r
     return rec
 
@@ -109,7 +109,9 @@ def review(game_id: int, team: str) -> dict:
                 2,
             ),
         }
-    est = {e["position"]: e for e in run["estimates"]} if run else {}
+    # The submitted a/b were produced from the calibrated estimates. Persist those exact
+    # inputs so later replay does not apply today's calibration to yesterday's raw output.
+    est = {e["position"]: e for e in run["priced"]} if run else {}
     line = {i["position"]: i for i in run["items"]} if run else {}
     ours = teams[team]["items"]
     out_items = []

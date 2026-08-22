@@ -31,15 +31,19 @@ UNCOVERED_CHARGE = 175.0
 # actually have (0.73) the revenue curve is flat across a wide band and the per-item sigma
 # carries no signal. Measured against the grid over 27 games: +8448 net, better in 15 games
 # and worse in 8, median +899 per game, and leave-one-game-out picks 1.00 in 22 of 27 folds.
+# Through game 31 the shallow optimum moves among 0.90, 0.95 and 1.05, but none gains the
+# 5,000 EUR required to retune a live constant (docs/decisions.md decision 55).
 COVERED_CHARGE_MULT = 1.00
 # Known t (value stated in policy or description): charge exactly t, accept up to t plus a
 # small margin so a fair charge of exactly t is never rejected.
 STATED_LIMIT_MARGIN = 0.01
-# Valuables and art without a stated value (a "premium" watch, a "high-value" painting) have
-# no upper anchor: games 10 and 12 put t at 5x and 3x our median and the tight limit rejected
-# nine fair charges each (19.5k and 6.6k in penalties). Over the reviewed valuables items,
-# accepting everything would have cost 16k against 28k with the 0.91 rule; 4x sits where
-# penalties are gone and the fraud we would pay is still bounded by the field's own prices.
+# Model error dominates the far tail. A non-stated reviewer limit may not automatically accept
+# one incoming charge above this threshold. It is not a spend cap: several opponents can each
+# charge less than this. Retrospective replay through game 31 removes the game-27 tail loss.
+# Exact document values are exempt because their threshold is known rather than estimated.
+MAX_UNSTATED_LIMIT = 3000.0
+# Valuables need a wide limit because their descriptions often under-specify the tier. The
+# portfolio tail guard still bounds the maximum exposure from that wide estimate.
 VALUABLES_TRADE = "wertsachen_kunst"
 VALUABLES_LIMIT_MULT = 4.0
 # The bid c2f/run.py sends the moment the invoice is parsed, before anything is assessed, and
@@ -68,10 +72,11 @@ def charge(est: Estimate, uninsured_case: bool = False) -> float:
     The gate is read first, so a stated value only sets the charge above it. No reviewed item
     carries both a stated value and coverage doubt, so this branch is reasoned, not measured.
 
-    Both multiples are the argmax of settled net money over every reviewed game
-    (`uv run python -m c2f.backtest`), not a model. The Myerson grid this replaces optimises
-    fair income over a lognormal belief, which is correct given a per-item spread we do not
-    have: the LLM's own sigma moved neither decision on any reviewed game.
+    Both multiples were selected from settled net money (`uv run python -m c2f.backtest`),
+    not a model, and are retained until another value wins by a material margin. The Myerson
+    grid this replaces optimises fair income over a lognormal belief, which is correct given
+    a per-item spread we do not have: the LLM's own sigma moved neither decision on any
+    reviewed game.
     """
     if uninsured_case:
         if est.stated_value:
@@ -124,13 +129,34 @@ def limit(
     if est.p_covered <= reject_below:
         return 0.0
     if est.trade == VALUABLES_TRADE:
-        return round(est.median * VALUABLES_LIMIT_MULT, 2)
-    effective_spread = min(spread, spread_cap)
-    quantile = reject_below / est.p_covered
-    base_limit = round(float(est.median * np.exp(-effective_spread * norm.ppf(quantile))), 2)
+        base_limit = round(est.median * VALUABLES_LIMIT_MULT, 2)
+    else:
+        effective_spread = min(spread, spread_cap)
+        quantile = reject_below / est.p_covered
+        base_limit = round(float(est.median * np.exp(-effective_spread * norm.ppf(quantile))), 2)
     if own_charge is not None and est.p_covered >= 0.5:
-        return max(base_limit, own_charge)
-    return base_limit
+        base_limit = max(base_limit, own_charge)
+    return min(base_limit, MAX_UNSTATED_LIMIT)
+
+
+def guard_limits(submissions: list[Submission], estimates: list[Estimate]) -> list[Submission]:
+    """Reapply the tail invariant after any optional submission post-processor.
+
+    Missing estimates are treated as unstated. An explicit positive document value is exempt
+    from the flat cap but remains bounded to that known value plus its margin. This bounds the
+    accepted charge threshold, not aggregate spend across opponents.
+    """
+    by_position = {estimate.position: estimate for estimate in estimates}
+    out = []
+    for submission in submissions:
+        estimate = by_position.get(submission.position)
+        ceiling = (
+            round(estimate.stated_value * (1 + STATED_LIMIT_MARGIN), 2)
+            if estimate and estimate.stated_value
+            else MAX_UNSTATED_LIMIT
+        )
+        out.append(submission.model_copy(update={"limit": min(submission.limit, ceiling)}))
+    return out
 
 
 def decide(estimates: list[Estimate], spread: float = DEFAULT_SPREAD) -> list[Submission]:
@@ -140,4 +166,4 @@ def decide(estimates: list[Estimate], spread: float = DEFAULT_SPREAD) -> list[Su
         c = charge(e, uninsured_case=uninsured_case)
         b = limit(e, spread, own_charge=c)
         out.append(Submission(position=e.position, charge=c, limit=b))
-    return out
+    return guard_limits(out, estimates)

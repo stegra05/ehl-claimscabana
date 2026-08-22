@@ -52,7 +52,7 @@ def test_review_keeps_our_charge_separate_from_capped_payment(tmp_path, monkeypa
                 "game_id": 28,
                 "submission": [{"position": 1, "charge": 7313.49, "limit": 0.0}],
                 "items": [{"position": 1, "description": "Boiler", "quantity": 1, "unit": "pcs"}],
-                "estimates": [
+                "priced": [
                     {
                         "position": 1,
                         "median": 6500.0,

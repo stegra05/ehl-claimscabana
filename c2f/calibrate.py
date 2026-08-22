@@ -25,6 +25,10 @@ out/games.jsonl, so it improves with every game.
 import math
 import re
 import statistics
+from dataclasses import dataclass
+
+from scipy.optimize import minimize_scalar
+from scipy.stats import norm
 
 from c2f import history
 from c2f.assess import SIGMA_MAX, flags
@@ -35,6 +39,7 @@ MAX_SHIFT = 0.8
 MIN_ITEMS = 5
 MIN_TRADE_ITEMS = 3
 SHRINKAGE_K = 3.0
+CENSOR_SCALE = 0.75
 
 TRADE_PATTERNS = [
     (
@@ -151,11 +156,16 @@ class Calibration:
         if est.stated_value or est.median <= 0:
             return est.model_copy(update={"trade": trade})
         s = self.shift(est.kind, est.trade, desc, unit)
+        factor = math.exp(s)
         return est.model_copy(
             update={
-                "median": round(est.median * math.exp(s), 2),
+                "median": round(est.median * factor, 2),
                 "sigma": max(est.sigma, self.sigma_floor),
                 "trade": trade,
+                "scenarios": [
+                    scenario.model_copy(update={"value": round(scenario.value * factor, 2)})
+                    for scenario in est.scenarios
+                ],
             }
         )
 
@@ -169,8 +179,14 @@ class Calibration:
         }
 
 
-def residual(it: dict) -> float | None:
-    """Best point estimate of log(t / median) for one reviewed item, None if unusable."""
+@dataclass(frozen=True)
+class CensoredResidual:
+    lower: float | None
+    upper: float | None
+
+
+def residual_interval(it: dict) -> CensoredResidual | None:
+    """Observed interval for log(t / median), preserving one-sided censoring."""
     m = it.get("median")
     if not m or it.get("stated_value"):
         return None
@@ -180,15 +196,33 @@ def residual(it: dict) -> float | None:
     if lo == 0 and (flags([item])[it["position"]] or (hi is not None and hi <= 50)):
         return None
     if lo > 0 and hi:
-        return math.log(math.sqrt(lo * hi) / m)
+        return CensoredResidual(math.log(lo / m), math.log(hi / m))
     if lo > 0:
-        return math.log(lo / m)
+        return CensoredResidual(math.log(lo / m), None)
     if hi and it["verdict"] == "fraud":
-        return math.log(hi / m)  # we charged above t: the bound is on our own price
+        return CensoredResidual(None, math.log(hi / m))
     return None
 
 
+def residual(it: dict) -> float | None:
+    """Point summary retained for research models that cannot consume censored intervals."""
+    interval = residual_interval(it)
+    if interval is None:
+        return None
+    if interval.lower is not None and interval.upper is not None:
+        return (interval.lower + interval.upper) / 2
+    return interval.lower if interval.lower is not None else interval.upper
+
+
 Medians = dict[tuple[int, int], Estimate]  # (game, position) -> another assessment's estimate
+
+
+@dataclass(frozen=True)
+class CalibrationSample:
+    kind: str
+    trade: str
+    unit: str
+    interval: CensoredResidual
 
 
 def residuals(
@@ -236,10 +270,133 @@ def residuals(
     return kind_out, trade_out, unit_out
 
 
+def censored_samples(
+    exclude_game: int | None = None,
+    medians: Medians | None = None,
+    games: list[dict] | None = None,
+) -> list[CalibrationSample]:
+    if games is None:
+        games = history.reviewed_games()
+    out = []
+    for game in games:
+        if game["game_id"] == exclude_game:
+            continue
+        for source in game["items"]:
+            item = source
+            if medians is not None:
+                estimate = medians.get((game["game_id"], source["position"]))
+                if estimate is None:
+                    continue
+                item = {
+                    **source,
+                    "median": estimate.median,
+                    "stated_value": estimate.stated_value,
+                    "kind": estimate.kind,
+                    "trade": estimate.trade,
+                }
+            interval = residual_interval(item)
+            if interval is None:
+                continue
+            out.append(
+                CalibrationSample(
+                    kind=item.get("kind") or "service",
+                    trade=infer_trade(item.get("description", ""), item.get("trade", "")),
+                    unit=unit_class(item.get("unit") or ""),
+                    interval=interval,
+                )
+            )
+    return out
+
+
+def _interval_probability(interval: CensoredResidual, centre: float, scale: float) -> float:
+    if interval.lower is None:
+        return float(norm.cdf((interval.upper - centre) / scale))
+    if interval.upper is None:
+        return float(norm.sf((interval.lower - centre) / scale))
+    lower = norm.cdf((interval.lower - centre) / scale)
+    upper = norm.cdf((interval.upper - centre) / scale)
+    return float(upper - lower)
+
+
+def censored_shift(
+    intervals: list[CensoredResidual], prior: float = 0.0, strength: float = SHRINKAGE_K
+) -> float:
+    """Normal interval-censored location estimate shrunk toward a parent bucket."""
+    if not intervals:
+        return prior
+
+    def objective(centre: float) -> float:
+        likelihood = sum(
+            math.log(max(_interval_probability(interval, centre, CENSOR_SCALE), 1e-12))
+            for interval in intervals
+        )
+        penalty = 0.5 * strength * ((centre - prior) / CENSOR_SCALE) ** 2
+        return -likelihood + penalty
+
+    result = minimize_scalar(objective, bounds=(-MAX_SHIFT, MAX_SHIFT), method="bounded")
+    return float(max(min(result.x, MAX_SHIFT), -MAX_SHIFT))
+
+
+def _fitted_spread(samples: list[CalibrationSample], centres: dict[int, float]) -> float:
+    if not samples:
+        return DEFAULT_SPREAD
+
+    def objective(scale: float) -> float:
+        likelihood = sum(
+            math.log(max(_interval_probability(sample.interval, centres[index], scale), 1e-12))
+            for index, sample in enumerate(samples)
+        )
+        return -likelihood
+
+    result = minimize_scalar(objective, bounds=(0.1, 1.5), method="bounded")
+    return float(result.x)
+
+
 def shrink(local: list[float], prior: float) -> float:
     lam = len(local) / (len(local) + SHRINKAGE_K)
     s = lam * statistics.median(local) + (1 - lam) * prior
     return max(min(s, MAX_SHIFT), -MAX_SHIFT)
+
+
+def calibration_from_samples(samples: list[CalibrationSample]) -> Calibration:
+    """Fit the hierarchy from an explicit historical sample, enabling strict walk-forward."""
+    kind_groups: dict[str, list[CensoredResidual]] = {}
+    trade_groups: dict[str, list[CensoredResidual]] = {}
+    unit_groups: dict[tuple[str, str], list[CensoredResidual]] = {}
+    for sample in samples:
+        kind_groups.setdefault(sample.kind, []).append(sample.interval)
+        if sample.trade:
+            trade_groups.setdefault(sample.trade, []).append(sample.interval)
+            unit_groups.setdefault((sample.trade, sample.unit), []).append(sample.interval)
+    kind_shifts = {
+        kind: censored_shift(intervals, strength=1.0)
+        for kind, intervals in kind_groups.items()
+        if len(intervals) >= MIN_ITEMS
+    }
+    trade_shifts = {}
+    for tr, intervals in trade_groups.items():
+        if len(intervals) >= MIN_TRADE_ITEMS:
+            base_kind = "goods" if tr in ("elektronik", "wertsachen_kunst") else "service"
+            trade_shifts[tr] = censored_shift(
+                intervals, kind_shifts.get(base_kind, 0.0), SHRINKAGE_K
+            )
+    unit_shifts = {
+        key: censored_shift(intervals, trade_shifts[key[0]], SHRINKAGE_K)
+        for key, intervals in unit_groups.items()
+        if len(intervals) >= MIN_TRADE_ITEMS and key[0] in trade_shifts
+    }
+    if not samples:
+        return Calibration()
+    centres = {}
+    for index, sample in enumerate(samples):
+        if (sample.trade, sample.unit) in unit_shifts:
+            centres[index] = unit_shifts[(sample.trade, sample.unit)]
+        elif sample.trade in trade_shifts:
+            centres[index] = trade_shifts[sample.trade]
+        else:
+            centres[index] = kind_shifts.get(sample.kind, 0.0)
+    spread = _fitted_spread(samples, centres)
+    return Calibration(kind_shifts, trade_shifts, unit_shifts, spread)
 
 
 def calibration(
@@ -247,27 +404,31 @@ def calibration(
     medians: Medians | None = None,
     games: list[dict] | None = None,
 ) -> Calibration:
+    """Production point calibration, retained after censored replay regressed."""
     kind_groups, trade_groups, unit_groups = residuals(exclude_game, medians, games)
     kind_shifts = {
-        kind: max(min(statistics.median(r), MAX_SHIFT), -MAX_SHIFT)
-        for kind, r in kind_groups.items()
-        if len(r) >= MIN_ITEMS
+        kind: max(min(statistics.median(values), MAX_SHIFT), -MAX_SHIFT)
+        for kind, values in kind_groups.items()
+        if len(values) >= MIN_ITEMS
     }
     trade_shifts = {}
-    for tr, r in trade_groups.items():
-        if len(r) >= MIN_TRADE_ITEMS:
-            base_kind = "goods" if tr in ("elektronik", "wertsachen_kunst") else "service"
-            trade_shifts[tr] = shrink(r, kind_shifts.get(base_kind, 0.0))
+    for trade, values in trade_groups.items():
+        if len(values) >= MIN_TRADE_ITEMS:
+            base_kind = "goods" if trade in ("elektronik", "wertsachen_kunst") else "service"
+            trade_shifts[trade] = shrink(values, kind_shifts.get(base_kind, 0.0))
     unit_shifts = {
-        key: shrink(r, trade_shifts[key[0]])
-        for key, r in unit_groups.items()
-        if len(r) >= MIN_TRADE_ITEMS and key[0] in trade_shifts
+        key: shrink(values, trade_shifts[key[0]])
+        for key, values in unit_groups.items()
+        if len(values) >= MIN_TRADE_ITEMS and key[0] in trade_shifts
     }
-
-    centred = [x - kind_shifts.get(kind, 0.0) for kind, r in kind_groups.items() for x in r]
+    centred = [
+        value - kind_shifts.get(kind, 0.0)
+        for kind, values in kind_groups.items()
+        for value in values
+    ]
     if not centred:
         return Calibration()
-    spread = (sum(x**2 for x in centred) / len(centred)) ** 0.5
+    spread = math.sqrt(sum(value * value for value in centred) / len(centred))
     return Calibration(kind_shifts, trade_shifts, unit_shifts, spread)
 
 
