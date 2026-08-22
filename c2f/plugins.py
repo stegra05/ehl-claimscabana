@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 
-from c2f import reviewer_feedback
+from c2f import pricing, reviewer_feedback
 from c2f.models import Estimate, Submission
 
 ENV = "C2F_PLUGINS"
@@ -39,6 +39,8 @@ def apply(baseline: list[Submission], estimates: list[Estimate]) -> tuple[list[S
             # The branch assigns `candidate` in one step, so a failure leaves it as it was.
             report["errors"][ADAPTIVE_REVIEW] = type(error).__name__
 
+    # Plugins may adjust b, but the production tail invariant is final and non-optional.
+    candidate = pricing.guard_limits(candidate, estimates)
     report["changed"] = candidate != baseline
     report["changes"] = [
         {

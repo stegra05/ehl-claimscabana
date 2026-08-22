@@ -26,3 +26,10 @@ def test_shift_per_kind_and_sigma_floor(monkeypatch):
     assert cal.shift("service", "sanitaer", unit="hrs") < cal.shift("service", "sanitaer")
     item = LineItem(position=3, description="Pipe repair", quantity=2, unit="h")
     assert cal.apply(e, item).trade == "sanitaer"
+
+
+def test_censored_shift_respects_one_sided_bounds():
+    lower = [calibrate.CensoredResidual(0.5, None) for _ in range(10)]
+    upper = [calibrate.CensoredResidual(None, -0.5) for _ in range(10)]
+    assert calibrate.censored_shift(lower, strength=0) > 0.5
+    assert calibrate.censored_shift(upper, strength=0) < -0.5
