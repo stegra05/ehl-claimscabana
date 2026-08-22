@@ -515,13 +515,13 @@ def _pipeline(name: str, folder: Path, emit: Emit) -> None:
     description = (folder / "description.txt").read_text()
     pdf = folder / "invoices.pdf"
     photo = next((f for f in folder.iterdir() if f.suffix.lower() in case_io.IMAGE_SUFFIXES), None)
-    emit("policy", "done", summary=f"{len(policy):,} characters of policy conditions")
-    emit("description", "done", summary=f"{len(description):,} characters of loss report")
-    emit("invoice", "done", summary=f"{pdf.stat().st_size / 1024:.0f} kB of PDF")
+    emit("policy", "done", summary=f"Policy conditions loaded")
+    emit("description", "done", summary=f"Loss report loaded")
+    emit("invoice", "done", summary=f"Invoice report loaded")
     if photo:
-        emit("photo", "done", summary=f"{photo.stat().st_size / 1024:.0f} kB, {photo.suffix[1:]}")
+        emit("photo", "done", summary=f"Photo loaded")
     else:
-        emit("photo", "skipped", summary="no photo, the assessment does not use one anyway")
+        emit("photo", "skipped", summary="No photo loaded")
 
     started = time.perf_counter()
     emit("load", "running")
@@ -532,7 +532,7 @@ def _pipeline(name: str, folder: Path, emit: Emit) -> None:
     done(
         "load",
         started,
-        f"{len(pages)} invoice page{'s' if len(pages) != 1 else ''} rendered at 110 dpi",
+        f"{len(pages)} invoice page{'s' if len(pages) != 1 else ''}",
         {
             "policy_chars": len(case.policy),
             "description_chars": len(case.description),
@@ -548,8 +548,22 @@ def _pipeline(name: str, folder: Path, emit: Emit) -> None:
     with ThreadPoolExecutor(2) as pool:
         context = pool.submit(_context, emit)
         items = _extract(case, emit)
-    extra, cal = context.result()
+    extra, cal, counts = context.result()
 
+    # One prompt is built from all four sources and sent RUNS times, so the graph shows it once.
+    emit(
+        "prompt",
+        "done",
+        summary=f"{len(items)} line items, {counts['verdicts']} verdicts",
+        detail={
+            "policy_chars": len(case.policy),
+            "description_chars": len(case.description),
+            "items": len(items),
+            "price_rows": counts["rows"],
+            "verdicts": counts["verdicts"],
+            "copies": assess_io.RUNS,
+        },
+    )
     runs = _assessments(case, items, extra, emit)
 
     started = time.perf_counter()
@@ -558,7 +572,7 @@ def _pipeline(name: str, folder: Path, emit: Emit) -> None:
     done(
         "aggregate",
         started,
-        f"{len(runs)} runs combined in log space",
+        f"{len(runs)} runs combined",
         {"items": [e.model_dump() for e in ests]},
     )
 
@@ -571,7 +585,7 @@ def _pipeline(name: str, folder: Path, emit: Emit) -> None:
         "caps",
         started,
         f"{len(flagged)} item{'s' if len(flagged) != 1 else ''} flagged, "
-        f"{len(hard)} capped to {assess_io.CAP:.0%}",
+        f"{len(hard)} capped",
         {
             "flags": {str(p): f for p, f in flagged.items()},
             "hard": hard,
@@ -588,7 +602,7 @@ def _pipeline(name: str, folder: Path, emit: Emit) -> None:
     done(
         "calibrate",
         started,
-        f"{moved} medians shifted, sigma floored at {cal.sigma_floor:.2f}",
+        f"{moved} medians shifted",
         {
             "shifts": cal.as_dict(),
             "items": [
@@ -642,7 +656,7 @@ def _pipeline(name: str, folder: Path, emit: Emit) -> None:
     )
 
 
-def _context(emit: Emit) -> tuple[str, calibrate.Calibration]:
+def _context(emit: Emit) -> tuple[str, calibrate.Calibration, dict]:
     """Market prices, past verdicts and the calibration: everything not read off this case."""
     started = time.perf_counter()
     emit("prices", "running")
@@ -657,7 +671,7 @@ def _context(emit: Emit) -> tuple[str, calibrate.Calibration]:
     lines = [ln for ln in assess_io.lessons().splitlines() if ln]
     extra = assess_io.lessons_block()
     emit("lessons", "done", seconds=round(time.perf_counter() - started, 2),
-         summary=f"{len(lines)} verdicts recalled from reviewed games",
+         summary=f"{len(lines)} verdicts recalled from reviewed cases",
          detail={"lines": lines})
 
     started = time.perf_counter()
@@ -666,7 +680,7 @@ def _context(emit: Emit) -> tuple[str, calibrate.Calibration]:
     emit("calibration", "done", seconds=round(time.perf_counter() - started, 2),
          summary=f"spread {cal.spread:.2f}, sigma floor {cal.sigma_floor:.2f}",
          detail=cal.as_dict())
-    return extra, cal
+    return extra, cal, {"rows": len(rows), "verdicts": len(lines)}
 
 
 def _extract(case: Case, emit: Emit) -> list[LineItem]:
@@ -676,9 +690,9 @@ def _extract(case: Case, emit: Emit) -> list[LineItem]:
     items = extract(case)
     # extract() only calls the model when the deterministic table parser gives up.
     fallback = len(llm.calls) > before
-    how = "read by the model" if fallback else "read straight off the PDF table"
+    how = "read by the model" if fallback else "extracted"
     emit("extract", "done", seconds=round(time.perf_counter() - started, 2),
-         summary=f"{len(items)} line items, {how}",
+         summary=f"{len(items)} line items {how}",
          detail={"fallback": fallback, "items": [i.model_dump() for i in items]})
     return items
 
@@ -710,8 +724,7 @@ def _assessments(case: Case, items: list[LineItem], extra: str, emit: Emit) -> l
             claimed += 1
             covered = sum(1 for a in run if a.p_covered >= 0.5)
             emit(node, "done", seconds=seconds,
-                 summary=f"{covered}/{len(run)} covered, {(call or {}).get('output_tokens') or 0}"
-                         " tokens out",
+                 summary=f"{covered}/{len(run)} covered",
                  detail={"call": call, "items": [a.model_dump() for a in run]})
     if len(runs) < assess_io.MIN_RUNS:
         raise RuntimeError(f"assessment produced {len(runs)}/{assess_io.RUNS} valid runs")

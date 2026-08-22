@@ -329,7 +329,8 @@ h1, h2, h3 { margin: 0; font-weight: 600; letter-spacing: -0.015em; }
 
 /* ---------- decision engine: the pipeline graph ---------- */
 
-.runbar { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; }
+.engine-head { display: flex; align-items: flex-end; gap: 28px; }
+.runbar { display: flex; align-items: center; gap: 14px; flex: 1; min-width: 0; }
 .runbar .chip.run { margin-left: 0; }
 .runstat { font-size: 12.5px; color: var(--dim); }
 .runclock { margin-left: auto; font-size: 13px; font-weight: 600; color: var(--forest); }
@@ -352,14 +353,17 @@ h1, h2, h3 { margin: 0; font-weight: 600; letter-spacing: -0.015em; }
 .node[data-state="skipped"] { opacity: 0.5; }
 .node.over { border-color: var(--forest); background: var(--forest-soft); }
 .node.open { outline: 2px solid var(--forest); outline-offset: 1px; }
+/* Selecting a component leaves only what it reads and what reads it at full strength. */
+.node.dim { opacity: 0.3; }
+.wires path.dim { opacity: 0.25; }
 @keyframes breathe { 50% { box-shadow: 0 0 0 4px rgba(63, 157, 108, 0.14); } }
 
 .nhit { display: block; width: 100%; text-align: left; background: none; border: 0;
   padding: 10px 11px; font-family: var(--sans); color: inherit; cursor: pointer; }
-.nhit b { display: block; font-size: 12.5px; font-weight: 600; letter-spacing: -0.01em; }
-.nsub { display: block; font-family: var(--mono); font-size: 10px; color: var(--faint);
-  margin-top: 2px; }
-.nsum { display: block; font-size: 11px; line-height: 1.4; color: var(--dim); margin-top: 6px; }
+/* the seconds badge sits in the top right corner, so the label stops short of it */
+.nhit b { display: block; font-size: 12.5px; font-weight: 600; letter-spacing: -0.01em;
+  padding-right: 30px; }
+.nsum { display: block; font-size: 11px; line-height: 1.4; color: var(--dim); margin-top: 4px; }
 .node[data-state="error"] .nsum { color: var(--clay); }
 .nsec { position: absolute; top: 9px; right: 10px; font-size: 10px; color: var(--faint);
   font-variant-numeric: tabular-nums; }
@@ -460,6 +464,8 @@ h1, h2, h3 { margin: 0; font-weight: 600; letter-spacing: -0.015em; }
   .pipe { display: flex; flex-direction: column; align-items: stretch; gap: 28px; }
   .pipe .node { max-width: 420px; }
   .aside { position: static; }
+  .engine-head { align-items: flex-start; flex-direction: column; gap: 14px; }
+  .runbar { flex-wrap: wrap; }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -573,25 +573,27 @@ const NODES = [
   { id: "photo", col: 1, row: 4, label: "Loss photo", sub: "optional", pick: "image/*" },
   { id: "load", col: 2, row: 2, label: "Read documents", sub: "case.load",
     from: ["policy", "description", "invoice", "photo"] },
-  { id: "extract", col: 3, row: 1, label: "Line items", sub: "invoice.parse", from: ["load"] },
+  { id: "extract", col: 3, row: 1, label: "Extract line items", sub: "invoice.parse", from: ["load"] },
   { id: "prices", col: 3, row: 3, label: "Market prices", sub: "data/prices.csv" },
   { id: "lessons", col: 3, row: 4, label: "Past verdicts", sub: "assess.lessons" },
-  { id: "calibration", col: 3, row: 5, label: "Calibration", sub: "calibrate.calibration" },
-  { id: "assess-1", col: 4, row: 1, label: "Assessment 1", sub: "one prompt of three",
+  { id: "prompt", col: 4, row: 2, label: "Prompt assembly", sub: "assess_once",
     from: ["load", "extract", "prices", "lessons"] },
-  { id: "assess-2", col: 4, row: 2, label: "Assessment 2", sub: "one prompt of three",
-    from: ["load", "extract", "prices", "lessons"] },
-  { id: "assess-3", col: 4, row: 3, label: "Assessment 3", sub: "one prompt of three",
-    from: ["load", "extract", "prices", "lessons"] },
-  { id: "aggregate", col: 5, row: 1, label: "Combine", sub: "assess.aggregate",
-    from: ["assess-1", "assess-2", "assess-3"] },
-  { id: "caps", col: 5, row: 2, label: "Keyword caps", sub: "assess.apply_caps",
+  { id: "assess-1", col: 5, row: 2, label: "Agent 1", sub: "one of three",
+    from: ["prompt"] },
+  { id: "assess-2", col: 5, row: 3, label: "Agent 2", sub: "one of three",
+    from: ["prompt"] },
+  { id: "assess-3", col: 5, row: 4, label: "Agent 3", sub: "one of three",
+    from: ["prompt"] },
+  { id: "caps", col: 7, row: 1, label: "Keyword caps", sub: "assess.apply_caps",
     from: ["aggregate", "extract"] },
-  { id: "calibrate", col: 5, row: 3, label: "Shift medians", sub: "Calibration.apply",
+  { id: "aggregate", col: 6, row: 2, label: "Combine", sub: "assess.aggregate",
+    from: ["assess-1", "assess-2", "assess-3"] },
+  { id: "calibration", col: 6, row: 3, label: "Calibration", sub: "calibrate.calibration" },
+  { id: "calibrate", col: 7, row: 2, label: "Shift medians", sub: "Calibration.apply",
     from: ["caps", "calibration"] },
-  { id: "price", col: 6, row: 2, label: "Charge and limit", sub: "pricing.decide",
+  { id: "price", col: 7, row: 3, label: "Charge and limit", sub: "pricing.decide",
     from: ["calibrate"] },
-  { id: "submission", col: 6, row: 3, label: "Submission", sub: "api.submit", from: ["price"] },
+  { id: "submission", col: 7, row: 4, label: "Submission", sub: "api.submit", from: ["price"] },
 ];
 
 const INPUTS = NODES.filter((n) => n.pick).map((n) => n.id);
@@ -600,12 +602,15 @@ const shown = {};        // last event per node, and what the drawer reads
 const upload = {};       // policy and description as text, invoice and photo as File
 let openNode = null;
 let running = false;
+let emptyBody = "";      // the drawer's own placeholder, kept so deselecting can put it back
 let verdict = "";        // the result line of the last run, kept until something changes
 
 loaders.engine = async () => {
   $("pipe").insertAdjacentHTML("beforeend", NODES.map(nodeHtml).join(""));
+  emptyBody = $("ins-body").innerHTML;
   $("pipe").querySelectorAll("[data-node]").forEach((btn) =>
-    btn.addEventListener("click", () => inspect(btn.dataset.node)));
+    btn.addEventListener("click", () =>
+      (openNode === btn.dataset.node ? deselect() : inspect(btn.dataset.node))));
   $("pipe").querySelectorAll("[data-file]").forEach((input) =>
     input.addEventListener("change", () => take(input.dataset.file, input.files[0])));
   INPUTS.forEach(dropTarget);
@@ -628,12 +633,9 @@ function nodeHtml(n) {
        style="grid-column:${n.col};grid-row:${n.row}">
     <button class="nhit" data-node="${n.id}">
       <b>${n.label}</b>
-      <span class="nsub">${n.sub}</span>
-      <span class="nsum">${n.pick ? "not set" : ""}</span>
+      <span class="nsum"></span>
     </button>
     <span class="nsec num"></span>
-    ${n.pick ? `<label class="npick">Choose
-        <input type="file" accept="${n.pick}" data-file="${n.id}" hidden></label>` : ""}
   </div>`;
 }
 
@@ -771,7 +773,7 @@ function handle(ev) {
     return;
   }
   $("pipe-clock").textContent = `${ev.seconds_total.toFixed(2)} s`;
-  verdict = `Decided in ${ev.seconds_total.toFixed(2)} seconds, ${ev.calls} model calls, `
+  verdict = `${ev.calls} model calls, `
     + `${ev.tokens.toLocaleString("en-US")} tokens.`;
   $("pipe-status").textContent = verdict;
   if (!openNode) inspect("price");
@@ -782,7 +784,7 @@ function setNode(id, ev) {
   if (!el) return;
   shown[id] = ev.status === "running" ? { ...ev } : { ...shown[id], ...ev };
   el.dataset.state = ev.status;
-  el.querySelector(".nsum").textContent = ev.summary || (node[id].pick ? "not set" : "");
+  el.querySelector(".nsum").textContent = ev.summary || "";
   el.querySelector(".nsec").textContent = ev.seconds != null ? `${ev.seconds.toFixed(2)}s` : "";
   drawWires();
   if (openNode === id) inspect(id);
@@ -811,10 +813,9 @@ function drawWires() {
     const a = box(src), b = box(n.id);
     const state = shown[n.id] && shown[n.id].status === "running" ? "flow"
       : shown[src] && shown[src].status === "done" ? "done" : "idle";
-    const d = a.l + a.w <= b.l
-      ? sideways(a, b)
-      : downwards(a, b);
-    return `<path d="${d}" data-state="${state}"/>`;
+    const d = a.l + a.w <= b.l ? sideways(a, b) : vertical(a, b);
+    const dim = openNode && src !== openNode && n.id !== openNode ? ' class="dim"' : "";
+    return `<path d="${d}" data-state="${state}"${dim}/>`;
   }));
   $("wires").setAttribute("width", pipe.clientWidth);
   $("wires").setAttribute("height", pipe.clientHeight);
@@ -827,17 +828,28 @@ function sideways(a, b) {
   return `M${x1},${y1}C${x1 + bend},${y1} ${x2 - bend},${y2} ${x2},${y2}`;
 }
 
-function downwards(a, b) {
-  const x1 = a.l + a.w / 2, y1 = a.t + a.h, x2 = b.l + b.w / 2, y2 = b.t;
-  return `M${x1},${y1}C${x1},${y1 + 14} ${x2},${y2 - 14} ${x2},${y2}`;
+/* Two nodes in the same column: leave from the face that points at the target. */
+function vertical(a, b) {
+  const up = b.t + b.h <= a.t;
+  const x1 = a.l + a.w / 2, x2 = b.l + b.w / 2;
+  const y1 = up ? a.t : a.t + a.h, y2 = up ? b.t + b.h : b.t;
+  const bend = up ? -14 : 14;
+  return `M${x1},${y1}C${x1},${y1 + bend} ${x2},${y2 - bend} ${x2},${y2}`;
 }
 
 /* ---- the drawer ---- */
 
 function inspect(id) {
   openNode = id;
-  $("pipe").querySelectorAll(".node").forEach((el) =>
-    el.classList.toggle("open", el.id === `node-${id}`));
+  // What this component reads and what reads it. Everything else steps back.
+  const near = new Set([id, ...(node[id].from || [])]);
+  NODES.forEach((n) => (n.from || []).includes(id) && near.add(n.id));
+  $("pipe").querySelectorAll(".node").forEach((el) => {
+    const which = el.id.replace("node-", "");
+    el.classList.toggle("open", which === id);
+    el.classList.toggle("dim", !near.has(which));
+  });
+  drawWires();
   const ev = shown[id] || {};
   $("ins-title").textContent = node[id].label;
   $("ins-note").textContent = ev.summary || node[id].sub;
@@ -846,6 +858,15 @@ function inspect(id) {
   bindDrawer();
   if (id === "load") thumbnails();
   if (id === "price") priceView(ev.detail);
+}
+
+function deselect() {
+  openNode = null;
+  $("pipe").querySelectorAll(".node").forEach((el) => el.classList.remove("open", "dim"));
+  $("ins-title").textContent = "Nothing selected";
+  $("ins-note").textContent = "";
+  $("ins-body").innerHTML = emptyBody;
+  drawWires();
 }
 
 function fallbackView(detail, ev) {
@@ -910,6 +931,19 @@ const views = {
         `<dt>Shift, ${k}</dt><dd>${v > 0 ? "+" : ""}${(100 * (Math.exp(v) - 1)).toFixed(0)}%</dd>`).join("")}
       <dt>Residual spread</dt><dd>${d.spread.toFixed(3)}</dd>
       <dt>Sigma floor</dt><dd>${d.sigma_floor.toFixed(2)}</dd>
+    </dl>`,
+
+  prompt: (d) => !d ? fallbackView(d, {}) : `
+    <p class="card-note">One prompt is assembled from all four sources and sent ${d.copies} times
+      at once. The three calls are identical: the spread between their answers is what the next
+      step turns into uncertainty.</p>
+    <dl class="tally">
+      <dt>Policy</dt><dd>${d.policy_chars.toLocaleString("en-US")} characters</dd>
+      <dt>Loss report</dt><dd>${d.description_chars.toLocaleString("en-US")} characters</dd>
+      <dt>Line items</dt><dd>${d.items}</dd>
+      <dt>Market prices</dt><dd>${d.price_rows} rows</dd>
+      <dt>Past verdicts</dt><dd>${d.verdicts}</dd>
+      <dt>Photos</dt><dd>none, by choice</dd>
     </dl>`,
 
   "assess-n": (d, ev) => !d ? fallbackView(d, ev) : `

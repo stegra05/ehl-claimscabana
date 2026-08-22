@@ -192,19 +192,19 @@
 
     <!-- ============ DECISION ENGINE ============ -->
     <section class="view" id="view-engine" hidden>
-      <header>
-        <p class="eyebrow">Decision engine</p>
-        <h1>Pipeline Overview</h1>
+      <header class="engine-head">
+        <div>
+          <p class="eyebrow">Decision engine</p>
+          <h1>Pipeline Overview</h1>
+        </div>
+        <div class="runbar">
+          <label class="chip" id="pipe-folder">Load a case folder
+            <input type="file" id="pipe-folder-input" webkitdirectory hidden></label>
+          <button class="chip run" id="pipe-run" disabled>Run the pipeline</button>
+          <span class="runstat" id="pipe-status">Still missing: policy, loss report, invoice.</span>
+          <span class="runclock num" id="pipe-clock"></span>
+        </div>
       </header>
-
-      <div class="runbar">
-        <label class="chip" id="pipe-folder">Load a case folder
-          <input type="file" id="pipe-folder-input" webkitdirectory hidden></label>
-        <button class="chip run" id="pipe-run" disabled>Run the pipeline</button>
-        <span class="runstat" id="pipe-status">Drop a policy, a loss report and an invoice on the
-          first column, or click a card to choose a file.</span>
-        <span class="runclock num" id="pipe-clock"></span>
-      </div>
 
       <div class="pipe" id="pipe">
         <svg class="wires" id="wires" aria-hidden="true"></svg>
