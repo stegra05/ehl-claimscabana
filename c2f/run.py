@@ -25,7 +25,7 @@ from c2f import case as case_io
 from c2f.assess import assess
 from c2f.extract import extract
 from c2f.models import LineItem, Submission
-from c2f.pricing import UNCOVERED_CHARGE, decide
+from c2f.pricing import FLOOR_CHARGE, decide
 
 CASES = Path("cases/[PUBLIC] EHL Cases/cases")
 OUT = Path("out")
@@ -49,8 +49,13 @@ class Clock:
 
 
 def provisional_submission(items: list[LineItem]) -> list[Submission]:
-    """A free-upside issuer baseline that preserves exact invoice position identifiers."""
-    return [Submission(position=i.position, charge=UNCOVERED_CHARGE, limit=0.0) for i in items]
+    """A free-upside issuer baseline that preserves exact invoice position identifiers.
+
+    Sent before the assessment, so a failure between here and the final submission costs the
+    difference rather than everything. Game 11 lost 36017 EUR, forty times our net at the time,
+    because 22 items went in at 0/0.
+    """
+    return [Submission(position=i.position, charge=FLOOR_CHARGE, limit=0.0) for i in items]
 
 
 def run_case(game_id: int, dry: bool, local_dir: Path | None = None) -> None:

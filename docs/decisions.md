@@ -237,3 +237,66 @@ Append-only log of decisions and why. Date, decision, reason, alternative reject
     the live prompt applied to a different prompt double count what that prompt already
     fixed (game 10 watch: +0.57 shift on top of a corrected 7000 median made the charge
     unresolvable).
+
+## 2026-08-22, measured pricing
+
+Everything below was decided by `c2f/backtest.py`, which settles a candidate `a` and `b`
+against every charge the field actually sent and received over the reviewed games. One change
+at a time, each measured against the shipped policy on its own. What was tested and left alone
+matters as much as what changed.
+
+40. **A settlement harness, and every pricing constant becomes an argmax of it.**
+    `uv run python -m c2f.backtest`. Income is `n a [P(a <= t) + (1 - P(a <= t)) r(a)]` with
+    `P(a <= t)` read off the `t_lo <= t < t_hi` bracket the field proved and `r(a)` the fitted
+    share of reviewers that pays a fraud charge of that size; cost settles every incoming charge
+    against `b`. Two rules keep it honest, both from getting it wrong before: the bounds use the
+    other teams only, so a policy cannot raise its own yardstick, and an item nobody ever charged
+    above is closed at `t_hi = 1.61 t_lo` instead of being credited half the income at any charge
+    (decision 23). Baseline over 27 games: the shipped policy nets -8507 where what we actually
+    submitted nets -61812.
+41. **Below the coverage gate the charge scales with the item: `0.75 * median`, not a flat 175.**
+    `t = 0` there, so the charge is fraud by construction and costs nothing when rejected, and a
+    flat amount is wasted on a 30 EUR item and leaves most of a 2000 EUR one behind. +36878 of
+    income over the 100 reviewed items below the gate, better on 76 of them and worse on 21, and
+    leave-one-game-out picks 0.75 in 23 of 27 folds. The flat 175 survives only where there is
+    nothing to scale, an item the assessment priced at 0. Supersedes decisions 22 and 24.
+42. **Above the gate, charge the calibrated median itself: `1.00 * median`, replacing the Myerson
+    grid.** Myerson maximises fair income over a lognormal belief and is the right derivation on
+    an input we do not have: at the spread our medians actually have (0.73) the revenue curve is
+    flat across a wide band, and the LLM's own sigma moved neither decision. +8448 net over 27
+    games, better in 15 games and worse in 8, median +899 per game, trimmed mean (dropping the two
+    best and two worst games) +833 per game, and leave-one-game-out picks 1.00 in 22 of 27 folds.
+    The single worst game is -20103, where two large items crossed `t`; scoring is total money and
+    we are risk neutral, so the trimmed and median measures decide. The charge is now the whole
+    of `c2f/pricing.charge`; the quadrature grid and the `Opponents` argument are gone.
+
+    Consequence, deliberate: `limit`'s `max(base_limit, own_charge)` clause now binds on every
+    covered item, so `b` lands at the median rather than at 0.91 of it. Worth 1458 EUR of cost.
+    Rejecting a charge we would have sent ourselves was never defensible.
+43. **The floor bid is 250 EUR, decoupled from `UNCOVERED_CHARGE`.** The two shared a constant and
+    no longer share a meaning. Game 11 is the only round where the floor bid ever stood: over its
+    22 items 250 EUR earns 27234 against 21536 for 175, on a plateau running to 500. One game of
+    evidence, so the value sits at the low end of the plateau. The limit stays 0 because with no
+    belief at all, rejecting everything costs 633025 against 902508 for accepting everything.
+
+### Measured and deliberately not changed
+
+44. **Per-trade and per-trade-x-unit calibration beats a single global shift, now that there are
+    27 games.** On 15 games the global shift was better out of sample (leave-one-out rms 0.731
+    against 0.749); on 27 it is worse by 8926 net. The split fits noise only while the groups are
+    small. Decision 37 stands.
+45. **The quantile limit rule stands; a flat multiple is worse.** `b = 0.65 * median` costs 6619
+    more than the shipped rule and `b = 1.00 * median` gains 1458, inside the noise of a curve
+    that spans 3% of total cost. The rule already sits at its optimum, which is why this work went
+    to the income side: our costs are the lowest in the field and our income is the lowest of the
+    top five.
+46. **The valuables `4 x median` limit is worth 25654 EUR.** Dropping it to 1x costs that much;
+    raising it to 6x changes nothing, so 4x already accepts everything the field sends on those
+    items. Decision 38 confirmed.
+47. **Raising the charge coverage gate from 0.5 to 0.7 looked like +5385 and was rejected.**
+    Leave-one-game-out picked 0.7 in 26 of 27 folds, which is what a real effect looks like, but
+    only 10 items sit in the disputed band and the whole gain is two of them straddling a bracket
+    boundary in games 8 and 24. Folds are not independent when a handful of items drive the
+    result. The gate stays at 0.5.
+48. **The uninsured-whole-case rule is neutral (+139) and stays.** So does the `b >= a` clamp,
+    which is worth +1458 at the new charge and 0 at the old one.

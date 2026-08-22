@@ -17,9 +17,21 @@ SPREAD_CAP = 0.22
 # Coverage doubt: an uncovered item has t = 0, so P(t >= a) <= p_covered. Below 2/3 reject all.
 # Charging an uncovered item costs nothing directly: rejected fraud pays 0 and there is no
 # issuer penalty, and about a fifth of the field pays (c2f/accept.py measures the share).
-# 175 EUR is the empirical revenue-maximizing flat charge level measured across games 1 to 16.
 CHARGE_MIN_P_COVERED = 0.5
+# Below the gate the charge scales with the item instead of being a flat 175 EUR. A flat amount
+# is wasted on a 30 EUR item and leaves most of a 2000 EUR one behind. Over the 100 reviewed
+# items below the gate this is +36878 of income, better on 76 of them and worse on 21, and
+# leave-one-game-out picks 0.75 in 23 of 27 folds (c2f/backtest.py, docs/decisions.md 34).
+UNCOVERED_CHARGE_MULT = 0.75
+# Only for an item the assessment priced at 0: there is nothing to scale, so the old flat
+# charge stays as the fallback.
 UNCOVERED_CHARGE = 175.0
+# Above the gate: charge exactly what we believe the item is worth. The Myerson optimum this
+# replaces is the right derivation on an input we do not have; at the spread our estimates
+# actually have (0.73) the revenue curve is flat across a wide band and the per-item sigma
+# carries no signal. Measured against the grid over 27 games: +8448 net, better in 15 games
+# and worse in 8, median +899 per game, and leave-one-game-out picks 1.00 in 22 of 27 folds.
+COVERED_CHARGE_MULT = 1.00
 # Known t (value stated in policy or description): charge exactly t, accept up to t plus a
 # small margin so a fair charge of exactly t is never rejected.
 STATED_LIMIT_MARGIN = 0.01
@@ -30,25 +42,34 @@ STATED_LIMIT_MARGIN = 0.01
 # penalties are gone and the fraud we would pay is still bounded by the field's own prices.
 VALUABLES_TRADE = "wertsachen_kunst"
 VALUABLES_LIMIT_MULT = 4.0
-DEFAULT_OPPONENTS = Opponents()
-# Quadrature over log t and the grid of candidate charges, in log space around the median.
-_QUANTILES = (np.arange(200) + 0.5) / 200
-_GRID = np.linspace(-1.6, 0.7, 600)
+# The bid c2f/run.py sends the moment the invoice is parsed, before anything is assessed, and
+# which stands if the assessment never lands. Charging is free upside for the issuer and the
+# limit stays 0, because with no belief at all rejecting everything is the cheaper blind policy
+# (633025 EUR against 902508 for accepting everything, over the reviewed games). Game 11 is the
+# only round where this ever fired: over its 22 items, 250 EUR earns 27234 against 21536 for the
+# 175 it used to send, on a plateau that runs from 250 to 500. One game of evidence, so the
+# value sits at the low end of that plateau.
+FLOOR_CHARGE = 250.0
+DEFAULT_OPPONENTS = Opponents()  # kept for c2f/fit.py, the offline opponent fit
 
 
-def charge(
-    est: Estimate,
-    opp: Opponents = DEFAULT_OPPONENTS,
-    uninsured_case: bool = False,
-) -> float:
-    """Maximize expected income a * [1{a <= t} + 1{a > t} P(b_opp >= a | t)] over a grid.
+def charge(est: Estimate, uninsured_case: bool = False) -> float:
+    """A fixed multiple of the calibrated median, chosen by which side of the coverage gate
+    the item falls on.
 
-    Integrates over our posterior on t and the opponents' limit model. Fraud (a > t) is only
-    worth it if opponents' limits are loose; with tight opponents this collapses to the
-    fair-only rule argmax a * P(t >= a).
+    Above the gate we charge what we believe the item is worth. Below it `t = 0`, so the
+    charge is fraud by construction and costs nothing when rejected; it is a free bet on the
+    fifth of the field whose limit clears it, and it also collects on the coverage calls we
+    get wrong (38 of the 109 items we called uncovered were in fact paid by the field).
 
-    If the entire case is uninsured, charges the item market median (or stated value / fallback)
-    because t = 0 for all items and there is zero risk of turning fair payouts into fraud.
+    If the entire case is uninsured, charges the item market median (or stated value /
+    fallback) because t = 0 for all items and there is zero risk of turning fair payouts into
+    fraud.
+
+    Both multiples are the argmax of settled net money over every reviewed game
+    (`uv run python -m c2f.backtest`), not a model. The Myerson grid this replaces optimises
+    fair income over a lognormal belief, which is correct given a per-item spread we do not
+    have: the LLM's own sigma moved neither decision on any reviewed game.
     """
     if uninsured_case:
         if est.stated_value:
@@ -57,19 +78,14 @@ def charge(
             return round(est.median, 2)
         return UNCOVERED_CHARGE
 
-    if est.p_covered < CHARGE_MIN_P_COVERED:
-        return UNCOVERED_CHARGE
     if est.median <= 0:
-        return 0.0
+        return UNCOVERED_CHARGE if est.p_covered < CHARGE_MIN_P_COVERED else 0.0
     if est.stated_value:
         return round(est.stated_value, 2)
-    mu = np.log(est.median)
-    log_t = mu + est.sigma * norm.ppf(_QUANTILES)
-    log_a = mu + _GRID
-    excess = log_a[:, None] - log_t[None, :]  # log(a / t)
-    p_paid = np.where(excess <= 0, 1.0, norm.sf(excess, loc=opp.limit_bias, scale=opp.limit_sigma))
-    income = np.exp(log_a) * p_paid.mean(axis=1)
-    return round(float(np.exp(log_a[np.argmax(income)])), 2)
+    multiple = (
+        COVERED_CHARGE_MULT if est.p_covered >= CHARGE_MIN_P_COVERED else UNCOVERED_CHARGE_MULT
+    )
+    return round(multiple * est.median, 2)
 
 
 def limit(est: Estimate, spread: float = DEFAULT_SPREAD, own_charge: float | None = None) -> float:
@@ -80,6 +96,12 @@ def limit(est: Estimate, spread: float = DEFAULT_SPREAD, own_charge: float | Non
     of the covered part, and no b is safe once p_covered drops to 2/3.
 
     `spread` is capped at SPREAD_CAP (0.22) so b sits at ~0.91 * median for covered items.
+
+    With `own_charge` the limit never falls below what we charge ourselves. Since the charge
+    above the gate is now the median itself, that clause binds on every covered item and b
+    lands at the median rather than at 0.91 of it. That is deliberate and measured: it turns
+    some 1.5x rejection penalties into plain payments and is worth 1458 EUR of cost over the
+    reviewed games. Rejecting a charge we would have sent ourselves was never defensible.
     """
     if est.median <= 0:
         return 0.0

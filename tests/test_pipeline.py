@@ -11,7 +11,7 @@ from c2f import case as case_io
 from c2f import extract as extract_mod
 from c2f.assess import ItemAssessment, apply_caps, to_estimate
 from c2f.models import Estimate, LineItem
-from c2f.pricing import UNCOVERED_CHARGE, decide
+from c2f.pricing import FLOOR_CHARGE, decide
 from c2f.run import provisional_submission
 
 
@@ -75,8 +75,10 @@ def test_extract_and_assess_with_mocked_llm(tmp_path, monkeypatch):
     monkeypatch.setattr(assess_mod, "structured", fake_assess)
     ests = assess_mod.assess(case, got)
     subs = decide(ests)
-    assert 0 < subs[0].charge < 800 and 0 < subs[0].limit
-    assert subs[1].charge > 0 and subs[1].limit == 0
+    # covered: charged at the median we believe, and accepted at least that far
+    assert subs[0].charge == 800.0 and subs[0].limit >= subs[0].charge
+    # doubted: still charged, as a free bet, but never accepted
+    assert 0 < subs[1].charge < 40.0 and subs[1].limit == 0
 
 
 def test_sigma_from_quantiles_is_inflated_and_floored():
@@ -122,8 +124,8 @@ def test_provisional_submission_preserves_gapped_positions():
     ]
     subs = provisional_submission(items)
     assert [(s.position, s.charge, s.limit) for s in subs] == [
-        (11, UNCOVERED_CHARGE, 0.0),
-        (13, UNCOVERED_CHARGE, 0.0),
+        (11, FLOOR_CHARGE, 0.0),
+        (13, FLOOR_CHARGE, 0.0),
     ]
 
 

@@ -67,6 +67,7 @@ uv run python -m c2f.run case 0              # same, then auto-submit
 uv run python -m c2f.run play                # live loop over all scheduled games, auto-submit
 uv run python -m c2f.run override 7 3 120 150   # human override for game 7, POS 3, resubmits
 uv run python -m c2f.simulate                            # strategy benchmarks
+uv run python -m c2f.backtest                            # settle the shipped policy against every game played
 ```
 
 Experimental prediction modes stay opt-in until they beat the current policy on reviewed
@@ -93,7 +94,7 @@ untouched, changes only baseline limits from EUR 200 to EUR 500, caps the relati
 `2.5x`, and caps the absolute increase at EUR 500 per item. Every activation and no-op gate
 decision is written to `out/runs.jsonl` under `plugins`.
 
-Strategies and benchmarks in `strategies.py`, tournament simulator in `simulate.py`. `llm.py` races `gemini-3.7-flash` against `gemini-3.6-flash` and takes the first answer (3.7 returns 503 under load). `fit.py` refits the opponent model from leaderboard transactions before each game when `C2F_TEAM` (our leaderboard team name) is set; `uv run python -m c2f.fit <team>` prints the current fit. Decrypt, PDF parsing, LLM estimate and submit follow once we have the API handbook.
+Every constant in `pricing.py` is the argmax of `backtest.py`, which settles a candidate `a`/`b` against the charges the field actually sent and received in the reviewed games; the tests pin it. Strategies and benchmarks in `strategies.py`, tournament simulator in `simulate.py`. `llm.py` races `gemini-3.7-flash` against `gemini-3.6-flash` and takes the first answer (3.7 returns 503 under load). `fit.py` refits the opponent model from leaderboard transactions before each game when `C2F_TEAM` (our leaderboard team name) is set; `uv run python -m c2f.fit <team>` prints the current fit. Decrypt, PDF parsing, LLM estimate and submit follow once we have the API handbook.
 
 ## Coding agents
 
