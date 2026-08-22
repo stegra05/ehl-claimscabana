@@ -11,7 +11,12 @@ Team repo for the Munich stop of the European Hackathon League, 22–23 August 2
 
 ## Challenge
 
-QuantCo **Claim to Fame**: price insurance invoice line items sharp and detect fraud, in rounds against every other team. Rules in [docs/challenge.md](docs/challenge.md), research notes in [docs/research.md](docs/research.md), slides in `docs/`.
+QuantCo **Claim to Fame**: set a charge price `a` and an acceptance limit `b` per invoice line item, one minute per case, matched against every other team in both roles.
+
+- [docs/challenge.md](docs/challenge.md): rules condensed, what follows from the payoff table, open questions
+- [docs/research.md](docs/research.md): strategy notes (coverage, `t` estimation, `a`/`b` rules, opponent modelling)
+- [docs/GAME_DESCRIPTION.md](docs/GAME_DESCRIPTION.md): official rules
+- Leaderboard: https://c2f.public.quantco.cloud/leaderboard/
 
 ## Key times
 
@@ -33,7 +38,9 @@ On the next commit, link the agent session context to the commit. Expected confi
 
 ## Running the project
 
-TBD once the stack is picked. Hard constraint: the tool must produce `a` and `b` for a new case in well under 60 seconds.
+TBD once the stack is set up. Hard constraint: proposal for `a` and `b` on screen within 20 seconds of case release, submit before 60.
+
+Secrets in `.env`: `TEAM_API_KEY` (from QuantCo, one per team), LLM key. Never commit them.
 
 ## Workflow
 
