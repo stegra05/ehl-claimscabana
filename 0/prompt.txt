@@ -1,0 +1,21 @@
+/self-code-review
+
+---
+
+Okay, fix the issues that you found
+
+---
+
+mergeable?
+
+---
+
+so is this a good addition?
+
+---
+
+okay, so merge and there is nothing hurting our performance?
+
+---
+
+drop the unsafe thingies

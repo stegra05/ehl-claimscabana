@@ -1,0 +1,36 @@
+{
+  "cli_version": "0.10.2",
+  "checkpoint_id": "01M0NF3VYD8WKXYPJYDV8TJP26",
+  "strategy": "manual-commit",
+  "branch": "joao/reviewer-trade-gate",
+  "checkpoints_count": 4,
+  "files_touched": [
+    "README.md",
+    "c2f/calibrate.py",
+    "c2f/fraud_shock.py",
+    "c2f/plugins.py",
+    "c2f/policy_lab.py",
+    "c2f/reviewer_feedback.py",
+    "docs/predictions.md",
+    "tests/test_calibrate.py",
+    "tests/test_fraud_shock.py",
+    "tests/test_plugins.py",
+    "tests/test_reviewer_feedback.py"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 56,
+    "cache_creation_tokens": 30471,
+    "cache_read_tokens": 4691334,
+    "output_tokens": 26871,
+    "api_call_count": 28
+  }
+}
