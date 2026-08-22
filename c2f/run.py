@@ -25,6 +25,7 @@ from c2f import case as case_io
 from c2f.assess import assess
 from c2f.extract import extract
 from c2f.models import Opponents, Submission
+from c2f.monte_carlo import decide as decide_monte_carlo
 from c2f.pricing import decide
 
 CASES = Path("cases/[PUBLIC] EHL Cases/cases")
@@ -48,8 +49,18 @@ class Clock:
         self.last = now
 
 
+def method(var: str, allowed: set[str], default: str) -> str:
+    """Read an experiment switch, failing before the case starts rather than mid-window."""
+    value = os.environ.get(var, default)
+    if value not in allowed:
+        raise SystemExit(f"unknown {var}={value!r}, expected one of {sorted(allowed)}")
+    return value
+
+
 def run_case(game_id: int, dry: bool, local_dir: Path | None = None) -> None:
     clock = Clock()
+    pricing_method = method("C2F_PRICING", {"analytic", "monte-carlo"}, "analytic")
+    opponent_method = method("C2F_OPPONENT_MODEL", {"pooled", "hmm"}, "pooled")
     case_id = local_dir.name if local_dir else f"case_{game_id:02d}"
     say(f"=== game {game_id} ({case_id}){' DRY RUN' if dry else ''} ===")
     if local_dir is None:
@@ -68,9 +79,11 @@ def run_case(game_id: int, dry: bool, local_dir: Path | None = None) -> None:
     cal = calibrate.calibration()
     priced = [cal.apply(e) for e in estimates]
     clock.step(f"calibration: {cal.as_dict()}")
-    opp = opponents(game_id)
-    clock.step(f"opponent model: {opp.model_dump()}")
-    subs = decide(priced, opp)
+    opp, opponent_method = opponents(game_id, opponent_method)
+    clock.step(f"opponent model ({opponent_method}): {opp.model_dump()}")
+    subs = (
+        decide_monte_carlo(priced, opp) if pricing_method == "monte-carlo" else decide(priced, opp)
+    )
     (OUT / case_id / "submission.json").write_text(json.dumps([s.model_dump() for s in subs]))
     clock.step(f"priced, wrote {OUT / case_id / 'submission.json'}")
     print_table(items, priced, subs)
@@ -88,6 +101,8 @@ def run_case(game_id: int, dry: bool, local_dir: Path | None = None) -> None:
         "seconds_total": round(time.perf_counter() - clock.t0, 2),
         "llm_calls": llm.drain_calls(),
         "opponents": opp.model_dump(),
+        "opponent_method": opponent_method,
+        "pricing_method": pricing_method,
         "calibration": cal.as_dict(),
         "case_stats": {
             "policy_chars": len(case.policy),
@@ -113,16 +128,17 @@ def run_case(game_id: int, dry: bool, local_dir: Path | None = None) -> None:
     )
 
 
-def opponents(game_id: int) -> Opponents:
-    """Fit from finished games if we know our team name on the leaderboard, else defaults."""
+def opponents(game_id: int, method: str) -> tuple[Opponents, str]:
+    """Fit from finished games if we know our team name, else defaults. Returns what was used."""
     team = os.environ.get("C2F_TEAM")
     if not team:
-        return Opponents()
+        return Opponents(), "default"
     try:
-        return fit.fit(team, list(range(1, game_id)))
+        fn = fit.fit_hmm if method == "hmm" else fit.fit
+        return fn(team, list(range(1, game_id))), method
     except Exception as e:
         say(f"opponent fit failed, using defaults: {e!r}")
-        return Opponents()
+        return Opponents(), "default"
 
 
 def wait_for_key(game_id: int) -> str:

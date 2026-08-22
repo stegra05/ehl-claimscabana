@@ -98,3 +98,33 @@ Append-only log of decisions and why. Date, decision, reason, alternative reject
 21. **Items with a dash as quantity parse as quantity 0** instead of failing into the LLM
     extraction, which dropped a position once. Every such item so far was unpaid; the cap
     treats them as not claimed.
+
+## 2026-08-22, prediction experiments
+
+22. **Monte Carlo pricing and a two-state HMM are opt-in until benchmarked on reviewed
+    games.** The Monte Carlo policy directly optimizes the game payoff over deterministic
+    Sobol draws of coverage, fair value and opponent behavior, including the uncovered
+    point mass that the analytic limit rule omits. The HMM forecasts persistent conservative
+    and aggressive field regimes from per-game opponent fits. The live defaults remain the
+    proven analytic and pooled policies; both experiments fall back safely with sparse data.
+
+23. **The simulator gives every team its own RNG stream and a graded coverage belief.** With
+    one shared stream in field order, a team's slot was worth several net points, so the first
+    Monte Carlo comparison measured position rather than policy. And `p_covered` was only ever
+    0 or 1, which is the one case in which the two pricing policies agree, so the harness could
+    not see the difference it was being used to judge. Streams are now keyed by team name and
+    coverage beliefs are calibrated posteriors. Rejected: keeping the old harness and adding a
+    separate coverage experiment, which would leave two benchmarks disagreeing.
+
+24. **The HMM forecast declines rather than extrapolating from one game.** Six observations
+    cannot support two states; an outlier game became a regime whose transition row was still
+    the symmetric prior, so the forecast averaged towards it (2.55 from seven games at 0.1 and
+    one at 5.0). `forecast` returns None below two expected games per state and `fit_hmm` keeps
+    the pooled fit. Rejected: clamping the forecast to the observed range, which hides that the
+    two-regime story was never supported.
+
+25. **Experiment switches are validated before the case starts.** `C2F_PRICING` was read after
+    the LLM assessment, so a typo aborted the run mid-window with the budget already spent, and
+    `C2F_OPPONENT_MODEL` was validated inside the opponent-fit `try`, where a typo silently fell
+    back to default opponents instead of the working pooled fit. Both are now checked at the top
+    of `run_case`, and the run record logs the model actually used rather than the request.

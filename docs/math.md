@@ -121,45 +121,68 @@ The correct fractile is `0.5/(0.5+1) = 1/3`.
 | quantile | 10% quantile   | 90% quantile   | low/high column of a price table      |
 | greedy   | 1.3 median     | median         | overcharge, reject above own estimate |
 
-`uv run python -m c2f.simulate`: 13 teams, 200 rounds, 8 items, 25% uncovered, true `t`
-lognormal around 300, 5% coverage errors unless noted. Net per matchup-item:
+`uv run python -m c2f.simulate`: 14 teams, 200 rounds, 8 items, 25% uncovered, true `t`
+lognormal around 300, 5% coverage errors unless noted. Each team draws from a stream keyed by
+its name, so its net does not depend on its position in the field, and sees a calibrated
+`p_covered` rather than a certain 0 or 1. Net per matchup-item:
 
 | team                                   | net  |
 | -------------------------------------- | ---- |
-| model, `s = 0.10`                      | +71  |
-| model, `s = 0.20`                      | +28  |
-| model, fair only (no fraud term)       | +28  |
-| model, tight opponent model            | +24  |
-| model, true 0.20 but claims 0.30       | +22  |
-| model, true 0.20 but claims 0.10       | +17  |
-| margin                                 | +13  |
-| quantile                               | -1   |
-| median                                 | -20  |
-| model, `s = 0.30`, 10% coverage errors | -36  |
-| median, `s = 0.40`, sloppy             | -100 |
-| greedy                                 | -129 |
-| default                                | -245 |
+| model, `s = 0.10`                      | +73  |
+| model, `s = 0.20`                      | +27  |
+| model, fair only (no fraud term)       | +25  |
+| model, true 0.20 but claims 0.30       | +24  |
+| model, Monte Carlo, `s = 0.20`         | +23  |
+| model, tight opponent model            | +21  |
+| model, true 0.20 but claims 0.10       | +14  |
+| margin                                 | +3   |
+| quantile                               | +3   |
+| model, `s = 0.30`, 10% coverage errors | -24  |
+| median                                 | -28  |
+| median, `s = 0.40`, sloppy             | -88  |
+| greedy                                 | -137 |
+| default                                | -252 |
 
-Isolating the two error sources (same field):
+Ranking teams in one table is only valid across policies that differ a lot. Two teams with
+different names draw different streams, so a gap of a point or two between similar policies is
+sampling noise. To compare two policies, swap the strategy under one team name and keep the
+seed: see the paired table in `docs/predictions.md`.
 
-| true `s` | coverage error | net  |
-| -------- | -------------- | ---- |
-| 0.15     | 2%             | +43  |
-| 0.20     | 0%             | +32  |
-| 0.20     | 10%            | +5   |
-| 0.30     | 0%             | -14  |
-| 0.30     | 5%             | -26  |
+Isolating the two error sources, one team swapped against the same field, 6 seeds:
+
+| true `s` | coverage error | net |
+| -------- | -------------- | --- |
+| 0.15     | 2%             | +47 |
+| 0.20     | 0%             | +28 |
+| 0.20     | 5%             | +22 |
+| 0.20     | 10%            | +18 |
+| 0.30     | 0%             | -11 |
+| 0.30     | 5%             | -16 |
+
+Same field, same seeds, varying what the team believes about itself:
+
+| variant                   | net  | vs baseline |
+| ------------------------- | ---- | ----------- |
+| baseline `s = 0.20`       | 22.0 |             |
+| claims 0.30 (over-humble) | 20.4 | -7%         |
+| claims 0.10 (overconfident) | 15.0 | -32%      |
+| tight opponent model      | 21.9 | -1%         |
+| fair only (no fraud term) | 22.1 | +0%         |
 
 Conclusions for the pipeline:
 
-- Profitability needs `s <= 0.2` and coverage errors around 5% or less. `s = 0.3` loses
-  money against a competent field even with perfect coverage. The estimator, not the rule,
-  decides whether we are profitable.
-- Overconfidence costs more than over-caution (claiming 0.10 at true 0.20: -40%; claiming
-  0.30: -22%). Hence `SIGMA_INFLATION = 1.5` on the LLM interval in `c2f/assess.py`.
+- Profitability needs `s <= 0.2`. `s = 0.3` loses money against a competent field even with
+  perfect coverage. The estimator, not the rule, decides whether we are profitable.
+- Overconfidence costs more than over-caution (claiming 0.10 at true 0.20: -32%; claiming
+  0.30: -7%). Hence `SIGMA_INFLATION = 1.5` on the LLM interval in `c2f/assess.py`.
+- Coverage errors cost far less when the estimate is calibrated: 5% to 10% wrong coverage
+  calls cost 22% and 36% here, against near-total loss when a team is confidently wrong.
+  Both coverage cutoffs already read `p_covered`, so an honest 0.6 is worth much more than a
+  wrong 1.0. Calibrating the probability matters as much as getting the call right.
 - The fraud term adds nothing against this field; the fair-only variant is equal. Exploit
   only with evidence from transactions.
-- A wrong tight opponent model costs 15%. Keep the cautious default until fitted.
+- A wrong tight opponent model costs 1% here, less than the 15% measured on the old harness.
+  Still keep the cautious default until fitted; the field is what makes this cheap.
 
 ## 5. Learning from rounds
 
