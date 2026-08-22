@@ -41,8 +41,9 @@ On the next commit, link the agent session context to the commit. Expected confi
 Python 3.12+, managed with [uv](https://docs.astral.sh/uv/). Frontend comes later.
 
 ```bash
-uv sync                 # install deps incl. dev tools
-cp .env.example .env    # fill in TEAM_API_KEY and OPENAI_KEY
+uv sync                                  # install deps incl. dev tools
+cp .env.example .env                     # fill in TEAM_API_KEY and OPENAI_KEY
+git config core.hooksPath .githooks      # once: secret scan + ruff on commit, no push to main
 uv run pytest -q
 uv run ruff check . && uv run ruff format .
 ```
@@ -51,9 +52,11 @@ Hard constraint: proposal for `a` and `b` within 20 seconds of case release, sub
 
 Code lives in `c2f/`: `models.py` (case, estimate, submission), `pricing.py` (turns a posterior over `t` into `a` and `b`). Decrypt, PDF parsing, LLM estimate and submit follow once we have the API handbook.
 
-## Claude Code hooks
+## Coding agents
 
-`.claude/settings.json` runs, besides Entire: auto-format on edit (ruff, prettier once `web/` exists), a git guard (no push from `main`, no force push, no secrets in commits) and a lint check when Claude stops.
+- Rules for all agents live in `AGENTS.md`. Claude Code reads it via `CLAUDE.md`, Codex reads it directly. Both work after `uv sync` and the hooks command above.
+- Git hooks in `.githooks/` (secret scan, ruff, no push to main) apply to humans and every agent.
+- Claude Code additionally runs `.claude/hooks/`: auto-format on edit, force-push block, lint check when it stops.
 
 ## Workflow
 
