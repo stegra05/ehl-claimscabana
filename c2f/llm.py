@@ -1,32 +1,25 @@
-"""One structured call to Gemini. Model and key from the environment. Every call is metered."""
+"""One structured call: Gemini 3.7 Flash first, GPT-5.6 Luna as fallback. Every call is metered."""
 
+import base64
 import os
 import time
-from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 from dotenv import load_dotenv
 from google import genai
 from google.genai import errors, types
+from openai import OpenAI
 from pydantic import BaseModel
 
 load_dotenv()
 MODEL = os.environ.get("C2F_MODEL", "gemini-3.7-flash")
-# All models are called concurrently; the first successful answer wins. Gemini 3.7 and 3.6
-# return 503 under load, and the one-minute window leaves no room for sequential retries.
-RACE = [MODEL, "gemini-3.6-flash", "gemini-3.5-flash"]
-RETRIES = 5
+FALLBACK = os.environ.get("C2F_FALLBACK_MODEL", "gpt-5.6-luna")
 MIME = {"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "webp": "image/webp"}
+GEMINI_TRIES = 2  # the free tier key has a small request quota; do not burn it on retries
 
-_client: genai.Client | None = None
 calls: list[dict] = []  # one record per LLM call: model, label, tokens, seconds
-
-
-def client() -> genai.Client:
-    global _client
-    if _client is None:
-        _client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
-    return _client
+_gemini: genai.Client | None = None
+_openai: OpenAI | None = None
 
 
 def structured[T: BaseModel](
@@ -34,9 +27,32 @@ def structured[T: BaseModel](
     text: str,
     schema: type[T],
     image_paths: list[str] = (),
-    effort: str = "high",
+    effort: str = "low",
     label: str = "",
 ) -> T:
+    t0 = time.perf_counter()
+    try:
+        model, parsed, usage = _gemini_call(instructions, text, schema, image_paths, effort)
+    except Exception as e:
+        print(f"{MODEL} failed ({str(e)[:80]}), falling back to {FALLBACK}")
+        model, parsed, usage = _openai_call(instructions, text, schema, image_paths, effort)
+    calls.append(
+        {
+            "label": label or schema.__name__,
+            "model": model,
+            "effort": effort,
+            "images": len(image_paths),
+            **usage,
+            "seconds": round(time.perf_counter() - t0, 2),
+        }
+    )
+    return parsed
+
+
+def _gemini_call(instructions, text, schema, image_paths, effort):
+    global _gemini
+    if _gemini is None:
+        _gemini = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
     parts: list = [text]
     for path in image_paths:
         suffix = Path(path).suffix.lstrip(".").lower()
@@ -48,51 +64,57 @@ def structured[T: BaseModel](
         thinking_config=types.ThinkingConfig(thinking_level=effort.upper()),
         temperature=0.2,
     )
-    t0 = time.perf_counter()
-    model, response = _race(parts, config)
-    u = response.usage_metadata
-    calls.append(
+    for i in range(GEMINI_TRIES):
+        try:
+            r = _gemini.models.generate_content(model=MODEL, contents=parts, config=config)
+            break
+        except errors.APIError as e:
+            if e.code not in (429, 503) or i == GEMINI_TRIES - 1:
+                raise
+            time.sleep(0.5)
+    u = r.usage_metadata
+    parsed = r.parsed if isinstance(r.parsed, schema) else schema.model_validate(r.parsed)
+    return (
+        MODEL,
+        parsed,
         {
-            "label": label or schema.__name__,
-            "model": model,
-            "effort": effort,
-            "images": len(image_paths),
-            "input_tokens": u.prompt_token_count if u else None,
-            "cached_tokens": u.cached_content_token_count if u else None,
-            "output_tokens": u.candidates_token_count if u else None,
-            "reasoning_tokens": u.thoughts_token_count if u else None,
-            "seconds": round(time.perf_counter() - t0, 2),
-        }
+            "input_tokens": u.prompt_token_count,
+            "cached_tokens": u.cached_content_token_count,
+            "output_tokens": u.candidates_token_count,
+            "reasoning_tokens": u.thoughts_token_count,
+        },
     )
-    parsed = response.parsed
-    if parsed is None:
-        raise RuntimeError(f"no parsed output: {response.text[:500]}")
-    return parsed if isinstance(parsed, schema) else schema.model_validate(parsed)
 
 
-def _race(parts: list, config: types.GenerateContentConfig) -> tuple[str, object]:
-    def call(model: str):
-        for _ in range(RETRIES):
-            try:
-                return model, client().models.generate_content(
-                    model=model, contents=parts, config=config
-                )
-            except errors.APIError as e:
-                if e.code not in (429, 503):
-                    raise
-                print(f"{model}: {e.code}")
-                time.sleep(1.0)
-        raise RuntimeError(f"{model}: unavailable")
-
-    with ThreadPoolExecutor(len(RACE)) as pool:
-        futures = [pool.submit(call, m) for m in RACE]
-        last: Exception | None = None
-        for f in as_completed(futures):
-            try:
-                return f.result()
-            except Exception as e:
-                last = e
-        raise RuntimeError(f"all models failed: {last!r}")
+def _openai_call(instructions, text, schema, image_paths, effort):
+    global _openai
+    if _openai is None:
+        _openai = OpenAI(api_key=os.environ["OPENAI_KEY"])
+    content: list[dict] = [{"type": "input_text", "text": text}]
+    for path in image_paths:
+        data = base64.b64encode(Path(path).read_bytes()).decode()
+        suffix = Path(path).suffix.lstrip(".").lower()
+        content.append({"type": "input_image", "image_url": f"data:{MIME[suffix]};base64,{data}"})
+    r = _openai.responses.parse(
+        model=FALLBACK,
+        instructions=instructions,
+        input=[{"role": "user", "content": content}],
+        text_format=schema,
+        reasoning={"effort": effort},
+    )
+    if r.output_parsed is None:
+        raise RuntimeError(f"no parsed output: {r.output_text[:300]}")
+    u = r.usage
+    return (
+        FALLBACK,
+        r.output_parsed,
+        {
+            "input_tokens": u.input_tokens,
+            "cached_tokens": u.input_tokens_details.cached_tokens,
+            "output_tokens": u.output_tokens,
+            "reasoning_tokens": u.output_tokens_details.reasoning_tokens,
+        },
+    )
 
 
 def drain_calls() -> list[dict]:
