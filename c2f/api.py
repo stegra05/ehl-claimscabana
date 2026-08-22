@@ -44,7 +44,32 @@ def submit(game_id: int, submissions: list[Submission]) -> list[dict]:
 
 def transactions(game_id: int, team: str) -> list[dict]:
     r = requests.get(
-        f"{LEADERBOARD}/transactions", params={"game_id": game_id, "team": team}, timeout=10
+        f"{LEADERBOARD}/transactions",
+        params={"game_id": game_id, "team": team, "page_size": 1000},
+        timeout=10,
+    )
+    r.raise_for_status()
+    return r.json()["items"]
+
+
+def leaderboard_games() -> list[dict]:
+    """All games with id, start_time and status (scheduled, running, completed)."""
+    r = requests.get(f"{LEADERBOARD}/games", params={"page_size": 1000}, timeout=10)
+    r.raise_for_status()
+    return r.json()["items"]
+
+
+def performance(team: str, game_id: int) -> dict:
+    r = requests.get(
+        f"{LEADERBOARD}/performance", params={"team": team, "game_id": game_id}, timeout=10
+    )
+    r.raise_for_status()
+    return r.json()
+
+
+def standings(game_id: int) -> list[dict]:
+    r = requests.get(
+        f"{LEADERBOARD}/standings", params={"game_id": game_id, "page_size": 100}, timeout=10
     )
     r.raise_for_status()
     return r.json()["items"]

@@ -1,8 +1,9 @@
 """Fit the Opponents model from leaderboard transactions and our own estimates.
 
-For every finished game we know, per line item: our median estimate m (proxy for t), every
-opponent's charge a (from transactions where we were the reviewer), and whether opponents
-accepted our charge (bounds their limit b). In log space:
+For every finished game we know, per line item: our calibrated median estimate m (proxy for
+t), every opponent's paid charge a (from transactions where we were the reviewer; rejected
+fraud shows as amount 0 and is skipped), and whether opponents accepted our charge (bounds
+their limit b). In log space:
 
   charge residual  = log a_opp - log m           -> charge_bias, charge_sigma
   limit  residual  = log a_ours - log m, observed only through accept/reject: an accept
@@ -20,7 +21,7 @@ from pathlib import Path
 import numpy as np
 from scipy.stats import norm
 
-from c2f import api
+from c2f import api, calibrate
 from c2f.models import Opponents
 from c2f.pricing import DEFAULT_OPPONENTS
 
@@ -45,6 +46,7 @@ def our_estimates() -> dict[int, dict[int, float]]:
 
 def fit(team: str, games: list[int], default: Opponents = DEFAULT_OPPONENTS) -> Opponents:
     medians = our_estimates()
+    cal = calibrate.calibration()
     charge_res, charge_w = [], []
     limit_obs = []  # (residual of our charge, accepted, weight)
     for age, game_id in enumerate(sorted(games, reverse=True)):
@@ -55,7 +57,7 @@ def fit(team: str, games: list[int], default: Opponents = DEFAULT_OPPONENTS) -> 
             m = medians[game_id].get(tx["line_item_index"])
             if not m or tx["amount"] <= 0:
                 continue
-            r = math.log(tx["amount"]) - math.log(m)
+            r = math.log(tx["amount"]) - math.log(m) - cal.shift("service")
             if tx["reviewer"] == team:
                 charge_res.append(r)
                 charge_w.append(w)

@@ -52,6 +52,7 @@ def test_extract_and_assess_with_mocked_llm(tmp_path, monkeypatch):
                     price_p90=1000,
                     stated_value=None,
                     trade="boden",
+                    kind="service",
                     reasoning="ok",
                 ),
                 ItemAssessment(
@@ -62,6 +63,7 @@ def test_extract_and_assess_with_mocked_llm(tmp_path, monkeypatch):
                     price_p90=60,
                     stated_value=None,
                     trade="allg",
+                    kind="service",
                     reasoning="doubt",
                 ),
             ]
@@ -84,6 +86,7 @@ def test_sigma_from_quantiles_is_inflated_and_floored():
             price_p90=140,
             stated_value=None,
             trade="",
+            kind="service",
             reasoning="",
         )
     )
@@ -96,6 +99,7 @@ def test_sigma_from_quantiles_is_inflated_and_floored():
             price_p90=102,
             stated_value=100.0,
             trade="",
+            kind="service",
             reasoning="",
         )
     )

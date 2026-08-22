@@ -5,6 +5,7 @@ from c2f.models import Opponents
 
 
 def test_fit_recovers_field_parameters(monkeypatch):
+    monkeypatch.setattr(fit.calibrate, "calibration", lambda: fit.calibrate.Calibration())
     rng = np.random.default_rng(1)
     true = Opponents(charge_bias=0.15, charge_sigma=0.25, limit_bias=0.3, limit_sigma=0.25)
     games = list(range(1, 6))

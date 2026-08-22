@@ -19,6 +19,7 @@ QuantCo **Claim to Fame**: set a charge price `a` and an acceptance limit `b` pe
 - [docs/decisions.md](docs/decisions.md): decision log with reasons
 - [docs/math.md](docs/math.md): derivation of the `a`/`b` rules, tables, simulation, calibration plan
 - [docs/research.md](docs/research.md): leaderboard API, price sources, domain rules, extraction and LLM calibration references
+- [docs/evaluation.md](docs/evaluation.md): game-by-game evaluation timeline and what we changed
 - [docs/GAME_DESCRIPTION.md](docs/GAME_DESCRIPTION.md): official rules
 - Leaderboard: https://c2f.public.quantco.cloud/leaderboard/
 
@@ -56,7 +57,7 @@ uv run ruff check . && uv run ruff format .
 
 Hard constraint: proposal for `a` and `b` within 20 seconds of case release, submit before 60.
 
-Pipeline (`c2f/`): `case.py` decrypt and load, `extract.py` LLM call 1 (line items), `assess.py` LLM call 2 (coverage and price quantiles, combined with `data/prices.csv`), `pricing.py` turns the belief into `a` and `b`, `api.py` key and submit (`docs/API_HANDBOOK.md`), `run.py` CLI. Every LLM call is metered; each run appends to `out/runs.jsonl`, summarized by `uv run python -m c2f.insights`. Model via `C2F_MODEL` (default `gemini-3.7-flash`, thinking level high, key `GEMINI_API_KEY`).
+Pipeline (`c2f/`): `case.py` decrypt and load, `extract.py` LLM call 1 (line items), `assess.py` LLM call 2 (coverage and price quantiles, combined with `data/prices.csv`), `pricing.py` turns the belief into `a` and `b`, `api.py` key and submit (`docs/API_HANDBOOK.md`), `run.py` CLI. Every LLM call is metered; each run appends to `out/runs.jsonl`, summarized by `uv run python -m c2f.insights`. After each game `review.py` reconstructs fair/fraud verdicts and `t` bounds from the leaderboard into `out/games.jsonl` (automatic in `play`, manual via `uv run python -m c2f.review [game_id]`); `calibrate.py` turns them into a median shift and sigma floor for the next run. Model via `C2F_MODEL` (default `gemini-3.7-flash`, thinking level high, key `GEMINI_API_KEY`).
 
 ```bash
 uv run python -m c2f.run sample samples/car_glass   # synthetic case, no API
