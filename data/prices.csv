@@ -212,7 +212,7 @@ kfz,Verbringungskosten,Stk,80,120,150
 kfz,UPE-Aufschlag,pct,0,10,15
 kfz,Kleinteile-Pauschale,pct,0,2,3
 wertsachen,Wristwatch standard,pcs,150,250,400
-wertsachen,Wristwatch premium,pcs,1000,1800,3500
+wertsachen,Wristwatch mid-range,pcs,1000,1800,3500
 wertsachen,Wristwatch luxury,pcs,4000,7000,15000
 wertsachen,Jewellery ring standard,pcs,80,150,300
 wertsachen,Jewellery ring premium,pcs,500,1000,1500
