@@ -26,23 +26,16 @@ import json
 import math
 import re
 import statistics
-from dataclasses import dataclass
-from pathlib import Path
-
-from scipy.optimize import minimize_scalar
-from scipy.stats import norm
 
 from c2f.assess import SIGMA_MAX, flags
 from c2f.models import Estimate, LineItem
+from c2f.paths import games_path
 from c2f.pricing import DEFAULT_SPREAD
 
-DATA = Path(__file__).resolve().parent.parent / "data"
-GAMES = Path("out/games.jsonl") if Path("out/games.jsonl").exists() else DATA / "games.jsonl"
 MAX_SHIFT = 0.8
 MIN_ITEMS = 5
 MIN_TRADE_ITEMS = 3
 SHRINKAGE_K = 3.0
-CENSOR_SCALE = 0.75
 
 TRADE_PATTERNS = [
     (
@@ -158,17 +151,12 @@ class Calibration:
         trade = infer_trade(desc, est.trade) or est.trade
         if est.stated_value or est.median <= 0:
             return est.model_copy(update={"trade": trade})
-        s = self.shift(est.kind, est.trade, desc, unit)
-        factor = math.exp(s)
+        factor = math.exp(self.shift(est.kind, est.trade, desc, unit))
         return est.model_copy(
             update={
                 "median": round(est.median * factor, 2),
                 "sigma": max(est.sigma, self.sigma_floor),
                 "trade": trade,
-                "scenarios": [
-                    scenario.model_copy(update={"value": round(scenario.value * factor, 2)})
-                    for scenario in est.scenarios
-                ],
             }
         )
 
@@ -182,14 +170,12 @@ class Calibration:
         }
 
 
-@dataclass(frozen=True)
-class CensoredResidual:
-    lower: float | None
-    upper: float | None
+def residual(it: dict) -> float | None:
+    """Midpoint of the observed interval for log(t / median), or the single bound we have.
 
-
-def residual_interval(it: dict) -> CensoredResidual | None:
-    """Observed interval for log(t / median), preserving one-sided censoring."""
+    t_lo is the highest fair charge anyone made and t_hi the lowest charge rejected as fraud,
+    so the residual is censored on whichever side the game left unobserved.
+    """
     m = it.get("median")
     if not m or it.get("stated_value"):
         return None
@@ -199,71 +185,29 @@ def residual_interval(it: dict) -> CensoredResidual | None:
     if lo == 0 and (flags([item])[it["position"]] or (hi is not None and hi <= 50)):
         return None
     if lo > 0 and hi:
-        return CensoredResidual(math.log(lo / m), math.log(hi / m))
+        return (math.log(lo / m) + math.log(hi / m)) / 2
     if lo > 0:
-        return CensoredResidual(math.log(lo / m), None)
+        return math.log(lo / m)
     if hi and it["verdict"] == "fraud":
-        return CensoredResidual(None, math.log(hi / m))
+        return math.log(hi / m)
     return None
-
-
-def residual(it: dict) -> float | None:
-    """Point summary retained for research models that cannot consume censored intervals."""
-    interval = residual_interval(it)
-    if interval is None:
-        return None
-    if interval.lower is not None and interval.upper is not None:
-        return (interval.lower + interval.upper) / 2
-    return interval.lower if interval.lower is not None else interval.upper
-
-
-Medians = dict[tuple[int, int], Estimate]  # (game, position) -> another assessment's estimate
-
-
-@dataclass(frozen=True)
-class CalibrationSample:
-    kind: str
-    trade: str
-    unit: str
-    interval: CensoredResidual
 
 
 def residuals(
     exclude_game: int | None = None,
-    medians: Medians | None = None,
-    games: list[dict] | None = None,
 ) -> tuple[dict[str, list[float]], dict[str, list[float]], dict[tuple[str, str], list[float]]]:
-    """Residuals per kind, trade and trade x unit over every reviewed game but exclude_game.
-
-    `medians` replaces the live run's estimates with another assessment's (the bench
-    calibrates every variant on its own errors: residuals of the live prompt applied to a
-    different prompt double count whatever that prompt already fixed).
-
-    `games` replaces the reviewed history on disk with an explicit prefix, so the walk-forward
-    lab (c2f/policy_lab.py) fits game g on games before g through this same rule.
-    """
+    """Residuals per kind, trade and trade x unit over every reviewed game but exclude_game."""
     kind_out: dict[str, list[float]] = {}
     trade_out: dict[str, list[float]] = {}
     unit_out: dict[tuple[str, str], list[float]] = {}
-    if games is None:
-        if not GAMES.exists():
-            return kind_out, trade_out, unit_out
-        games = [json.loads(line) for line in GAMES.read_text().splitlines()]
-    for g in games:
+    games = games_path()
+    if not games.exists():
+        return kind_out, trade_out, unit_out
+    for line in games.read_text().splitlines():
+        g = json.loads(line)
         if g["game_id"] == exclude_game:
             continue
         for it in g["items"]:
-            if medians is not None:
-                e = medians.get((g["game_id"], it["position"]))
-                if e is None:
-                    continue
-                it = {
-                    **it,
-                    "median": e.median,
-                    "stated_value": e.stated_value,
-                    "kind": e.kind,
-                    "trade": e.trade,
-                }
             r = residual(it)
             if r is not None:
                 k = it.get("kind") or "service"
@@ -275,141 +219,15 @@ def residuals(
     return kind_out, trade_out, unit_out
 
 
-def censored_samples(
-    exclude_game: int | None = None, medians: Medians | None = None
-) -> list[CalibrationSample]:
-    if not GAMES.exists():
-        return []
-    out = []
-    for line in GAMES.read_text().splitlines():
-        game = json.loads(line)
-        if game["game_id"] == exclude_game:
-            continue
-        for source in game["items"]:
-            item = source
-            if medians is not None:
-                estimate = medians.get((game["game_id"], source["position"]))
-                if estimate is None:
-                    continue
-                item = {
-                    **source,
-                    "median": estimate.median,
-                    "stated_value": estimate.stated_value,
-                    "kind": estimate.kind,
-                    "trade": estimate.trade,
-                }
-            interval = residual_interval(item)
-            if interval is None:
-                continue
-            out.append(
-                CalibrationSample(
-                    kind=item.get("kind") or "service",
-                    trade=infer_trade(item.get("description", ""), item.get("trade", "")),
-                    unit=unit_class(item.get("unit") or ""),
-                    interval=interval,
-                )
-            )
-    return out
-
-
-def _interval_probability(interval: CensoredResidual, centre: float, scale: float) -> float:
-    if interval.lower is None:
-        return float(norm.cdf((interval.upper - centre) / scale))
-    if interval.upper is None:
-        return float(norm.sf((interval.lower - centre) / scale))
-    lower = norm.cdf((interval.lower - centre) / scale)
-    upper = norm.cdf((interval.upper - centre) / scale)
-    return float(upper - lower)
-
-
-def censored_shift(
-    intervals: list[CensoredResidual], prior: float = 0.0, strength: float = SHRINKAGE_K
-) -> float:
-    """Normal interval-censored location estimate shrunk toward a parent bucket."""
-    if not intervals:
-        return prior
-
-    def objective(centre: float) -> float:
-        likelihood = sum(
-            math.log(max(_interval_probability(interval, centre, CENSOR_SCALE), 1e-12))
-            for interval in intervals
-        )
-        penalty = 0.5 * strength * ((centre - prior) / CENSOR_SCALE) ** 2
-        return -likelihood + penalty
-
-    result = minimize_scalar(objective, bounds=(-MAX_SHIFT, MAX_SHIFT), method="bounded")
-    return float(max(min(result.x, MAX_SHIFT), -MAX_SHIFT))
-
-
-def _fitted_spread(samples: list[CalibrationSample], centres: dict[int, float]) -> float:
-    if not samples:
-        return DEFAULT_SPREAD
-
-    def objective(scale: float) -> float:
-        likelihood = sum(
-            math.log(max(_interval_probability(sample.interval, centres[index], scale), 1e-12))
-            for index, sample in enumerate(samples)
-        )
-        return -likelihood
-
-    result = minimize_scalar(objective, bounds=(0.1, 1.5), method="bounded")
-    return float(result.x)
-
-
 def shrink(local: list[float], prior: float) -> float:
     lam = len(local) / (len(local) + SHRINKAGE_K)
     s = lam * statistics.median(local) + (1 - lam) * prior
     return max(min(s, MAX_SHIFT), -MAX_SHIFT)
 
 
-def calibration_from_samples(samples: list[CalibrationSample]) -> Calibration:
-    """Fit the hierarchy from an explicit historical sample, enabling strict walk-forward."""
-    kind_groups: dict[str, list[CensoredResidual]] = {}
-    trade_groups: dict[str, list[CensoredResidual]] = {}
-    unit_groups: dict[tuple[str, str], list[CensoredResidual]] = {}
-    for sample in samples:
-        kind_groups.setdefault(sample.kind, []).append(sample.interval)
-        if sample.trade:
-            trade_groups.setdefault(sample.trade, []).append(sample.interval)
-            unit_groups.setdefault((sample.trade, sample.unit), []).append(sample.interval)
-    kind_shifts = {
-        kind: censored_shift(intervals, strength=1.0)
-        for kind, intervals in kind_groups.items()
-        if len(intervals) >= MIN_ITEMS
-    }
-    trade_shifts = {}
-    for tr, intervals in trade_groups.items():
-        if len(intervals) >= MIN_TRADE_ITEMS:
-            base_kind = "goods" if tr in ("elektronik", "wertsachen_kunst") else "service"
-            trade_shifts[tr] = censored_shift(
-                intervals, kind_shifts.get(base_kind, 0.0), SHRINKAGE_K
-            )
-    unit_shifts = {
-        key: censored_shift(intervals, trade_shifts[key[0]], SHRINKAGE_K)
-        for key, intervals in unit_groups.items()
-        if len(intervals) >= MIN_TRADE_ITEMS and key[0] in trade_shifts
-    }
-    if not samples:
-        return Calibration()
-    centres = {}
-    for index, sample in enumerate(samples):
-        if (sample.trade, sample.unit) in unit_shifts:
-            centres[index] = unit_shifts[(sample.trade, sample.unit)]
-        elif sample.trade in trade_shifts:
-            centres[index] = trade_shifts[sample.trade]
-        else:
-            centres[index] = kind_shifts.get(sample.kind, 0.0)
-    spread = _fitted_spread(samples, centres)
-    return Calibration(kind_shifts, trade_shifts, unit_shifts, spread)
-
-
-def calibration(
-    exclude_game: int | None = None,
-    medians: Medians | None = None,
-    games: list[dict] | None = None,
-) -> Calibration:
-    """Production point calibration, retained after censored replay regressed."""
-    kind_groups, trade_groups, unit_groups = residuals(exclude_game, medians, games)
+def calibration(exclude_game: int | None = None) -> Calibration:
+    """Point calibration over the reviewed games; the interval-censored fit regressed."""
+    kind_groups, trade_groups, unit_groups = residuals(exclude_game)
     kind_shifts = {
         kind: max(min(statistics.median(values), MAX_SHIFT), -MAX_SHIFT)
         for kind, values in kind_groups.items()

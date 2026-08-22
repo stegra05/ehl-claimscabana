@@ -5,19 +5,18 @@ Run: uv run python -m c2f.insights
 
 import json
 from collections import defaultdict
-from pathlib import Path
 
-DATA = Path(__file__).resolve().parent.parent / "data"
-RUNS = Path("out/runs.jsonl") if Path("out/runs.jsonl").exists() else DATA / "runs.jsonl"
+from c2f.paths import runs_path
 
 
 def main() -> None:
-    if not RUNS.exists():
+    runs = runs_path()
+    if not runs.exists():
         print("No runs log found.")
         return
     agg: dict[tuple[str, str], dict[str, float]] = defaultdict(lambda: defaultdict(float))
     cases = 0
-    for line in RUNS.read_text().splitlines():
+    for line in runs.read_text().splitlines():
         rec = json.loads(line)
         if "llm_calls" not in rec:
             continue

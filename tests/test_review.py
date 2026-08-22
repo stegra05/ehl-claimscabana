@@ -69,7 +69,7 @@ def test_review_keeps_our_charge_separate_from_capped_payment(tmp_path, monkeypa
         row("us", "accepts", 1, 2000.0, True),
         row("us", "rejects", 1, 0.0, False),
     ]
-    monkeypatch.setattr(review_mod, "RUNS", runs)
+    monkeypatch.setattr(review_mod, "runs_path", lambda: runs)
     monkeypatch.setattr(review_mod.api, "transactions", lambda game_id, team: rows)
     monkeypatch.setattr(
         review_mod.api,

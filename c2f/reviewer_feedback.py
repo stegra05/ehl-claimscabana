@@ -14,6 +14,7 @@ from pathlib import Path
 
 from c2f import calibrate
 from c2f.models import Estimate, Submission
+from c2f.paths import games_path
 
 MIN_REVIEW_LOSS = 500.0
 WRONG_ACCEPT_FLOOR = 100.0
@@ -29,8 +30,6 @@ SCOUT_MIN_REVIEW_LOSS = 500.0
 SCOUT_MIN_PENALTY_RATIO = 1.2
 SCOUT_UPLIFT = 1.03
 SCOUT_MAX_INCREMENT = 50.0
-LIVE_HISTORY = Path("out/games.jsonl")
-REVIEWED_HISTORY = Path("data/games.jsonl")
 
 
 @dataclass(frozen=True)
@@ -75,7 +74,7 @@ def fit(history: list[dict]) -> Feedback:
 
 
 def load_history(path: Path | None = None) -> list[dict]:
-    source = path or (LIVE_HISTORY if LIVE_HISTORY.exists() else REVIEWED_HISTORY)
+    source = path or games_path()
     if not source.exists():
         return []
     games = []

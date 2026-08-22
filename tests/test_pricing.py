@@ -71,17 +71,6 @@ def test_limit_tightens_with_coverage_doubt_and_dies_at_two_thirds():
     assert limit(Estimate(position=1, p_covered=2 / 3, median=100.0, sigma=0.2), 0.2) == 0.0
 
 
-def test_benchmarks_zero_when_uncovered_and_ordered_when_covered():
-    from c2f.strategies import BENCHMARKS
-
-    uncovered = Estimate(position=1, p_covered=0.0, median=100.0, sigma=0.2)
-    for fn in BENCHMARKS.values():
-        assert fn(uncovered) == (0.0, 0.0)
-    for name in ("margin", "quantile"):
-        a, b = BENCHMARKS[name](est())
-        assert a < 100 < b, name
-
-
 def test_stated_value_is_charged_exactly_and_accepted_with_margin():
     e = Estimate(position=1, p_covered=1.0, median=420.0, sigma=0.2, stated_value=420.0)
     assert charge(e) == 420.0

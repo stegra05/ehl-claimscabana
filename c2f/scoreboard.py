@@ -46,21 +46,12 @@ losing is a real result rather than an artefact.
 
 import json
 import time
-from pathlib import Path
 
 import numpy as np
 
 from c2f import api, eval_client, pricing, ui
 from c2f.models import Estimate
-
-DATA = Path(__file__).resolve().parent.parent / "data"
-
-
-def _games_path() -> Path:
-    """Resolved per call, not at import: c2f/run.py holds this module for a whole session and
-    review_finished() creates out/games.jsonl partway through it."""
-    live = Path("out/games.jsonl")
-    return live if live.exists() else DATA / "games.jsonl"
+from c2f.paths import games_path
 
 
 def _out_of_time(deadline: float | None) -> bool:
@@ -114,7 +105,7 @@ def cost_digest(deadline: float | None = None) -> None:
 
 
 def _reviewed() -> list[tuple[dict, list[tuple[float, bool]]]]:
-    games = _games_path()
+    games = games_path()
     if not games.exists():
         return []
     out = []

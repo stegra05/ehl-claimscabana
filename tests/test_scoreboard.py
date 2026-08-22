@@ -3,8 +3,9 @@ its whole output is the gap between those numbers. A copy that drifts reports tu
 that are really model error."""
 
 import json
+from pathlib import Path
 
-from c2f import pricing, scoreboard
+from c2f import paths, pricing
 from c2f.models import Estimate
 from c2f.scoreboard import _cost, _limit, _reviewed
 
@@ -76,13 +77,16 @@ def test_limit_replay_agrees_with_pricing_on_every_real_recorded_item():
         assert _limit(item, pricing.REJECT_BELOW, pricing.DEFAULT_SPREAD) == expected
 
 
-def test_games_path_is_resolved_per_call_not_at_import(tmp_path, monkeypatch):
-    """run.py holds this module for a whole session and review_finished() creates
+def test_logs_are_resolved_per_call_not_at_import(tmp_path, monkeypatch):
+    """run.py holds these modules for a whole session and review_finished() creates
     out/games.jsonl partway through it, so a path bound at import would read stale history
-    for the rest of the run."""
+    for the rest of the run. Every reader goes through c2f.paths, so this covers all of them."""
     monkeypatch.chdir(tmp_path)
-    assert scoreboard._games_path() == scoreboard.DATA / "games.jsonl"
+    assert paths.games_path() == paths.DATA / "games.jsonl"
+    assert paths.runs_path() == paths.DATA / "runs.jsonl"
     live = tmp_path / "out"
     live.mkdir()
     (live / "games.jsonl").write_text(json.dumps({"items": []}) + "\n")
-    assert scoreboard._games_path() == __import__("pathlib").Path("out/games.jsonl")
+    (live / "runs.jsonl").write_text("\n")
+    assert paths.games_path() == Path("out/games.jsonl")
+    assert paths.runs_path() == Path("out/runs.jsonl")

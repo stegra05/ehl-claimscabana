@@ -16,31 +16,19 @@ reviewers pay a charge at the field's price level, 4% pay four times that. The s
 growing as the field loosened; on games 1 to 6 it was q = 0.32. A constant rate fits 48 log
 likelihood units worse, and it would make the benchmark reward arbitrarily large charges.
 
-This is the one calibrated view of the field. c2f/bench.py settles fraud income with it and
-c2f/backtest.py settles the pricing constants with it, so a benchmark and a sweep can never
-disagree about what the field pays.
+This is the one calibrated view of the field. c2f/backtest.py settles the pricing constants
+with it, so the sweep and the field model can never disagree about what the field pays.
 """
 
 import json
 import math
 from functools import cache
-from pathlib import Path
 
 import numpy as np
 from scipy.optimize import minimize
 from scipy.stats import norm
 
-DATA = Path(__file__).resolve().parent.parent / "data"
-
-
-def games_path() -> Path:
-    """Resolved per call, not at import: the play loop runs for hours and review_finished()
-    creates out/games.jsonl partway through it. c2f/backtest.py reads the log through this so
-    the harness and the field model can never end up on different files.
-    """
-    live = Path("out/games.jsonl")
-    return live if live.exists() else DATA / "games.jsonl"
-
+from c2f.paths import games_path
 
 MIN_CHARGES = 20
 # Cautious prior before enough games are on record: a fifth of the field pays at price level.
