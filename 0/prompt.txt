@@ -1,0 +1,5 @@
+no pr. Present what you did, the changes etc. in an artifact
+
+---
+
+Run your changes against main, deciding individually, what to remove from main, running a backtest every single time to confirm whether you are correct. In a new PR. Close this PR. We want to keep selectively, as the current setup works all in all (check leaderboard)
