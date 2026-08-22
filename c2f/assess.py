@@ -10,11 +10,11 @@ import csv
 import json
 import math
 import re
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from c2f.llm import structured
 from c2f.models import Case, Estimate, LineItem
@@ -22,6 +22,8 @@ from c2f.models import Case, Estimate, LineItem
 PRICES = Path(__file__).resolve().parent.parent / "data" / "prices.csv"
 GAMES = Path("out/games.jsonl")
 RUNS = 3
+MIN_RUNS = 2
+MAX_LESSONS = 40
 
 # LLM intervals are overconfident (docs/research.md); widen them and never go below a floor.
 SIGMA_INFLATION = 1.0
@@ -38,11 +40,11 @@ German. For each line item decide:
    event? Check the insured event, conditions of cover, exclusions and duties literally.
    Items unrelated to the event, excluded, wear, pre-existing damage, cosmetic work beyond
    the damaged area, preventive or precautionary work on undamaged parts, or quantities
-   implausible for the event are not covered. Equipment or labour already included in
-   another line item (e.g. drying devices next to a room drying item) is billed twice: the
-   duplicate is not covered. Vehicle, travel, shipping, installation, warranty, liability,
-   administration and similar ancillary fees are never paid by this expert, whatever the
-   policy says about attendance charges. An item listed without a quantity is not claimed.
+   implausible for the event are not covered. Equipment rental, labour and a named service
+   may be separate covered costs; call an item a duplicate only when the invoice descriptions
+   clearly bill the same scope twice. Vehicle, travel, shipping, installation, warranty,
+   liability and administration costs depend on the policy and the event; never exclude them
+   from a keyword alone. An item listed without a quantity is not claimed.
    Upgrades and betterment ("premium", "high-quality", "upgrade to") of a damaged building
    part ARE covered, but only at the price of the cheapest standard-grade equivalent of
    what was there before (e.g. basic ceramic tiles, softwood skirting); price them
@@ -67,11 +69,11 @@ Return one entry per item with the same position numbers."""
 
 
 class ItemAssessment(BaseModel):
-    position: int
+    position: int = Field(ge=1)
     p_covered: float = Field(ge=0, le=1)
-    price_p10: float
-    price_median: float
-    price_p90: float
+    price_p10: float = Field(ge=0)
+    price_median: float = Field(ge=0)
+    price_p90: float = Field(ge=0)
     stated_value: float | None = Field(
         description="the item's fair gross total if the policy or description states it "
         "outright (e.g. 'worth 420 Euros', a sum insured cap that binds), else null"
@@ -82,6 +84,12 @@ class ItemAssessment(BaseModel):
         "product or part with a retail price"
     )
     reasoning: str
+
+    @model_validator(mode="after")
+    def ordered_prices(self) -> "ItemAssessment":
+        if not self.price_p10 <= self.price_median <= self.price_p90:
+            raise ValueError("expected price_p10 <= price_median <= price_p90")
+        return self
 
 
 class Assessment(BaseModel):
@@ -123,7 +131,7 @@ def lessons(exclude_game: int | None = None) -> str:
                     else ""
                 )
                 lines.append(f"- '{it['description']}': not paid{hi}")
-    return "\n".join(lines)
+    return "\n".join(lines[-MAX_LESSONS:])
 
 
 def assess_once(
@@ -146,6 +154,10 @@ def assess_once(
     result = structured(
         instructions, text, Assessment, list(photos), effort=effort, label="assess", model=model
     )
+    expected = {i.position for i in items}
+    returned = [a.position for a in result.items]
+    if len(returned) != len(set(returned)) or set(returned) != expected:
+        raise ValueError(f"assessment positions {returned}, expected {sorted(expected)}")
     by_pos = {a.position: a for a in result.items}
     return [by_pos[i.position] for i in items]
 
@@ -163,7 +175,16 @@ def lessons_block(exclude_game: int | None = None) -> str:
 def assess(case: Case, items: list[LineItem], exclude_game: int | None = None) -> list[Estimate]:
     extra = lessons_block(exclude_game)
     with ThreadPoolExecutor(RUNS) as ex:
-        runs = list(ex.map(lambda _: assess_once(case, items, extra=extra), range(RUNS)))
+        futures = [ex.submit(assess_once, case, items, extra=extra) for _ in range(RUNS)]
+        runs = []
+        errors = []
+        for future in as_completed(futures):
+            try:
+                runs.append(future.result())
+            except Exception as e:
+                errors.append(repr(e))
+    if len(runs) < MIN_RUNS:
+        raise RuntimeError(f"assessment produced {len(runs)}/{RUNS} valid runs: {errors}")
     last_raw[:] = [[a.model_dump() for a in run] for run in runs]
     return apply_caps(items, aggregate(runs))
 
@@ -201,9 +222,8 @@ def aggregate(runs: list[list[ItemAssessment]]) -> list[Estimate]:
     return out
 
 
-# Keyword caps. On the reviewed games every ancillary fee and every duplicate drying device
-# was t = 0 (docs/bench.md). Betterment is deliberately absent: upgrades are paid at the
-# standard grade.
+# Keyword flags. Only a missing quantity is hard capped. All semantic flags stay as calibration
+# metadata because the policy and invoice scope, not a keyword, decide whether they are covered.
 ANCILLARY = re.compile(
     r"\b(vehicle|travel|fahrt|anfahrt|shipping|versand|warranty|garantie|liability|haftung|"
     r"administration|bearbeitung|handling)\b",
@@ -213,6 +233,7 @@ EQUIPMENT = re.compile(r"\b(dryer|fan|trockner|ventilator|lüfter|dehumidifier|e
 DRYING_SERVICE = re.compile(r"\b(room drying|raumtrocknung|trocknung|drying)\b", re.I)
 PREVENTIVE = re.compile(r"\b(preventive|precautionary|vorsorglich|vorbeugend)\b", re.I)
 CAP = 0.3
+HARD_CAP_FLAGS = {"no quantity"}
 
 
 def flags(items: list[LineItem]) -> dict[int, list[str]]:
@@ -242,7 +263,7 @@ def apply_caps(items: list[LineItem], ests: list[Estimate]) -> list[Estimate]:
                 "reasoning": f"CAP {f[e.position]} || {e.reasoning}",
             }
         )
-        if f.get(e.position)
+        if HARD_CAP_FLAGS.intersection(f.get(e.position, []))
         else e
         for e in ests
     ]

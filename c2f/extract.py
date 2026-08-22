@@ -37,6 +37,6 @@ def extract(case: Case) -> list[LineItem]:
     )
     items = sorted(result.items, key=lambda i: i.position)
     positions = [i.position for i in items]
-    if not items or len(set(positions)) != len(positions):
+    if not items or len(set(positions)) != len(positions) or any(p < 1 for p in positions):
         raise ValueError(f"unexpected positions {positions}")
     return items
