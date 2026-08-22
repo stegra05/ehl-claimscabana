@@ -1,5 +1,6 @@
 """Pipeline plumbing without network: synthetic case, mocked LLM."""
 
+import csv
 import math
 
 import pymupdf
@@ -157,6 +158,90 @@ def test_assessment_survives_one_failed_run(monkeypatch, tmp_path):
     assert len(estimates) == 1
     assert estimates[0].position == 1
     assert estimates[0].median == 100
+
+
+def test_assessment_voice_contracts(monkeypatch, tmp_path):
+    case = case_io.load(make_case(tmp_path))
+    items = [LineItem(position=2, description="TV", quantity=1, unit="pcs")]
+    calls = []
+
+    def fake_structured(instructions, text, schema, photos, **kwargs):
+        calls.append((text, schema, kwargs))
+        common = {
+            "position": 2,
+            "p_covered": 0.9,
+            "price_p10": 500,
+            "price_median": 700,
+            "price_p90": 900,
+            "stated_value": None,
+            "kind": "goods",
+        }
+        if schema is assess_mod.LeanAssessment:
+            return schema(items=[assess_mod.LeanItemAssessment(**common, reason="covered TV")])
+        return schema(
+            items=[ItemAssessment(**common, trade="electronics", reasoning="covered TV")]
+        )
+
+    monkeypatch.setattr(assess_mod, "structured", fake_structured)
+    assess_mod.assess_once(case, items)
+    assess_mod.assess_once(
+        case,
+        items,
+        model=assess_mod.LUNA_MODEL,
+        effort=assess_mod.LUNA_EFFORT,
+        prices=False,
+        lean=True,
+    )
+
+    gemini_text, gemini_schema, _ = calls[0]
+    luna_text, luna_schema, luna_kwargs = calls[1]
+    price_block = gemini_text.split("MARKET PRICE RANGES", 1)[1]
+    header, first_row = price_block.splitlines()[1:3]
+    with assess_mod.PRICES.open() as source:
+        expected = next(csv.DictReader(source))
+    assert assess_mod.GEMINI_RUNS == 2
+    assert assess_mod.GEMINI_EFFORT == "medium"
+    assert assess_mod.DEADLINE == 35.0
+    assert gemini_schema is assess_mod.Assessment
+    assert header == "trade,item,unit,low,high"
+    assert first_row == ",".join(
+        expected[column] for column in ("trade", "item", "unit", "low", "high")
+    )
+    assert luna_schema is assess_mod.LeanAssessment
+    assert "MARKET PRICE RANGES" not in luna_text
+    assert luna_kwargs["model"] == assess_mod.LUNA_MODEL
+    assert luna_kwargs["effort"] == assess_mod.LUNA_EFFORT
+
+
+@pytest.mark.parametrize("positions", [[2, 2], [2]])
+def test_assessment_rejects_duplicate_or_missing_positions(positions, monkeypatch, tmp_path):
+    case = case_io.load(make_case(tmp_path))
+    items = [
+        LineItem(position=2, description="TV", quantity=1, unit="pcs"),
+        LineItem(position=7, description="Speaker", quantity=1, unit="pcs"),
+    ]
+
+    def malformed(*args, **kwargs):
+        return assess_mod.Assessment(
+            items=[
+                ItemAssessment(
+                    position=position,
+                    p_covered=0.9,
+                    price_p10=100,
+                    price_median=150,
+                    price_p90=200,
+                    stated_value=None,
+                    trade="electronics",
+                    kind="goods",
+                    reasoning="covered",
+                )
+                for position in positions
+            ]
+        )
+
+    monkeypatch.setattr(assess_mod, "structured", malformed)
+    with pytest.raises(ValueError, match="assessment positions"):
+        assess_mod.assess_once(case, items)
 
 
 def test_semantic_keywords_do_not_override_policy_assessment():

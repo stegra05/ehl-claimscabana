@@ -1,6 +1,6 @@
 """Assessment: coverage and fair gross price per line item, combined into Estimates.
 
-Four blind voices in parallel: three Gemini calls with the price table as low/high ranges
+Three blind voices in parallel: two Gemini calls with the price table as low/high ranges
 and one GPT-5.6 Luna call without the table, aggregated by the median in log space. With the
 table's median column the Gemini calls anchored on it and repeated one another's mistakes
 (games 1 to 17: when all three agreed within 5% the median error was larger than when they
@@ -28,11 +28,14 @@ from c2f.models import Case, Estimate, LineItem
 from c2f.paths import games_path
 
 PRICES = Path(__file__).resolve().parent.parent / "data" / "prices.csv"
-GEMINI_RUNS = 3
+GEMINI_RUNS = 2
+# Paired 27-game LOO replay: medium gained 16,759 net EUR over low with Luna held at none.
+GEMINI_EFFORT = "medium"
 LUNA_MODEL = "gpt-5.6-luna"
 LUNA_RUNS = 1
+# Raising Luna to low lost 14,395 net EUR with medium Gemini, so keep its lean fast voice.
 LUNA_EFFORT = "none"
-DEADLINE = 15.0  # seconds; voices still running after that are dropped
+DEADLINE = 35.0  # seconds; voices still running after that are dropped
 MIN_RUNS = 2
 MAX_LESSONS = 40
 
@@ -218,7 +221,8 @@ def assess(case: Case, items: list[LineItem]) -> list[Estimate]:
     extra = lessons_block()
     ex = ThreadPoolExecutor(GEMINI_RUNS + LUNA_RUNS)
     futures = {
-        ex.submit(assess_once, case, items, extra=extra): "gemini" for _ in range(GEMINI_RUNS)
+        ex.submit(assess_once, case, items, extra=extra, effort=GEMINI_EFFORT): "gemini"
+        for _ in range(GEMINI_RUNS)
     }
     for _ in range(LUNA_RUNS):
         f = ex.submit(
