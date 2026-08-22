@@ -1,0 +1,79 @@
+{
+  "cli_version": "0.10.2",
+  "checkpoint_id": "01M0MRR1W8CDSGRZTKNGTENBHR",
+  "session_id": "7925b9be-4e56-4053-b570-f7f1ac94384e",
+  "strategy": "manual-commit",
+  "created_at": "2026-08-22T12:57:20.029207Z",
+  "branch": "steffen/pipeline",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "c2f/llm.py",
+    "pyproject.toml",
+    "uv.lock"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-fable-5",
+  "turn_id": "a40a7b6cb4bc",
+  "checkpoint_transcript_start": 1064,
+  "transcript_lines_at_start": 1064,
+  "compact_transcript_start": 187,
+  "token_usage": {
+    "input_tokens": 462,
+    "cache_creation_tokens": 8001,
+    "cache_read_tokens": 1769986,
+    "output_tokens": 5967,
+    "api_call_count": 7
+  },
+  "skill_events_version": 1,
+  "skill_events": [
+    {
+      "id": "prompt-skill-claude-code-goal-2026-08-22T11:24:58.800661Z",
+      "event_type": "prompt_invocation",
+      "skill": {
+        "name": "goal"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "prompt_slash_command",
+        "confidence": "explicit"
+      },
+      "turn_id": "d58482b44388",
+      "timestamp": "2026-08-22T11:24:58.800661Z",
+      "native": {
+        "command": "/goal"
+      },
+      "collapse": {
+        "target": "user_message",
+        "label": "/goal",
+        "default_collapsed": true
+      }
+    }
+  ],
+  "session_metrics": {
+    "turn_count": 35
+  },
+  "initial_attribution": {
+    "calculated_at": "2026-08-22T12:57:19.981471Z",
+    "agent_lines": 214,
+    "agent_removed": 56,
+    "human_added": 0,
+    "human_modified": 0,
+    "human_removed": 0,
+    "total_committed": 214,
+    "total_lines_changed": 270,
+    "agent_percentage": 100,
+    "metric_version": 2
+  },
+  "prompt_attributions": [
+    {
+      "checkpoint_number": 1,
+      "user_lines_added": 23,
+      "user_lines_removed": 0,
+      "agent_lines_added": 0,
+      "agent_lines_removed": 0,
+      "user_added_per_file": {
+        ".claude/settings.local.json": 23
+      }
+    }
+  ]
+}
