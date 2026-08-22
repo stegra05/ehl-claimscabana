@@ -83,3 +83,12 @@ def test_uninsured_case_charges_market_median_and_rejects_all():
     assert subs[0].charge == 1200.0 and subs[0].limit == 0.0
     assert subs[1].charge == 45.0 and subs[1].limit == 0.0
     assert subs[2].charge == UNCOVERED_CHARGE and subs[2].limit == 0.0
+
+
+def test_valuables_limit_is_wide():
+    from c2f.pricing import VALUABLES_LIMIT_MULT, limit
+
+    watch = Estimate(position=1, p_covered=1.0, median=1400, sigma=0.5, trade="wertsachen_kunst")
+    assert limit(watch) == 1400 * VALUABLES_LIMIT_MULT
+    stated = watch.model_copy(update={"stated_value": 420.0})
+    assert limit(stated) < 430

@@ -10,6 +10,12 @@ settled near zero (games 7 and 8, effectively coverage misses) pulled the mean g
 to -0.26 and that shift then cut a 7000 EUR watch we had already underpriced 5x (game 10).
 A kind with too few observations gets no shift.
 
+Finer than the kind: a shift per trade, and per trade and invoice unit. The unit separates
+flat rates from hourly and metered lines of the same trade, and they err differently: hourly
+lines are priced right (games 1 to 17: residual spread 0.2 around 0), drying flat rates sit
+at +0.55 and valuables at +0.8 while their trade shifts were near 0. Each level shrinks
+towards the level above it (SHRINKAGE_K pseudo-observations).
+
 The spread of the residuals is how far off our medians actually are. It drives the
 acceptance limit (c2f/pricing.limit) and, capped at SIGMA_MAX because the charge grid is
 fragile at wide sigma, floors the estimate's own sigma. Everything comes from
@@ -30,14 +36,15 @@ DATA = Path(__file__).resolve().parent.parent / "data"
 GAMES = Path("out/games.jsonl") if Path("out/games.jsonl").exists() else DATA / "games.jsonl"
 MAX_SHIFT = 0.8
 MIN_ITEMS = 5
+MIN_TRADE_ITEMS = 3
 SHRINKAGE_K = 3.0
 
 TRADE_PATTERNS = [
     (
         "wertsachen_kunst",
         re.compile(
-            r"gemälde|gemaelde|kunst|art|restor|uhr|watch|jewel|ring|kette|"
-            r"sunglass|handbag|wallet|suitcase",
+            r"\b(gemälde|gemaelde|kunst\w*|painting|artwork|uhr|watch|jewel\w*|schmuck|"
+            r"ring|kette|sunglasses|handbag|wallet|suitcase|designer|luxury)\b",
             re.I,
         ),
     ),
@@ -87,6 +94,24 @@ KNOWN_TRADES = {
 }
 
 
+UNITS = {
+    "m2": re.compile(r"^(m2|m²|qm|sqm)$"),
+    "h": re.compile(r"^(h|hrs?|std|stunden?|hours?)$"),
+    "psch": re.compile(r"^(psch|pauschal(e)?|flat( rate)?|lump sum)$"),
+    "stk": re.compile(r"^(stk|st|pcs?|pieces?|units?)$"),
+    "day": re.compile(r"^(tag|tage|days?)$"),
+    "m": re.compile(r"^(m|lfm|rm)$"),
+}
+
+
+def unit_class(unit: str) -> str:
+    u = unit.strip().lower()
+    for name, pattern in UNITS.items():
+        if pattern.match(u):
+            return name
+    return u
+
+
 def infer_trade(desc: str = "", trade: str = "") -> str:
     if trade:
         tr = trade.lower()
@@ -105,27 +130,35 @@ class Calibration:
         self,
         shifts: dict[str, float] | None = None,
         trade_shifts: dict[str, float] | None = None,
+        unit_shifts: dict[tuple[str, str], float] | None = None,
         spread: float = DEFAULT_SPREAD,
     ) -> None:
         self.shifts = shifts or {}
         self.trade_shifts = trade_shifts or {}
+        self.unit_shifts = unit_shifts or {}
         self.spread = spread  # measured log error of our medians, the input to pricing.limit
         self.sigma_floor = min(spread, SIGMA_MAX)
 
-    def shift(self, kind: str, trade: str = "", description: str = "") -> float:
+    def shift(self, kind: str, trade: str = "", description: str = "", unit: str = "") -> float:
         tr = infer_trade(description, trade)
+        if tr and (tr, unit_class(unit)) in self.unit_shifts:
+            return self.unit_shifts[tr, unit_class(unit)]
         if tr and tr in self.trade_shifts:
             return self.trade_shifts[tr]
         return self.shifts.get(kind, 0.0)
 
-    def apply(self, est: Estimate, description: str = "") -> Estimate:
+    def apply(self, est: Estimate, item: LineItem | None = None) -> Estimate:
+        """Shift the median, floor sigma and normalise the trade to the bucket name."""
+        desc, unit = (item.description, item.unit) if item else ("", "")
+        trade = infer_trade(desc, est.trade) or est.trade
         if est.stated_value or est.median <= 0:
-            return est
-        s = self.shift(est.kind, est.trade, description)
+            return est.model_copy(update={"trade": trade})
+        s = self.shift(est.kind, est.trade, desc, unit)
         return est.model_copy(
             update={
                 "median": round(est.median * math.exp(s), 2),
                 "sigma": max(est.sigma, self.sigma_floor),
+                "trade": trade,
             }
         )
 
@@ -133,6 +166,7 @@ class Calibration:
         return {
             "shifts": {k: round(v, 3) for k, v in self.shifts.items()},
             "trade_shifts": {k: round(v, 3) for k, v in self.trade_shifts.items()},
+            "unit_shifts": {f"{t}/{u}": round(v, 3) for (t, u), v in self.unit_shifts.items()},
             "spread": round(self.spread, 3),
             "sigma_floor": round(self.sigma_floor, 3),
         }
@@ -157,19 +191,39 @@ def residual(it: dict) -> float | None:
     return None
 
 
+Medians = dict[tuple[int, int], Estimate]  # (game, position) -> another assessment's estimate
+
+
 def residuals(
-    exclude_game: int | None = None,
-) -> tuple[dict[str, list[float]], dict[str, list[float]]]:
-    """Residuals per kind and per trade over every reviewed item of every game but exclude_game."""
+    exclude_game: int | None = None, medians: Medians | None = None
+) -> tuple[dict[str, list[float]], dict[str, list[float]], dict[tuple[str, str], list[float]]]:
+    """Residuals per kind, trade and trade x unit over every reviewed game but exclude_game.
+
+    `medians` replaces the live run's estimates with another assessment's (the bench
+    calibrates every variant on its own errors: residuals of the live prompt applied to a
+    different prompt double count whatever that prompt already fixed).
+    """
     kind_out: dict[str, list[float]] = {}
     trade_out: dict[str, list[float]] = {}
+    unit_out: dict[tuple[str, str], list[float]] = {}
     if not GAMES.exists():
-        return kind_out, trade_out
+        return kind_out, trade_out, unit_out
     for line in GAMES.read_text().splitlines():
         g = json.loads(line)
         if g["game_id"] == exclude_game:
             continue
         for it in g["items"]:
+            if medians is not None:
+                e = medians.get((g["game_id"], it["position"]))
+                if e is None:
+                    continue
+                it = {
+                    **it,
+                    "median": e.median,
+                    "stated_value": e.stated_value,
+                    "kind": e.kind,
+                    "trade": e.trade,
+                }
             r = residual(it)
             if r is not None:
                 k = it.get("kind") or "service"
@@ -177,11 +231,18 @@ def residuals(
                 tr = infer_trade(it.get("description", ""), it.get("trade", ""))
                 if tr:
                     trade_out.setdefault(tr, []).append(r)
-    return kind_out, trade_out
+                    unit_out.setdefault((tr, unit_class(it.get("unit") or "")), []).append(r)
+    return kind_out, trade_out, unit_out
 
 
-def calibration(exclude_game: int | None = None) -> Calibration:
-    kind_groups, trade_groups = residuals(exclude_game)
+def shrink(local: list[float], prior: float) -> float:
+    lam = len(local) / (len(local) + SHRINKAGE_K)
+    s = lam * statistics.median(local) + (1 - lam) * prior
+    return max(min(s, MAX_SHIFT), -MAX_SHIFT)
+
+
+def calibration(exclude_game: int | None = None, medians: Medians | None = None) -> Calibration:
+    kind_groups, trade_groups, unit_groups = residuals(exclude_game, medians)
     kind_shifts = {
         kind: max(min(statistics.median(r), MAX_SHIFT), -MAX_SHIFT)
         for kind, r in kind_groups.items()
@@ -189,19 +250,20 @@ def calibration(exclude_game: int | None = None) -> Calibration:
     }
     trade_shifts = {}
     for tr, r in trade_groups.items():
-        if len(r) >= 3:
+        if len(r) >= MIN_TRADE_ITEMS:
             base_kind = "goods" if tr in ("elektronik", "wertsachen_kunst") else "service"
-            g_shift = kind_shifts.get(base_kind, 0.0)
-            lam = len(r) / (len(r) + SHRINKAGE_K)
-            local_shift = statistics.median(r)
-            s = lam * local_shift + (1 - lam) * g_shift
-            trade_shifts[tr] = max(min(s, MAX_SHIFT), -MAX_SHIFT)
+            trade_shifts[tr] = shrink(r, kind_shifts.get(base_kind, 0.0))
+    unit_shifts = {
+        key: shrink(r, trade_shifts[key[0]])
+        for key, r in unit_groups.items()
+        if len(r) >= MIN_TRADE_ITEMS and key[0] in trade_shifts
+    }
 
     centred = [x - kind_shifts.get(kind, 0.0) for kind, r in kind_groups.items() for x in r]
     if not centred:
         return Calibration()
     spread = (sum(x**2 for x in centred) / len(centred)) ** 0.5
-    return Calibration(kind_shifts, trade_shifts, spread)
+    return Calibration(kind_shifts, trade_shifts, unit_shifts, spread)
 
 
 if __name__ == "__main__":

@@ -106,6 +106,57 @@ benchmark (decision 18), calibration with both bounds and negative shifts (decis
 dash quantities (decision 21). With games 1 to 4 the fitted shifts are services +0.30,
 goods -0.18.
 
+## Games 5 to 9 (Sat 15:50 to 16:40)
+
+All rank 2. Per game net +997, +7241, +9291, +28146, 0 (game 9 was scored together with
+game 8). Game 8 (39 items, 24 fraud) is the best single round so far: 86k income on a big
+craftsman invoice.
+
+## Games 10 to 17: the three losing rounds and the last one
+
+Per-game net from the cumulative leaderboard: game 10 -37893 (rank 5), 11 -36017 (rank 7),
+12 -13096, 13 +6206, 14 +1685, 15 +6660, 16 +390, 17 -44462 (rank 9).
+
+- Game 10 (robbery, 6 items). One item: "Compensation for stolen watch (premium
+  replacement)". Median 1392, `t >= 7225`. Charged 1261 (fair, 5x too low), `b = 980`
+  rejected 9 of 12 fair charges: 19.5k penalties. Cash item the same (`t >= 404`, `b = 211`).
+  Coverage right on every item.
+- Game 11 (22 items). No submission. The LLM extraction skipped position 12, the strict
+  position check raised three times, then the window closed (403). `b = 0` on all items:
+  24k penalties, no income. Fixed in #16 (gaps in numbering allowed).
+- Game 12 (washing machine and painting, 12 items). Craftsman lines 1 to 6 priced 1.5 to 2x
+  above t (all fraud, 3.9k wrong accepts because `b >= a`), painting lines 3x below t
+  (restoration 764 vs `t >= 2321`, conservatory drying 374 vs 650, assessment 206 vs 400):
+  11k penalties.
+- Game 17 (water damage, floor and drying, 20 items, 6.5 s). Income 46.6k, costs 91k.
+  Under-estimates on the big craftsman lines: floor removal 745 vs `t >= 1690`, borehole
+  drying 363 vs 1014, damage assessment 224 vs 620, skilled worker hours 260 vs 380. With
+  `b = 1.06 a` we rejected 11 to 12 of 12 to 14 fair charges per line: 20.6k penalties.
+  Over-estimates on four lines (large-area drying 4267 vs `t < 2732`, kitchen disinfection
+  456 vs 197, measurement technician 285 vs 274, waste disposal 162 vs 88): no income and
+  7.1k wrong accepts. Coverage right (items 6, 10, 20 were `t = 0` for everyone).
+
+What the 17 games say together:
+
+- Replaying every incoming charge against `b = k x median`: k = 0.91 (live) loses 98k,
+  k = 1.5 111k, k = 2 122k, accept-all 150k. Penalties fall, wrong accepts rise one for one.
+  The limit rule is not the lever; the median is.
+- `log(t_lo / median)` over 141 items: p25 -0.21, median +0.13, p75 +0.56, p90 +0.89. Wrong
+  in both directions, item by item. Hourly lines are right (residual spread 0.2 around 0).
+  Flat drying rates sit at +0.41, plumbing pieces at +0.42, drying pieces at -0.43,
+  valuables at +0.6: the unit separates errors the trade shift averaged away.
+- The three Gemini calls are not an ensemble. When all three agreed within 5% (41 items)
+  the median log error was 0.43 and 51% were off by more than 0.4; when they disagreed, 0.29
+  and 39%. The price table pins them to the same number (game 17 item 8: 82.8 m2 x 9 EUR
+  "Altbelag entfernen" = 745 three times, `t >= 1690`; item 16: 121.9 x 45 = 5486, `t < 2732`).
+- Valuables without a stated value (games 10 and 12): accept-all would have cost 16k on
+  those items against 28k with the live rule.
+
+Changes after game 17 (branch `steffen/luna-voice`): GPT-5.6 Luna as a fourth blind voice
+without the price table, median aggregation, a deadline for slow voices, calibration per
+trade and unit, a 4x limit on valuables. Bench in `docs/bench.md`.
+||||||| c559731
+
 ## Price table recalibration (after game 17)
 
 Every covered historical item (games 1 to 17, `out/games.jsonl`) was matched by hand to its

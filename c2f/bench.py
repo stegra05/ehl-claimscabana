@@ -31,7 +31,7 @@ from statistics import median
 from c2f import accept, calibrate, llm, variants
 from c2f import case as case_io
 from c2f.extract import extract
-from c2f.models import Estimate
+from c2f.models import Estimate, LineItem
 from c2f.pricing import decide
 
 DATA = Path(__file__).resolve().parent.parent / "data"
@@ -220,6 +220,16 @@ def run(strategy: str, game: dict, rep: int) -> dict:
     return rec
 
 
+def variant_estimates(strategy: str) -> calibrate.Medians:
+    """Every cached estimate of one strategy (first rep), keyed by game and position."""
+    out: calibrate.Medians = {}
+    for p in sorted((OUT / strategy).glob("*_0.json")):
+        r = json.loads(p.read_text())
+        for e in r["estimates"]:
+            out[r["game_id"], e["position"]] = Estimate(**e)
+    return out
+
+
 def report(strats: list[str], games: dict[int, dict], calibrated: bool = False) -> None:
     print(
         f"{'strategy':<12} {'game':>4} {'rep':>3} {'net':>8} {'income':>8} {'mist':>7} "
@@ -227,13 +237,26 @@ def report(strats: list[str], games: dict[int, dict], calibrated: bool = False) 
     )
     agg: dict[str, list] = defaultdict(list)
     for s in strats:
+        own = variant_estimates(s) if calibrated else None
         for gid in sorted(games):
             for p in sorted((OUT / s).glob(f"{gid}_*.json")):
                 r = json.loads(p.read_text())
                 ests = [Estimate(**e) for e in r["estimates"]]
                 if calibrated:
-                    cal = calibrate.calibration(exclude_game=gid)
-                    ests = [cal.apply(e) for e in ests]
+                    cal = calibrate.calibration(exclude_game=gid, medians=own)
+                    by_pos = {it["position"]: it for it in games[gid]["items"]}
+                    ests = [
+                        cal.apply(
+                            e,
+                            LineItem(
+                                position=e.position,
+                                description=by_pos.get(e.position, {}).get("description", ""),
+                                quantity=by_pos.get(e.position, {}).get("quantity") or 0,
+                                unit=by_pos.get(e.position, {}).get("unit") or "",
+                            ),
+                        )
+                        for e in ests
+                    ]
                 # rescore: the cached score may be stale
                 sc = score(games[gid], ests, accept.fit(exclude_game=gid))
                 bias = sum(sc["log_err"]) / len(sc["log_err"]) if sc["log_err"] else float("nan")
@@ -264,7 +287,7 @@ def main() -> None:
     p.add_argument(
         "--calibrated",
         action="store_true",
-        help="apply the per-kind median shift fitted on the other games before pricing",
+        help="apply the calibration fitted on the strategy's own runs of the other games",
     )
     a = p.parse_args()
     games = truth()
