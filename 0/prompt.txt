@@ -1,0 +1,145 @@
+analyze the text content of the cases folder and try to find hints where the text were generated (which llm provider)
+
+---
+
+give the prompt to me that judges the price of the listings in the invoices
+
+---
+
+clean the prompts up and remove signs of overfitting.
+
+---
+
+what is the output shema of this prompt
+
+---
+
+remove the verdicts list and market price ranges from the user message and test this implementation against all previous cases in the cases folder and what revenue we would make / loose
+
+---
+
+<task-notification>
+<task-id>bhqe3gtkp</task-id>
+<tool-use-id>REDACTED</tool-use-id>
+<output-file>/private/tmp/claude-502/-Users-louis-Documents-TUM-semester-6-Sonstiges-EHL-munich-code/782b74de-e52b-4b41-a619-84e4dc8bb438/tasks/bhqe3gtkp.output</output-file>
+<status>completed</status>
+<summary>Background command "Second seed of both arms for a noise floor" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+there is a new pr: https://github.com/stegra05/ehl-hackathon/pull/44 what is different and can you rerun the benchmark with the new lessens block of the new pr
+
+---
+
+<task-notification>
+<task-id>bn6pd6uvy</task-id>
+<tool-use-id>REDACTED</tool-use-id>
+<output-file>/private/tmp/claude-502/-Users-louis-Documents-TUM-semester-6-Sonstiges-EHL-munich-code/782b74de-e52b-4b41-a619-84e4dc8bb438/tasks/bn6pd6uvy.output</output-file>
+<status>completed</status>
+<summary>Background command "Wait for the PR arm to make progress" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>b1ug2su63</task-id>
+<tool-use-id>toolu_018a3WMD29N3zKat1KeQ34ks</tool-use-id>
+<output-file>/private/tmp/claude-502/-Users-louis-Documents-TUM-semester-6-Sonstiges-EHL-munich-code/782b74de-e52b-4b41-a619-84e4dc8bb438/tasks/b1ug2su63.output</output-file>
+<status>completed</status>
+<summary>Background command "Check bench progress" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>bxn0mnrkj</task-id>
+<tool-use-id>toolu_01KEat7hmNf8FJ1bGWFybyJK</tool-use-id>
+<output-file>/private/tmp/claude-502/-Users-louis-Documents-TUM-semester-6-Sonstiges-EHL-munich-code/782b74de-e52b-4b41-a619-84e4dc8bb438/tasks/bxn0mnrkj.output</output-file>
+<status>completed</status>
+<summary>Background command "Run the three-arm benchmark" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>bw2wx3z5k</task-id>
+<tool-use-id>toolu_01BYLAoUzi1tVzsyhct24rBy</tool-use-id>
+<output-file>/private/tmp/claude-502/-Users-louis-Documents-TUM-semester-6-Sonstiges-EHL-munich-code/782b74de-e52b-4b41-a619-84e4dc8bb438/tasks/bw2wx3z5k.output</output-file>
+<status>completed</status>
+<summary>Background command "Rerun the none arm cleanly" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+ok what does this mean if we combine our prompt change and the change of the pr
+
+---
+
+<task-notification>
+<task-id>b21m0kcy9</task-id>
+<tool-use-id>toolu_01C2TY21rCbLdxTSbJCmhjCF</tool-use-id>
+<output-file>/private/tmp/claude-502/-Users-louis-Documents-TUM-semester-6-Sonstiges-EHL-munich-code/782b74de-e52b-4b41-a619-84e4dc8bb438/tasks/b21m0kcy9.output</output-file>
+<status>completed</status>
+<summary>Background command "Run the fourth cell: PR prompt plus PR blocks" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+eveluatee the combined version
+
+---
+
+<task-notification>
+<task-id>bste1zpdk</task-id>
+<tool-use-id>toolu_01HZ11qRSX8HWvmcBRKjkpWn</tool-use-id>
+<output-file>/private/tmp/claude-502/-Users-louis-Documents-TUM-semester-6-Sonstiges-EHL-munich-code/782b74de-e52b-4b41-a619-84e4dc8bb438/tasks/bste1zpdk.output</output-file>
+<status>completed</status>
+<summary>Background command "Run the combined arm" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+ok so ignore our prompt change right?,
+
+---
+
+evaluate only our prompt change together with the pr changes
+
+---
+
+<task-notification>
+<task-id>bgjcl9lpc</task-id>
+<tool-use-id>REDACTED</tool-use-id>
+<output-file>/private/tmp/claude-502/-Users-louis-Documents-TUM-semester-6-Sonstiges-EHL-munich-code/782b74de-e52b-4b41-a619-84e4dc8bb438/tasks/bgjcl9lpc.output</output-file>
+<status>completed</status>
+<summary>Background command "Second seed of our-prompt-plus-PR" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+create a pr for this on an new branch with the new prompt changes that we testet
+
+---
+
+solve the merge conflicts with main
+
+---
+
+```
+INSTRUCTIONS = """You are a senior insurance claims expert reviewing an invoice against a
+policy and a damage description. Documents may be English or German. For each line item
+decide two things.
+
+1. p_covered in [0, 1]: is the item covered by the policy text AND caused by the described
+   event? Read the insured event, conditions of cover, exclusions and duties literally and
+   decide from them, not from the wording of the line item. Not covered: items unrelated to
+   the event, items the policy excludes, wear and pre-existing damage, work reaching beyond
+   the damaged area, precautionary work on undamaged parts, and quantities implausible for
+   the event. An item listed without a quantity is not claimed.
+2. The fair gross total in EUR (incl. VAT) for the whole line item (quantity times unit
+   price): the MAXIMUM a claims expert would accept, as a median with 10% and 90% quantiles.
+Return one entry per item with the same position numbers."""
+```
+
+i need this text
