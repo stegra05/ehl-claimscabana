@@ -487,5 +487,22 @@ matters as much as what changed.
     The bench settles without a calibration shift on purpose. The shift is fitted on the old
     prompt's residuals, so applying it to a new prompt's medians corrects an error that
     prompt no longer makes. Runs and reviews now carry an assessment version, and calibration
-    only consumes reviews from the current version. The new prompt therefore starts with no
-    shift and learns one again from its own completed games.
+    only consumes reviews from the current version. The new prompt therefore starts with the
+    default spread and learns its own spread from completed games.
+
+60. **Stop shifting the median. Keep only the spread.** Replaying the retrieval prompt on 35
+    games showed that every fitted level correction lost money at the shipped charge rule:
+
+    | calibration applied to the retrieval prompt's medians | net |
+    | --- | --- |
+    | none | 440393 |
+    | previous prompt's shifts | 314445 |
+    | re-fitted kind, trade and unit shifts | 310994 |
+    | re-fitted kind-only shifts | 314958 |
+    | re-fitted kind shifts against `t_lo` | 375817 |
+
+    The retrieved verdicts removed the bucket biases the shifts corrected while residual RMS
+    stayed near 0.68. `Calibration` now leaves medians unchanged, retains the measured spread
+    and sigma floor, and keeps trade normalisation for logs and reviewer feedback. Residuals
+    remain isolated by assessment version and skip lines whose stated policy cap bound the
+    observed threshold.

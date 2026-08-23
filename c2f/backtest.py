@@ -42,7 +42,7 @@ class Item:
     position: int
     opponents: int
     description: str
-    unit: str  # the calibration keys its finest shifts on trade x unit, so replay needs it
+    unit: str
     quantity: float
     estimate: Estimate | None  # None when the pipeline produced nothing for this item
     t_lo: float
@@ -57,11 +57,16 @@ class Item:
         return self.t_lo, self.t_hi or self.t_lo * HI_RATIO
 
 
-def load(games: list[int] | None = None) -> list[Item]:
+def load(
+    games: list[int] | None = None,
+    assessment_version: str | None = None,
+) -> list[Item]:
     rows: list[Item] = []
     for line in accept.games_path().read_text().splitlines():
         game = json.loads(line)
-        if games and game["game_id"] not in games:
+        if (games and game["game_id"] not in games) or (
+            assessment_version is not None and game.get("assessment_version") != assessment_version
+        ):
             continue
         us = game["team"]
         for it in game["items"]:
@@ -161,7 +166,7 @@ def shipped(items: list[Item], cal: calibrate.Calibration) -> dict[int, Submissi
     return by_position
 
 
-def evaluate(rows: list[Item], policy=None) -> dict:
+def evaluate(rows: list[Item], policy=None, assessment_version: str | None = None) -> dict:
     """Net money of a policy, walked forward: each game is priced by a calibration and a field
     model fitted only on the other games.
 
@@ -170,9 +175,10 @@ def evaluate(rows: list[Item], policy=None) -> dict:
     income_total = cost_total = 0.0
     per_game: dict[int, float] = {}
     for game in sorted({r.game for r in rows}):
-        # Stored estimates span the pre-versioned prompt history. Replay them against the
-        # calibration cohort they actually produced, not the current live prompt's cohort.
-        cal = calibrate.calibration(exclude_game=game, assessment_version=None)
+        cal = calibrate.calibration(
+            exclude_game=game,
+            assessment_version=assessment_version,
+        )
         field = accept.fit(exclude_game=game)
         here = [r for r in rows if r.game == game]
         default = shipped(here, cal) if policy is None else {}

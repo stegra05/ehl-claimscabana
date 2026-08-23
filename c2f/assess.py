@@ -41,8 +41,7 @@ DEADLINE = 15.0  # seconds; voices still running after that are dropped
 MIN_RUNS = 2
 MAX_LESSONS = 40
 # Calibration must only consume outcomes produced by this assessment prompt. A prompt change
-# changes the estimator's residuals, so carrying shifts across versions double-corrects errors
-# the new prompt may no longer make.
+# changes the estimator's residual distribution, so old outcomes no longer measure its spread.
 ASSESSMENT_VERSION = "line-recall-v1"
 # Reference material (policy, price table) first and the invoice with its evidence last:
 # the policy is 56,000 characters and what the voices must act on belongs at the end of it.

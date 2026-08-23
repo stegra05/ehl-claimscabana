@@ -9,6 +9,7 @@ import json
 import pytest
 
 from c2f import accept, backtest, pricing
+from c2f.assess import ASSESSMENT_VERSION
 from c2f.models import Estimate
 
 
@@ -122,10 +123,12 @@ def test_the_shipped_policy_beats_what_we_actually_submitted():
     ],
 )
 def test_no_charge_multiple_is_materially_better(monkeypatch, constant, alternatives):
-    """A shallow moving optimum is noise; alert only when an alternative gains 5000 EUR."""
-    rows = backtest.load()
-    best = backtest.evaluate(rows)["net"]
+    """Select live constants only from outcomes produced by the current assessment prompt."""
+    rows = backtest.load(assessment_version=ASSESSMENT_VERSION)
+    if not rows:
+        pytest.skip("no reviewed games from the current assessment prompt")
+    best = backtest.evaluate(rows, assessment_version=ASSESSMENT_VERSION)["net"]
     for value in alternatives:
         monkeypatch.setattr(pricing, constant, value)
-        candidate = backtest.evaluate(rows)["net"]
+        candidate = backtest.evaluate(rows, assessment_version=ASSESSMENT_VERSION)["net"]
         assert candidate < best + 5000, f"{constant}={value} gains {candidate - best:.0f} EUR"

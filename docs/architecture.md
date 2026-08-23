@@ -23,7 +23,7 @@ flowchart TB
         CASE["case.py<br/>decrypt + load"]
         INV["invoice.py / extract.py<br/>line items"]
         ASS["assess.py + llm.py<br/>4 blind voices"]
-        CAL["calibrate.py<br/>apply shifts"]
+        CAL["calibrate.py<br/>measure spread"]
         PRI["pricing.py<br/>a and b"]
         PLG["plugins.py<br/>opt-in post-processors"]
         API["api.py<br/>PUT submission"]
@@ -84,7 +84,7 @@ it.
 | `extract.py` | clock | Wraps `invoice.parse`; falls back to a structured LLM call when the layout is not recognised. |
 | `assess.py` | clock | The assessment: prompt, four parallel voices, aggregation, keyword caps. Produces `Estimate` per item. |
 | `llm.py` | clock | One structured call. Gemini first with retries, OpenAI as fallback. Meters every call. |
-| `calibrate.py` | clock | Fits median shifts and the spread from reviewed games, applies them to the raw estimates. |
+| `calibrate.py` | clock | Fits the error spread from reviewed games, floors sigma and normalises trade labels. |
 | `pricing.py` | clock | `Estimate` to `Submission`: the charge rule, the limit rule, the tail guard. |
 | `plugins.py` | clock | Opt-in post-processors around an unchanged production policy, gated by `C2F_PLUGINS`. |
 | `reviewer_feedback.py` | clock | The one plugin: a bounded reviewer-limit controller. Only touches `b`. |
@@ -299,42 +299,30 @@ anchored one game's TV on another game's TV bounds.
 
 ## 7. Step 4: calibration
 
-The assessment is systematically wrong, and the direction depends on what kind of line it is.
-Calibration is a hierarchy of median shifts in log space, fitted on the reviewed games.
+Calibration measures the RMS error of the current prompt's unshifted medians in log space.
+It does not move the median.
 
 ```mermaid
 flowchart TD
     G[("out/games.jsonl<br/>per item: median, t_lo, t_hi, kind, trade, unit")] --> RES
     RES["residual = log(t / median),<br/>midpoint of the observed bracket"] --> FILT{"drop the observation?"}
-    FILT -->|"stated_value, or no median"| DROP["dropped"]
+    FILT -->|"stated_value, no median,<br/>or a policy cap below the median"| DROP["dropped"]
     FILT -->|"t_lo = 0 and keyword flag or t_hi <= 50<br/>(a coverage error, not a price error)"| DROP
-    FILT -->|otherwise| BUCK["bucket the residual"]
-    BUCK --> K["by kind: service / goods<br/>needs 5 observations"]
-    BUCK --> T["by trade<br/>needs 3, shrunk towards kind"]
-    BUCK --> U["by trade x unit class<br/>needs 3, shrunk towards trade"]
-    K --> C["Calibration"]
-    T --> C
-    U --> C
-    RES --> SP["spread = rms of the centred residuals"]
-    SP --> C
+    FILT -->|otherwise| SP["spread = rms of residuals"]
+    SP --> C["Calibration"]
 
     C --> APP["Calibration.apply per Estimate"]
-    APP --> S1["lookup order: trade x unit, then trade, then kind"]
-    S1 --> S2["median *= exp(shift)"]
-    S1 --> S3["sigma = max(sigma, min(spread, 0.5))"]
-    S1 --> S4["trade normalised to the bucket vocabulary"]
-    S2 --> OUT["calibrated Estimate"]
+    APP --> S3["sigma = max(sigma, min(spread, 0.5))"]
+    APP --> S4["trade normalised to the bucket vocabulary"]
     S3 --> OUT
     S4 --> OUT
 ```
 
-- Shrinkage is `lambda = n / (n + 3)` towards the level above, so a thin bucket cannot swing
-  on two observations.
-- Shifts are clamped to `+-0.8` in log space.
-- A stated value is never shifted. It is a statement about `t` itself.
+- Only reviews carrying the current `ASSESSMENT_VERSION` contribute to live calibration.
+- `assessment_version=None` selects all versions for historical backtests.
+- A stated value keeps its own sigma because it is a direct statement about `t`.
 - `infer_trade` normalises the LLM's free-text trade against `KNOWN_TRADES`, falling back to
-  regex over the description. Labels outside that vocabulary (`elektro`, `trockenbau`,
-  `allgemein`) bucket to nothing and get the kind-level shift only.
+  regex over the description.
 - `spread` is the input to the limit rule (§8) and the floor for each estimate's sigma.
 
 ---
@@ -505,7 +493,7 @@ so later replay does not apply today's calibration to yesterday's output.
 flowchart LR
     G[("out/games.jsonl")]
     G -->|"lessons: verdicts and value bounds as prompt text"| ASS["assess.py<br/>next game's prompt"]
-    G -->|"residuals -> kind / trade / trade x unit shifts + spread"| CAL["calibrate.py<br/>next game's medians and limit"]
+    G -->|"current-prompt residuals -> RMS spread"| CAL["calibrate.py<br/>next game's sigma and limit"]
     G -->|"MLE over every fraud charge of every team"| ACC["accept.py<br/>field willingness to pay"]
     ACC --> BAC["backtest.py<br/>offline settlement"]
     BAC -->|"a human changes a constant"| PRI["pricing.py"]
@@ -655,7 +643,7 @@ Structural facts that surprise people reading the code for the first time.
 | Extraction | `test_invoice.py` | Synthetic and real case 0 PDFs, German numbers, dash quantities, wrapped descriptions. |
 | Pipeline | `test_pipeline.py` | End to end with a mocked LLM, including the provisional bid and position gaps. |
 | Settlement | `test_review.py`, `test_backtest.py` | Verdict reconstruction, bracket handling, the walk-forward settlement. |
-| Calibration | `test_calibrate.py` | Shift hierarchy and residual filtering. |
+| Calibration | `test_calibrate.py` | Unshifted medians, version isolation, cap and residual filtering. |
 | Item record | `test_eval_client.py`, `test_eval_ingest.py` | Pagination bounds, schema validation, the tracked item store. |
 | Plugins | `test_plugins.py`, `test_reviewer_feedback.py` | The controller never changes `a`, never creates exposure, and a raising plugin leaves the baseline. |
 | Scoreboard | `test_scoreboard.py` | The digest reproduces `review.py`'s own cost totals. |
