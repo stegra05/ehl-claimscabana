@@ -98,6 +98,45 @@ Raumtrocknung, Luefter and Seitenkanal were right within 20%. Corrected rows:
 
 ---
 
+### 1.5 Household contents, and the noise floor of a one-run A/B (games 55 to 75)
+
+Games 55 to 75 under-price theft and contents lines badly: category median `m / t_lo` is **0.22**
+against 1.00 before game 54, worth 95,896 EUR of forgone income (docs/post-54-review.md). The five
+worst lines all carry `quantity = 1, pcs` while the description names a group, so the hypothesis was
+a scope error: the voices price one coat where the invoice claims a wardrobe. Two prompt edits were
+built as `c2f/bench.py` variants and run on all 21 games of the current prompt's era:
+
+- `bundle`: a line naming a category or group of contents claims the whole group, and a quantity of
+  1 on such a line means one claim, not one object.
+- `upgrade`: drop the "price upgrades at the cheapest standard-grade equivalent" clause.
+
+| variant | med &#124;log&#124; | bias | big &#124;log&#124; | crossings | net | vs `now` |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `now` (shipped prompt) | 0.175 | -0.084 | 0.529 | 20 | 170,369 | |
+| `now2` (shipped prompt again) | 0.196 | -0.068 | 0.520 | 22 | 162,938 | -7,431 |
+| `bundle` | 0.162 | -0.045 | 0.428 | 22 | 213,868 | +43,499 |
+| `bundle2` | 0.196 | -0.042 | 0.489 | 25 | 178,943 | +8,574 |
+| `upgrade` | 0.196 | -0.017 | 0.343 | 24 | 178,258 | +7,889 |
+| `both` | 0.191 | -0.017 | 0.335 | 23 | 211,986 | +41,618 |
+
+**Not shipped, and the reason is the method.** The same prompt sampled twice moves the settled net
+by 7,431 and the same variant twice by 34,925, so a one-run A/B over 21 games cannot resolve
+anything below about 35,000 EUR. `bundle`'s +43,499 was 94% three items and its largest, g62p1 at
++30,136, is a boiler line the clause never touches. Run each arm at least twice before believing a
+money number from this harness.
+
+**And the clause does not do what it was written for.** On the five contents lines it targets:
+g68p1 275 to 275 (`t_lo` 1,555), g68p2 110 to 110 (499), g68p3 182 to 110 (855, worse), g68p4 120 to
+190 (2,234), g66p1 497 to 899 (2,207). The voices are not misreading the scope of those lines. They
+price household contents an order of magnitude below what this expert pays, and being told the line
+is a bundle does not get them there. What did move, consistently across both runs, is the overall
+bias: -0.076 mean against -0.044, and `big |log|` 0.525 against 0.459. That is a real but small
+effect spread over many lines, not the contents fix.
+
+Next test for this category is an anchor rather than an instruction: the expert's own settled
+amounts on contents claims, the way `c2f/recall.py` supplies them per line, for the lines where no
+earlier line matches.
+
 ## 2. Pricing constants
 
 Harness: `c2f/backtest.py`, settling a candidate `a`/`b` against the charges the field actually

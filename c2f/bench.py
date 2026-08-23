@@ -59,6 +59,78 @@ def shipped(case: Case, items: list[LineItem], game: int) -> list[Estimate]:
 
 VARIANTS: dict[str, Variant] = {"base": base, "shipped": shipped}
 
+# Prompt experiments. INSTRUCTIONS is one string and a variant replaces it wholesale, so the
+# swap happens once per variant in run() rather than inside a worker: the two games a variant
+# prices at once must not race each other on the module constant.
+#
+# Measured on games 55 to 75, and the result is the noise floor rather than either prompt:
+#
+#   variant    med|log|    bias   big|log|   cross        net
+#   now           0.175  -0.084      0.529      20    170,369
+#   now2          0.196  -0.068      0.520      22    162,938
+#   bundle        0.162  -0.045      0.428      22    213,868
+#   bundle2       0.196  -0.042      0.489      25    178,943
+#
+# The same prompt sampled twice moves the settled net by 7,431; the same variant sampled twice
+# moves it by 34,925. A one-run A/B over 21 games cannot resolve anything below about 35,000
+# EUR, which is most of what a prompt edit is worth, so run each arm twice before believing a
+# money number. The per-item accuracy columns are steadier: `bias` separates cleanly here
+# (-0.076 mean against -0.044) and `big|log|` weakly, both in the bundle clause's favour.
+#
+# The clause still does not do what it was written for. On the five contents lines it targets:
+# g68p1 275 -> 275 (t_lo 1,555), g68p2 110 -> 110 (499), g68p3 182 -> 110 (855, worse),
+# g68p4 120 -> 190 (2,234), g66p1 497 -> 899 (2,207). The voices are not misreading the scope
+# of those lines, they price household contents an order of magnitude under what this expert
+# pays, and telling them the line is a bundle does not reach it.
+UPGRADE_OLD = """\
+   Upgrades and betterment ("premium", "high-quality", "upgrade to") of a damaged building
+   part ARE covered, but only at the price of the cheapest standard-grade equivalent of
+   what was there before (e.g. basic ceramic tiles, softwood skirting); price them
+   accordingly."""
+UPGRADE_NEW = """\
+   Upgrades and betterment ("premium", "high-quality", "upgrade to") ARE covered. Price the
+   item at the grade the invoice names; do not substitute a cheaper standard-grade
+   equivalent of what was there before."""
+BUNDLE_OLD = """\
+2. the fair gross total price in EUR (incl. VAT) for the whole line item (quantity times
+   unit price) that a claims expert would accept as the MAXIMUM reasonable amount: median,
+   10% and 90% quantile."""
+BUNDLE_NEW = """\
+2. the fair gross total price in EUR (incl. VAT) for the whole line item (quantity times
+   unit price) that a claims expert would accept as the MAXIMUM reasonable amount: median,
+   10% and 90% quantile. A line whose description names a category or a group of
+   contents rather than one article ("clothing and personal effects", "household contents",
+   "several everyday pieces of jewellery") claims the whole group: price the entire holding
+   the description covers, not one representative object. A quantity of 1 on such a line
+   means one claim, not one item."""
+
+
+def _edit(*pairs: tuple[str, str]) -> str:
+    text = assess_mod.INSTRUCTIONS
+    for old, new in pairs:
+        if old not in text:
+            raise SystemExit(f"prompt variant no longer matches INSTRUCTIONS: {old[:60]!r}")
+        text = text.replace(old, new)
+    return text
+
+
+def instructions(variant: str) -> str | None:
+    """The INSTRUCTIONS a variant runs with, or None to leave the shipped prompt alone."""
+    if variant == "now":
+        return None
+    if variant in ("bundle", "bundle2"):
+        return _edit((BUNDLE_OLD, BUNDLE_NEW))
+    if variant == "upgrade":
+        return _edit((UPGRADE_OLD, UPGRADE_NEW))
+    if variant == "both":
+        return _edit((BUNDLE_OLD, BUNDLE_NEW), (UPGRADE_OLD, UPGRADE_NEW))
+    return None
+
+
+# now2 and bundle2 rerun their twin unchanged: one prompt sampled twice is the noise floor
+# a single-run A/B has to clear before any difference between two prompts means anything.
+VARIANTS.update(dict.fromkeys(("now", "now2", "bundle", "bundle2", "upgrade", "both"), shipped))
+
 
 def case_dirs() -> dict[int, Path]:
     """Game id to the decrypted case directory, from the submission receipt each run wrote."""
@@ -103,11 +175,17 @@ def run(variant: str, games: list[int]) -> None:
     dirs, items = case_dirs(), invoice_items()
     todo = [g for g in games if not (OUT / variant / f"{g}.json").exists()]
     print(f"{variant}: {len(games) - len(todo)} cached, pricing {len(todo)}")
-    with ThreadPoolExecutor(WORKERS) as ex:
-        for game, _ in zip(
-            todo, ex.map(lambda g: price(variant, g, dirs, items), todo), strict=True
-        ):
-            print(f"  {variant} game {game} done")
+    text, shipped_text = instructions(variant), assess_mod.INSTRUCTIONS
+    if text:
+        assess_mod.INSTRUCTIONS = text
+    try:
+        with ThreadPoolExecutor(WORKERS) as ex:
+            for game, _ in zip(
+                todo, ex.map(lambda g: price(variant, g, dirs, items), todo), strict=True
+            ):
+                print(f"  {variant} game {game} done")
+    finally:
+        assess_mod.INSTRUCTIONS = shipped_text
 
 
 def settle(rows: list[backtest.Item], estimates: dict[int, list[Estimate]]) -> dict:
