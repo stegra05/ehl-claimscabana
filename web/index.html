@@ -75,6 +75,11 @@
             <h2>Net result, case by case</h2>
             <p class="card-note">Each case is scored against every other team in both roles.</p>
           </div>
+          <button class="chip expand" id="games-expand">
+            <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor"
+              stroke-width="1.4" stroke-linecap="round"><path d="M9.5 2.5H13.5V6.5"/>
+              <path d="M6.5 13.5H2.5V9.5"/><path d="M13.5 2.5 9 7"/><path d="M2.5 13.5 7 9"/></svg>
+            <span>Expand</span></button>
         </div>
         <div class="flow">
           <div id="chart-games"></div>
@@ -221,6 +226,20 @@
     </section>
 
   </main>
+</div>
+<div class="expando" id="games-sheet" hidden aria-hidden="true">
+  <div class="expando-panel" role="dialog" aria-modal="true" aria-labelledby="games-sheet-title">
+    <div class="expando-head">
+      <div>
+        <p class="eyebrow">Results</p>
+        <h2 id="games-sheet-title">Net result, case by case</h2>
+        <p class="card-note">Every case the leaderboard still reports, at full width: what it
+          did to the running total, where we placed in the field, and who we played it against.</p>
+      </div>
+      <button class="chip" id="games-sheet-close" aria-label="Close the expanded chart">Close</button>
+    </div>
+    <div class="expando-body" id="games-sheet-body"></div>
+  </div>
 </div>
 <div class="lightbox" id="lightbox" hidden>
   <button class="lightbox-close" id="lightbox-close" aria-label="Close">Close</button>

@@ -87,6 +87,7 @@ loaders.result = async () => {
 
   const mine = (matrix.payload.items || []).find((r) => r.team_name === TEAM);
   const cells = mine ? mine.cells : [];
+  gameDetail = { cells, ids: matrix.payload.game_ids || [], rivals: matrix.payload.items || [] };
   $("chart-games").innerHTML = gameChart(cells);
 
   // The only honest delta we have: what the most recent scored case did to the total.
@@ -176,6 +177,221 @@ function gameChart(cells) {
       text-anchor="middle">game ${best + 1}</text>
     ${tick(0, "start")}${cells.length > 1 ? tick(cells.length - 1, "end") : ""}
   </svg>`;
+}
+
+/* ---------------- the case by case chart, expanded ---------------- */
+
+// Filled by loaders.result; the expanded view redraws from the same numbers, at full size.
+let gameDetail = null;
+// matchup is one row per opponent, its cells aligned to the same games. Fetched on first open.
+let matchupRows = null;
+
+const compact = (n) => (Math.abs(n) >= 1000 ? `${(n / 1000).toFixed(1)}k` : Math.round(n));
+
+$("games-expand").addEventListener("click", openGames);
+$("games-sheet-close").addEventListener("click", closeGames);
+$("games-sheet").addEventListener("click", (e) => {
+  if (e.target === $("games-sheet")) closeGames();
+});
+addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !$("games-sheet").hidden) closeGames();
+});
+
+async function openGames() {
+  const sheet = $("games-sheet");
+  sheet.hidden = false;
+  sheet.setAttribute("aria-hidden", "false");
+  document.body.classList.add("locked");
+  $("games-sheet-close").focus();
+  drawGames();
+
+  if (matchupRows === null) {
+    // Per-opponent detail is a bonus: the chart and the table stand without it.
+    try {
+      matchupRows = (await live("matchup")).payload.items || [];
+    } catch {
+      matchupRows = [];
+    }
+    if (!sheet.hidden) drawGames();
+  }
+}
+
+function closeGames() {
+  const sheet = $("games-sheet");
+  sheet.hidden = true;
+  sheet.setAttribute("aria-hidden", "true");
+  document.body.classList.remove("locked");
+  $("games-expand").focus();
+}
+
+function drawGames() {
+  const cells = gameDetail ? gameDetail.cells : [];
+  if (!cells.length) {
+    $("games-sheet-body").innerHTML = `<p class="msg">No games scored yet.</p>`;
+    return;
+  }
+  $("games-sheet-body").innerHTML =
+    gameStats(cells) + bigGameChart(cells, gameDetail.ids) + gameTable();
+}
+
+/* The five numbers the bar chart implies but never spells out. */
+function gameStats(cells) {
+  const total = cells.reduce((a, b) => a + b, 0);
+  const won = cells.filter((v) => v > 0).length;
+  const best = Math.max(...cells), worst = Math.min(...cells);
+  const stats = [
+    [`Net across these ${cells.length} cases`, `${eur(total)} EUR`, total < 0 ? "bad" : ""],
+    ["Average per case", `${eur(total / cells.length)} EUR`, total < 0 ? "bad" : ""],
+    ["Cases in profit", `${won} of ${cells.length}`, ""],
+    [`Best case, game ${gameLabel(cells.indexOf(best))}`, `${eur(best)} EUR`, ""],
+    [`Worst case, game ${gameLabel(cells.indexOf(worst))}`, `${eur(worst)} EUR`,
+     worst < 0 ? "bad" : ""],
+  ];
+  return `<div class="statrow">${stats.map(([label, value, cls]) => `
+    <div class="stat">
+      <span>${escapeHtml(label)}</span>
+      <b class="num ${cls}">${value}</b>
+    </div>`).join("")}</div>`;
+}
+
+function gameLabel(i) {
+  const ids = gameDetail && gameDetail.ids;
+  return ids && ids[i] !== undefined ? ids[i] : i + 1;
+}
+
+/* The same bars, with room for a gridded money axis, every case labelled, and the running
+   total drawn on top: the bars say what a case did, the line says where it left us. */
+function bigGameChart(cells, ids) {
+  const W = 1280, H = 460;
+  const L = 78, R = 78, T = 26, B = 44;
+  const hi = Math.max(...cells, 0), lo = Math.min(...cells, 0);
+  const span = hi - lo || 1;
+  const y = (v) => T + ((hi - v) / span) * (H - T - B);
+  const zero = y(0);
+  const slot = (W - L - R) / cells.length;
+  const bw = Math.max(Math.min(slot * 0.6, 44), 3);
+  const cx = (i) => L + slot * (i + 0.5);
+
+  let run = 0;
+  const cum = cells.map((v) => (run += v));
+  const cHi = Math.max(...cum, 0), cLo = Math.min(...cum, 0);
+  const cSpan = cHi - cLo || 1;
+  const cy = (v) => T + ((cHi - v) / cSpan) * (H - T - B);
+
+  const grid = axisTicks(lo, hi).map((v) => `
+    <line x1="${L - 10}" y1="${y(v).toFixed(1)}" x2="${W - R + 10}" y2="${y(v).toFixed(1)}"
+      stroke="${FAINT}" stroke-width="0.6" opacity="${v === 0 ? 0.85 : 0.28}"
+      ${v === 0 ? 'stroke-dasharray="3 3"' : ""}/>
+    <text x="${L - 16}" y="${(y(v) + 3.5).toFixed(1)}" fill="${FAINT}" font-family="${SANS}"
+      font-size="10.5" text-anchor="end">${compact(v)}</text>`).join("");
+
+  const bars = cells.map((v, i) => {
+    const top = v >= 0 ? y(v) : zero;
+    const h = Math.max(Math.abs(y(v) - zero), 1);
+    return `<rect x="${(cx(i) - bw / 2).toFixed(1)}" y="${top.toFixed(1)}" width="${bw.toFixed(1)}"
+      height="${h.toFixed(1)}" rx="3" fill="${v > 0 ? FOREST : CLAY}" opacity="0.92"
+      ><title>Game ${gameLabel(i)}: ${eur(v)} EUR, running total ${eur(cum[i])} EUR</title></rect>`;
+  }).join("");
+
+  const path = cum.map((v, i) => `${i ? "L" : "M"}${cx(i).toFixed(1)} ${cy(v).toFixed(1)}`).join(" ");
+  const dots = cum.map((v, i) =>
+    `<circle cx="${cx(i).toFixed(1)}" cy="${cy(v).toFixed(1)}" r="3" fill="${MINT_DEEP}"
+      ><title>After game ${gameLabel(i)}: ${eur(v)} EUR total</title></circle>`).join("");
+
+  // Every case gets a label where they fit, otherwise every other one.
+  const step = slot < 26 ? Math.ceil(26 / slot) : 1;
+  const labels = cells.map((_, i) => (i % step && i !== cells.length - 1 ? "" : `
+    <text x="${cx(i).toFixed(1)}" y="${H - B + 20}" fill="${FAINT}" font-family="${SANS}"
+      font-size="10.5" text-anchor="middle">${gameLabel(i)}</text>`)).join("");
+
+  return `<div class="bigchart">
+    <div class="chartkey">
+      <span><i class="sw forest"></i>Case won money</span>
+      <span><i class="sw clay"></i>Case lost money</span>
+      <span><i class="sw line"></i>Running total, right axis</span>
+    </div>
+    <svg viewBox="0 0 ${W} ${H}" width="100%" role="img"
+      aria-label="Net result and running total for each of the ${cells.length} games scored so far">
+      ${grid}
+      ${bars}
+      <path d="${path}" fill="none" stroke="${MINT_DEEP}" stroke-width="2"
+        stroke-linejoin="round" stroke-linecap="round"/>
+      ${dots}
+      ${Math.abs(cy(cHi) - cy(cum[cum.length - 1])) > 14 ? `
+        <text x="${W - R + 16}" y="${(cy(cHi) + 3.5).toFixed(1)}" fill="${MINT_DEEP}"
+          font-family="${SANS}" font-size="10.5">peak ${compact(cHi)}</text>` : ""}
+      <text x="${W - R + 16}" y="${(cy(cum[cum.length - 1]) + 3.5).toFixed(1)}" fill="${MINT_DEEP}"
+        font-family="${SANS}" font-size="10.5" font-weight="500">${compact(cum[cum.length - 1])}
+        </text>
+      <text x="${L - 16}" y="${T - 10}" fill="${FAINT}" font-family="${SANS}" font-size="10"
+        text-anchor="end">EUR</text>
+      ${labels}
+      <text x="${W / 2}" y="${H - 4}" fill="${FAINT}" font-family="${SANS}" font-size="10.5"
+        text-anchor="middle">game</text>
+    </svg>
+  </div>`;
+}
+
+/* Four to six round gridlines covering the data, zero always among them. */
+function axisTicks(lo, hi) {
+  const span = hi - lo || 1;
+  const raw = span / 4;
+  const mag = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 2.5, 5, 10].find((m) => m * mag >= raw) * mag;
+  const ticks = [];
+  for (let v = Math.ceil(lo / step) * step; v <= hi + step * 0.01; v += step) {
+    ticks.push(Math.abs(v) < step * 0.01 ? 0 : v);
+  }
+  if (!ticks.includes(0) && lo <= 0 && hi >= 0) ticks.push(0);
+  return ticks;
+}
+
+/* One row per case: what it paid, where it left the total, where we placed in the field,
+   and the opponents we did best and worst against. */
+function gameTable() {
+  const { cells, rivals } = gameDetail;
+  let run = 0;
+  const rows = cells.map((v, i) => {
+    run += v;
+    const field = rivals.map((r) => r.cells[i]).filter((n) => typeof n === "number");
+    const place = field.length ? field.filter((n) => n > v).length + 1 : null;
+    const opp = opponentSplit(i);
+    return `<tr>
+      <th scope="row">${gameLabel(i)}</th>
+      <td class="num ${v < 0 ? "bad" : "good"}"><b>${eur(v)}</b></td>
+      <td class="num">${eur(run)}</td>
+      <td>${place ? `${ordinal(place)} of ${field.length}` : "—"}</td>
+      <td>${opp.best}</td>
+      <td>${opp.worst}</td>
+    </tr>`;
+  }).join("");
+
+  const note = matchupRows === null
+    ? `<p class="card-note">Loading the per-opponent split.</p>`
+    : matchupRows.length
+      ? ""
+      : `<p class="card-note">The per-opponent split is unavailable right now.</p>`;
+
+  return `${note}<div class="tablewrap"><table class="detail">
+    <thead><tr>
+      <th scope="col">Game</th><th scope="col">Net</th><th scope="col">Running total</th>
+      <th scope="col">Our place that case</th><th scope="col">Best matchup</th>
+      <th scope="col">Worst matchup</th>
+    </tr></thead>
+    <tbody>${rows}</tbody>
+  </table></div>`;
+}
+
+/* Our best and worst net against a single opponent on that case. */
+function opponentSplit(i) {
+  if (!matchupRows || !matchupRows.length) return { best: "—", worst: "—" };
+  const scored = matchupRows
+    .filter((r) => typeof r.cells[i] === "number")
+    .map((r) => ({ name: r.opponent, v: r.cells[i] }))
+    .sort((a, b) => b.v - a.v);
+  if (!scored.length) return { best: "—", worst: "—" };
+  const cell = (o) => `${escapeHtml(o.name)} <em>${eur(o.v)}</em>`;
+  return { best: cell(scored[0]), worst: cell(scored[scored.length - 1]) };
 }
 
 /* A hundred percent stacked bar: the segments account for every decision, nothing hidden. */

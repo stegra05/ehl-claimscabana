@@ -431,6 +431,59 @@ h1, h2, h3 { margin: 0; font-weight: 600; letter-spacing: -0.015em; }
 .quad td.bad b { color: var(--clay); }
 .quad tr:last-child th, .quad tr:last-child td { border-bottom: 0; }
 
+/* ---------- expanded chart ---------- */
+
+.card-head .chip.expand { flex: none; display: flex; align-items: center; gap: 7px; }
+.card-head .chip.expand svg { width: 13px; height: 13px; }
+
+.expando { position: fixed; inset: 0; z-index: 60; background: rgba(22, 24, 26, 0.72);
+  display: flex; align-items: center; justify-content: center; padding: 2.5vh 2vw; }
+.expando[hidden] { display: none; }
+body.locked { overflow: hidden; }
+
+.expando-panel { background: var(--card); border: 1px solid var(--line);
+  border-radius: var(--radius); width: 96vw; height: 95vh; padding: 22px 26px 26px;
+  display: flex; flex-direction: column; gap: 16px;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.32); }
+.expando-head { display: flex; justify-content: space-between; align-items: flex-start;
+  gap: 20px; }
+.expando-head h2 { font-size: 18px; margin-top: 4px; }
+.expando-head .card-note { margin: 5px 0 0; }
+.expando-head .chip { flex: none; }
+.expando-body { overflow: auto; flex: 1; padding-right: 4px; }
+
+.statrow { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin-bottom: 18px; }
+.statrow .stat { background: var(--ground); border: 1px solid var(--line-soft);
+  border-radius: 11px; padding: 12px 14px; }
+.statrow .stat span { display: block; font-size: 11.5px; color: var(--dim); }
+.statrow .stat b { font-size: 18px; font-weight: 600; letter-spacing: -0.02em;
+  color: var(--forest); }
+.statrow .stat b.bad { color: var(--clay); }
+
+.bigchart { border: 1px solid var(--line-soft); border-radius: 11px; padding: 14px 12px 6px;
+  margin-bottom: 20px; }
+.chartkey { display: flex; gap: 18px; font-size: 12px; color: var(--dim); padding: 0 6px 6px; }
+.chartkey span { display: flex; align-items: center; gap: 7px; }
+.chartkey .sw { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+.chartkey .sw.forest { background: var(--forest); }
+.chartkey .sw.clay { background: var(--clay); }
+.chartkey .sw.line { height: 2px; border-radius: 2px; background: var(--mint-deep); }
+
+.tablewrap { overflow-x: auto; }
+table.detail { width: 100%; border-collapse: collapse; font-size: 13px; }
+table.detail th, table.detail td { text-align: left; padding: 9px 12px;
+  border-bottom: 1px solid var(--line-soft); white-space: nowrap; }
+table.detail thead th { font-size: 11px; font-weight: 500; letter-spacing: 0.06em;
+  text-transform: uppercase; color: var(--faint); position: sticky; top: 0;
+  background: var(--card); }
+table.detail tbody th { font-weight: 500; color: var(--dim); width: 64px; }
+table.detail td { color: var(--dim); }
+table.detail td b { font-weight: 600; }
+table.detail td.good b { color: var(--forest); }
+table.detail td.bad b { color: var(--clay); }
+table.detail em { font-style: normal; color: var(--faint); }
+table.detail tbody tr:hover { background: var(--ground); }
+
 /* ---------- lightbox ---------- */
 
 .lightbox { position: fixed; inset: 0; z-index: 50; background: rgba(22, 24, 26, 0.82);
@@ -460,6 +513,9 @@ h1, h2, h3 { margin: 0; font-weight: 600; letter-spacing: -0.015em; }
   .railcard { margin: 0; white-space: nowrap; flex: none; }
   .main { padding: 20px 18px 60px; }
   .sheet-wrap, .cardgrid2, .flow, .pricegrid { grid-template-columns: 1fr; gap: 18px; }
+  .statrow { grid-template-columns: 1fr 1fr; }
+  .expando-panel { width: 100vw; height: 100vh; border-radius: 0; padding: 16px 14px; }
+  .expando { padding: 0; }
   /* Too narrow for six columns: the graph becomes one column and the wires follow it. */
   .pipe { display: flex; flex-direction: column; align-items: stretch; gap: 28px; }
   .pipe .node { max-width: 420px; }

@@ -30,11 +30,11 @@ from pydantic import BaseModel
 from scipy.stats import norm
 
 from c2f import assess as assess_io
-from c2f import calibrate, llm, pricing
+from c2f import calibrate, llm, pricing, recall
 from c2f import case as case_io
 from c2f.assess import assess
 from c2f.extract import extract
-from c2f.models import Case, Estimate, LineItem, Opponents
+from c2f.models import Case, Estimate, LineItem
 
 TEAM = "Codacabana"
 LEADERBOARD = "https://c2f.public.quantco.cloud/leaderboard/api"
@@ -58,6 +58,7 @@ FEEDS = {
     "standings": {},
     "performance": {"team": TEAM},
     "matrix": {},
+    "matchup": {"team": TEAM},
     "games": {"page_size": 1000},
 }
 
@@ -337,10 +338,10 @@ def run_case_live(name: str) -> dict:
     mark("coverage and price assessed")
     # Same steps as run_case: calibrate the medians on past games, then price.
     cal = calibrate.calibration()
-    item_desc = {i.position: i.description for i in items}
-    priced = [cal.apply(e, item_desc.get(e.position, "")) for e in estimates]
+    by_pos = {i.position: i for i in items}
+    priced = [cal.apply(e, by_pos.get(e.position)) for e in estimates]
     subs = pricing.decide(priced, cal.spread)
-    mark("priced against the opponent model")
+    mark("charge and limit priced")
     calls = llm.drain_calls()
     return {
         "name": name,
@@ -381,8 +382,7 @@ def price(
 ) -> dict:
     """Live charge and limit for one belief, plus the curves the Pricing view draws."""
     est = Estimate(position=1, p_covered=p_covered, median=median, sigma=sigma)
-    opp = Opponents(limit_bias=limit_bias, limit_sigma=limit_sigma)
-    a = pricing.charge(est, opp)
+    a = pricing.charge(est)
     b = pricing.limit(est, spread, own_charge=a)
     grid = np.linspace(max(median * 0.15, 1e-6), median * 2.6, 160)
     log_grid = np.log(grid)
@@ -502,6 +502,11 @@ def _short(e: Exception) -> str:
 Emit = Callable[..., None]
 
 
+def _desc(by_pos: dict[int, LineItem], position: int) -> str:
+    item = by_pos.get(position)
+    return item.description if item else ""
+
+
 def _pipeline(name: str, folder: Path, emit: Emit) -> None:
     """The same steps in the same order as c2f.run.run_case, reported node by node."""
     llm.drain_calls()
@@ -511,15 +516,12 @@ def _pipeline(name: str, folder: Path, emit: Emit) -> None:
         emit(node, "done", seconds=round(time.perf_counter() - started, 2), summary=summary,
              detail=detail)
 
-    policy = (folder / "policy.txt").read_text()
-    description = (folder / "description.txt").read_text()
-    pdf = folder / "invoices.pdf"
     photo = next((f for f in folder.iterdir() if f.suffix.lower() in case_io.IMAGE_SUFFIXES), None)
-    emit("policy", "done", summary=f"Policy conditions loaded")
-    emit("description", "done", summary=f"Loss report loaded")
-    emit("invoice", "done", summary=f"Invoice report loaded")
+    emit("policy", "done", summary="Policy conditions loaded")
+    emit("description", "done", summary="Loss report loaded")
+    emit("invoice", "done", summary="Invoice report loaded")
     if photo:
-        emit("photo", "done", summary=f"Photo loaded")
+        emit("photo", "done", summary="Photo loaded")
     else:
         emit("photo", "skipped", summary="No photo loaded")
 
@@ -548,9 +550,12 @@ def _pipeline(name: str, folder: Path, emit: Emit) -> None:
     with ThreadPoolExecutor(2) as pool:
         context = pool.submit(_context, emit)
         items = _extract(case, emit)
-    extra, cal, counts = context.result()
+    lessons, cal, counts = context.result()
+    # Verdicts on lines that look like these ones, attached to the line they are about. It needs
+    # the extracted items, so it is built here rather than in _context.
+    extra = recall.block(items) + lessons
 
-    # One prompt is built from all four sources and sent RUNS times, so the graph shows it once.
+    # One prompt is built from all four sources and sent to every voice, so the graph shows it once.
     emit(
         "prompt",
         "done",
@@ -561,7 +566,7 @@ def _pipeline(name: str, folder: Path, emit: Emit) -> None:
             "items": len(items),
             "price_rows": counts["rows"],
             "verdicts": counts["verdicts"],
-            "copies": assess_io.RUNS,
+            "copies": assess_io.GEMINI_RUNS,
         },
     )
     runs = _assessments(case, items, extra, emit)
@@ -595,8 +600,8 @@ def _pipeline(name: str, folder: Path, emit: Emit) -> None:
 
     started = time.perf_counter()
     emit("calibrate", "running")
-    text = {i.position: i.description for i in items}
-    priced = [cal.apply(e, text.get(e.position, "")) for e in capped]
+    by_pos = {i.position: i for i in items}
+    priced = [cal.apply(e, by_pos.get(e.position)) for e in capped]
     moved = sum(1 for before, after in zip(capped, priced, strict=True)
                 if before.median != after.median)
     done(
@@ -626,7 +631,7 @@ def _pipeline(name: str, folder: Path, emit: Emit) -> None:
             "items": [
                 {
                     "position": s.position,
-                    "description": text.get(s.position, ""),
+                    "description": _desc(by_pos, s.position),
                     "charge": s.charge,
                     "limit": s.limit,
                     "median": e.median,
@@ -660,7 +665,7 @@ def _context(emit: Emit) -> tuple[str, calibrate.Calibration, dict]:
     """Market prices, past verdicts and the calibration: everything not read off this case."""
     started = time.perf_counter()
     emit("prices", "running")
-    rows = assess_io.price_table().splitlines()[1:]
+    rows = assess_io.price_ranges().splitlines()[1:]
     trades = sorted({r.split(",")[0] for r in rows if r})
     emit("prices", "done", seconds=round(time.perf_counter() - started, 2),
          summary=f"{len(rows)} market rows over {len(trades)} trades",
@@ -698,8 +703,13 @@ def _extract(case: Case, emit: Emit) -> list[LineItem]:
 
 
 def _assessments(case: Case, items: list[LineItem], extra: str, emit: Emit) -> list[list]:
-    """The one step that really runs in parallel: three identical prompts, three nodes."""
-    for i in range(1, assess_io.RUNS + 1):
+    """The one step that really runs in parallel: three identical prompts, three nodes.
+
+    The graph draws one node per voice, so the demo runs the three Gemini prompts of
+    c2f.assess.voices and leaves out its fourth, Luna. The live pipeline in c2f/run.py is the
+    one that submits, and it still runs all four.
+    """
+    for i in range(1, assess_io.GEMINI_RUNS + 1):
         emit(f"assess-{i}", "running", summary=f"{llm.active_model()}, one prompt of the ensemble")
 
     def once() -> tuple[list, float]:
@@ -707,10 +717,13 @@ def _assessments(case: Case, items: list[LineItem], extra: str, emit: Emit) -> l
         run = assess_io.assess_once(case, items, extra=extra)
         return run, round(time.perf_counter() - started, 2)
 
+    # No context manager: shutdown must not wait on a voice that missed the deadline.
+    pool = ThreadPoolExecutor(assess_io.GEMINI_RUNS)
+    futures = {pool.submit(once): i for i in range(1, assess_io.GEMINI_RUNS + 1)}
+    pool.shutdown(wait=False)
     runs, claimed = [], 0
-    with ThreadPoolExecutor(assess_io.RUNS) as pool:
-        futures = {pool.submit(once): i for i in range(1, assess_io.RUNS + 1)}
-        for future in as_completed(futures):
+    try:
+        for future in as_completed(futures, timeout=assess_io.DEADLINE):
             node = f"assess-{futures[future]}"
             try:
                 run, seconds = future.result()
@@ -726,8 +739,12 @@ def _assessments(case: Case, items: list[LineItem], extra: str, emit: Emit) -> l
             emit(node, "done", seconds=seconds,
                  summary=f"{covered}/{len(run)} covered",
                  detail={"call": call, "items": [a.model_dump() for a in run]})
+    except TimeoutError:
+        for future, i in futures.items():
+            if not future.done():
+                emit(f"assess-{i}", "error", message=f"dropped after {assess_io.DEADLINE:.0f} s")
     if len(runs) < assess_io.MIN_RUNS:
-        raise RuntimeError(f"assessment produced {len(runs)}/{assess_io.RUNS} valid runs")
+        raise RuntimeError(f"assessment produced {len(runs)}/{assess_io.GEMINI_RUNS} valid runs")
     return runs
 
 
