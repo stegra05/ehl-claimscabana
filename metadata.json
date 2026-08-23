@@ -3,7 +3,7 @@
   "checkpoint_id": "01M0PQHTZTP99S09BVMBFPNHQ2",
   "strategy": "manual-commit",
   "branch": "louis/pitch-frontend",
-  "checkpoints_count": 6,
+  "checkpoints_count": 7,
   "files_touched": [
     "c2f/assess.py",
     "c2f/price_sweep.py",
@@ -47,13 +47,20 @@
       "compact_transcript": "/3/transcript.jsonl",
       "content_hash": "/3/content_hash.txt",
       "prompt": "/3/prompt.txt"
+    },
+    {
+      "metadata": "/4/metadata.json",
+      "transcript": "/4/full.jsonl",
+      "compact_transcript": "/4/transcript.jsonl",
+      "content_hash": "/4/content_hash.txt",
+      "prompt": "/4/prompt.txt"
     }
   ],
   "token_usage": {
-    "input_tokens": 376,
-    "cache_creation_tokens": 221383,
-    "cache_read_tokens": 29327215,
-    "output_tokens": 125965,
-    "api_call_count": 189
+    "input_tokens": 418,
+    "cache_creation_tokens": 239724,
+    "cache_read_tokens": 30911708,
+    "output_tokens": 137151,
+    "api_call_count": 210
   }
 }
