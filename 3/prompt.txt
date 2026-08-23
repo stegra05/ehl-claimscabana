@@ -11,3 +11,7 @@ log. That is why nobody re-litigated a settled question at three in the morning,
 measured well on paper was talked out instead of shipped." opened in ide -> no, opened in coding agent. "Access to frontier models, spent by measurement rather than by brand. Gemini 3.7 Flash off the Pareto frontier for
 the three axes a case demands, and GPT-5.6 Luna kept as a blind fourth agent although it loses head to head,
 because what the aggregate needed was uncorrelated error, not a higher-ranked pricer." -> was talking about coding models, mention claude fable 5 and gpt 5.6 sol here.
+
+---
+
+commit, push, pr, merge
