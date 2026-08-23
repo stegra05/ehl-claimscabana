@@ -140,6 +140,11 @@ def record_submission(
                 "median": e.median if e else None,
                 "sigma": e.sigma if e else None,
                 "p_covered": e.p_covered if e else None,
+                "comparable_median": e.comparable_median if e else None,
+                "comparable_supported_median": (e.comparable_supported_median if e else None),
+                "comparable_count": e.comparable_count if e else 0,
+                "comparable_eligible": e.comparable_eligible if e else False,
+                "comparable_sources": e.comparable_sources if e else [],
             },
         )
     item_store.save()

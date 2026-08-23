@@ -269,3 +269,32 @@ Documented as wanted but not yet run, or run and inconclusive:
 - The bucket estimator in `state/eval/` has never fed a live decision, and its own module
   docstring says nothing should be trained on it until fair and fraud accepts can be told
   apart from our own team-scoped rows.
+
+---
+
+## 9. Exact historical comparables
+
+Harness: `python -m c2f.comparable`, using only settled games earlier than the item being
+predicted. A match requires the complete normalized description and invoice unit to agree.
+Stated values, capped items, zero-value outcomes and different wording are excluded. The
+candidate is a quantity-scaled median of prior interval midpoints, clipped to a 2x correction
+and blended in log space with at most 25% weight.
+
+| Metric | Old estimator | Comparable blend |
+| --- | ---: | ---: |
+| Eligible items | 36 | 36 |
+| Median absolute log error | 0.4609 | **0.3953** |
+| Median multiplicative error | 1.5856x | **1.4849x** |
+| Within 25% | 25.0% | 25.0% |
+| Item wins | 12 | **24** |
+| Affected-game accuracy wins | 5 of 14 | **9 of 14** |
+| Policy replay net | 7,669.61 EUR | **8,928.39 EUR** |
+
+The policy replay gained 1,258.78 EUR, improved 11 games and worsened 4. Its worst game delta
+was -1,104.59 EUR. This is encouraging but narrow: only 36 historical items matched, repeated
+invoice descriptions may be unusually easy, and the improvement did not increase the share
+within 25%. The feature therefore stays in shadow mode and does not change `Estimate.median`.
+
+Promotion requires at least 20 newly settled eligible items across five games, lower median
+error, positive conservative replay net, wins on at least 60% of affected games, and no new
+material tail loss. New or differently worded items continue to use the LLM estimator.
