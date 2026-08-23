@@ -1,0 +1,85 @@
+{
+  "cli_version": "0.10.2",
+  "checkpoint_id": "01M0PR43Z2XZ6S9J5DNRHPZ4XN",
+  "session_id": "9495a5d8-63f3-42a0-86c5-76cb9ac96f77",
+  "strategy": "manual-commit",
+  "created_at": "2026-08-23T07:24:54.840176Z",
+  "branch": "steffen/submission-ready",
+  "checkpoints_count": 3,
+  "save_step_count": 2,
+  "files_touched": [
+    "docs/post-54-review.md",
+    "state/eval/items.csv"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-opus-5[1m]",
+  "turn_id": "e765f5003ddb",
+  "compact_transcript_start": 0,
+  "token_usage": {
+    "input_tokens": 20,
+    "cache_creation_tokens": 65103,
+    "cache_read_tokens": 383731,
+    "output_tokens": 2777,
+    "api_call_count": 10
+  },
+  "session_metrics": {
+    "turn_count": 3
+  },
+  "initial_attribution": {
+    "calculated_at": "2026-08-23T07:24:54.836107Z",
+    "agent_lines": 0,
+    "agent_removed": 0,
+    "human_added": 2161,
+    "human_modified": 161,
+    "human_removed": 0,
+    "total_committed": 2161,
+    "total_lines_changed": 3228,
+    "agent_percentage": 0,
+    "metric_version": 2
+  },
+  "prompt_attributions": [
+    {
+      "checkpoint_number": 1,
+      "user_lines_added": 1593,
+      "user_lines_removed": 183,
+      "agent_lines_added": 0,
+      "agent_lines_removed": 0,
+      "user_added_per_file": {
+        ".claude/settings.local.json": 36,
+        "README.md": 6,
+        "c2f/backtest.py": 1,
+        "c2f/calibrate.py": 32,
+        "docs/architecture.md": 16,
+        "docs/charge-level-audit.md": 282,
+        "docs/decisions.md": 48,
+        "docs/eyay-vs-codacabana.md": 357,
+        "docs/gap-to-rank1.md": 157,
+        "docs/math.md": 1,
+        "docs/post-54-review.md": 317,
+        "state/eval/items.csv": 312,
+        "tests/test_calibrate.py": 28
+      },
+      "user_removed_per_file": {
+        "c2f/backtest.py": 1,
+        "c2f/calibrate.py": 118,
+        "docs/math.md": 1,
+        "state/eval/items.csv": 43,
+        "tests/test_calibrate.py": 20
+      }
+    },
+    {
+      "checkpoint_number": 2,
+      "user_lines_added": 112,
+      "user_lines_removed": 43,
+      "agent_lines_added": 1113,
+      "agent_lines_removed": 0,
+      "user_added_per_file": {
+        ".claude/settings.local.json": 37,
+        "state/eval/items.csv": 75
+      },
+      "user_removed_per_file": {
+        "state/eval/items.csv": 43
+      }
+    }
+  ]
+}
