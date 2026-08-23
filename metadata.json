@@ -3,7 +3,7 @@
   "checkpoint_id": "01M0PT5H4CY4WVGBJZJ5P7KGQ8",
   "strategy": "manual-commit",
   "branch": "steffen/submission-polish",
-  "checkpoints_count": 1,
+  "checkpoints_count": 2,
   "files_touched": [
     "state/eval/items.csv"
   ],
@@ -14,13 +14,20 @@
       "compact_transcript": "/0/transcript.jsonl",
       "content_hash": "/0/content_hash.txt",
       "prompt": "/0/prompt.txt"
+    },
+    {
+      "metadata": "/1/metadata.json",
+      "transcript": "/1/full.jsonl",
+      "compact_transcript": "/1/transcript.jsonl",
+      "content_hash": "/1/content_hash.txt",
+      "prompt": "/1/prompt.txt"
     }
   ],
   "token_usage": {
-    "input_tokens": 90,
-    "cache_creation_tokens": 65051,
-    "cache_read_tokens": 2985782,
-    "output_tokens": 18949,
-    "api_call_count": 45
+    "input_tokens": 402,
+    "cache_creation_tokens": 659397,
+    "cache_read_tokens": 23183994,
+    "output_tokens": 125540,
+    "api_call_count": 201
   }
 }
