@@ -36,7 +36,9 @@ from c2f.assess import assess
 from c2f.extract import extract
 from c2f.models import Case, Estimate, LineItem
 
-TEAM = "Claimscabana"
+# Our name on the leaderboard. The team-scoped feeds 404 on a name the tournament does not
+# know, which blanks the dashboard, so it follows C2F_TEAM like the rest of the package.
+TEAM = os.environ.get("C2F_TEAM", "Codacabana")
 LEADERBOARD = "https://c2f.public.quantco.cloud/leaderboard/api"
 ROOT = Path(__file__).resolve().parent.parent
 WEB = ROOT / "web"
@@ -513,8 +515,13 @@ def _pipeline(name: str, folder: Path, emit: Emit) -> None:
     t0 = time.perf_counter()
 
     def done(node: str, started: float, summary: str, detail: Any = None) -> None:
-        emit(node, "done", seconds=round(time.perf_counter() - started, 2), summary=summary,
-             detail=detail)
+        emit(
+            node,
+            "done",
+            seconds=round(time.perf_counter() - started, 2),
+            summary=summary,
+            detail=detail,
+        )
 
     photo = next((f for f in folder.iterdir() if f.suffix.lower() in case_io.IMAGE_SUFFIXES), None)
     emit("policy", "done", summary="Policy conditions loaded")
@@ -589,8 +596,7 @@ def _pipeline(name: str, folder: Path, emit: Emit) -> None:
     done(
         "caps",
         started,
-        f"{len(flagged)} item{'s' if len(flagged) != 1 else ''} flagged, "
-        f"{len(hard)} capped",
+        f"{len(flagged)} item{'s' if len(flagged) != 1 else ''} flagged, {len(hard)} capped",
         {
             "flags": {str(p): f for p, f in flagged.items()},
             "hard": hard,
@@ -602,12 +608,13 @@ def _pipeline(name: str, folder: Path, emit: Emit) -> None:
     emit("calibrate", "running")
     by_pos = {i.position: i for i in items}
     priced = [cal.apply(e, by_pos.get(e.position)) for e in capped]
-    moved = sum(1 for before, after in zip(capped, priced, strict=True)
-                if before.median != after.median)
+    raised = sum(
+        1 for before, after in zip(capped, priced, strict=True) if after.sigma > before.sigma
+    )
     done(
         "calibrate",
         started,
-        f"{moved} medians shifted",
+        f"{raised} sigmas floored",
         {
             "shifts": cal.as_dict(),
             "items": [
@@ -667,24 +674,36 @@ def _context(emit: Emit) -> tuple[str, calibrate.Calibration, dict]:
     emit("prices", "running")
     rows = assess_io.price_ranges().splitlines()[1:]
     trades = sorted({r.split(",")[0] for r in rows if r})
-    emit("prices", "done", seconds=round(time.perf_counter() - started, 2),
-         summary=f"{len(rows)} market rows over {len(trades)} trades",
-         detail={"trades": trades, "rows": rows})
+    emit(
+        "prices",
+        "done",
+        seconds=round(time.perf_counter() - started, 2),
+        summary=f"{len(rows)} market rows over {len(trades)} trades",
+        detail={"trades": trades, "rows": rows},
+    )
 
     started = time.perf_counter()
     emit("lessons", "running")
     lines = [ln for ln in assess_io.lessons().splitlines() if ln]
     extra = assess_io.lessons_block()
-    emit("lessons", "done", seconds=round(time.perf_counter() - started, 2),
-         summary=f"{len(lines)} verdicts recalled from reviewed cases",
-         detail={"lines": lines})
+    emit(
+        "lessons",
+        "done",
+        seconds=round(time.perf_counter() - started, 2),
+        summary=f"{len(lines)} verdicts recalled from reviewed cases",
+        detail={"lines": lines},
+    )
 
     started = time.perf_counter()
     emit("calibration", "running")
     cal = calibrate.calibration()
-    emit("calibration", "done", seconds=round(time.perf_counter() - started, 2),
-         summary=f"spread {cal.spread:.2f}, sigma floor {cal.sigma_floor:.2f}",
-         detail=cal.as_dict())
+    emit(
+        "calibration",
+        "done",
+        seconds=round(time.perf_counter() - started, 2),
+        summary=f"spread {cal.spread:.2f}, sigma floor {cal.sigma_floor:.2f}",
+        detail=cal.as_dict(),
+    )
     return extra, cal, {"rows": len(rows), "verdicts": len(lines)}
 
 
@@ -696,9 +715,13 @@ def _extract(case: Case, emit: Emit) -> list[LineItem]:
     # extract() only calls the model when the deterministic table parser gives up.
     fallback = len(llm.calls) > before
     how = "read by the model" if fallback else "extracted"
-    emit("extract", "done", seconds=round(time.perf_counter() - started, 2),
-         summary=f"{len(items)} line items {how}",
-         detail={"fallback": fallback, "items": [i.model_dump() for i in items]})
+    emit(
+        "extract",
+        "done",
+        seconds=round(time.perf_counter() - started, 2),
+        summary=f"{len(items)} line items {how}",
+        detail={"fallback": fallback, "items": [i.model_dump() for i in items]},
+    )
     return items
 
 
@@ -736,9 +759,13 @@ def _assessments(case: Case, items: list[LineItem], extra: str, emit: Emit) -> l
             call = made[claimed] if claimed < len(made) else None
             claimed += 1
             covered = sum(1 for a in run if a.p_covered >= 0.5)
-            emit(node, "done", seconds=seconds,
-                 summary=f"{covered}/{len(run)} covered",
-                 detail={"call": call, "items": [a.model_dump() for a in run]})
+            emit(
+                node,
+                "done",
+                seconds=seconds,
+                summary=f"{covered}/{len(run)} covered",
+                detail={"call": call, "items": [a.model_dump() for a in run]},
+            )
     except TimeoutError:
         for future, i in futures.items():
             if not future.done():

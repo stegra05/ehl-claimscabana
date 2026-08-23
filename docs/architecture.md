@@ -83,6 +83,7 @@ it.
 | `invoice.py` | clock | Deterministic ITEMS table parser over PyMuPDF word boxes. The primary extraction path. |
 | `extract.py` | clock | Wraps `invoice.parse`; falls back to a structured LLM call when the layout is not recognised. |
 | `assess.py` | clock | The assessment: prompt, four parallel voices, aggregation, keyword caps. Produces `Estimate` per item. |
+| `recall.py` | clock | Retrieves the same expert's earlier verdicts for the line item being priced, and attaches them to its prompt. |
 | `llm.py` | clock | One structured call. Gemini first with retries, OpenAI as fallback. Meters every call. |
 | `calibrate.py` | clock | Fits the error spread from reviewed games, floors sigma and normalises trade labels. |
 | `pricing.py` | clock | `Estimate` to `Submission`: the charge rule, the limit rule, the tail guard. |
@@ -97,13 +98,20 @@ it.
 | `eval_client.py` | gap | Paginated, defensive client for the undocumented transactions endpoint. Used by `scoreboard.py`. |
 | `accept.py` | offline | Maximum-likelihood model of how much of a charge above `t` the field pays. |
 | `backtest.py` | offline | Settles a candidate `a`/`b` against the charges the field actually sent and received. |
+| `price_sweep.py` | offline | Sweeps candidate price-selection rules, reporting settled money next to the estimator slope. |
+| `bench.py` | offline | A/B one assessment prompt against another on played games, scored on accuracy and on settled money. |
 | `insights.py` | offline | Latency and token summary per model and call from the run log. |
+| `web.py` | offline | Pitch dashboard: serves `web/`, proxies the leaderboard, streams a live pipeline run. Nothing on the clock depends on it. |
 
-PR #34 deleted the research tooling that real games had superseded: `bench.py`, `variants.py`,
+Outside the package, `scripts/decrypt_cases.py` decrypts every released case zip in bulk and
+renders the invoice pages, so an analysis does not have to rasterise a PDF again.
+
+PR #34 deleted the research tooling that real games had superseded: `variants.py`,
 `strategy_backtest.py`, `policy_lab.py`, `risk.py`, `monte_carlo.py`, `hmm.py`, `fit.py`,
 `simulate.py`, `strategies.py`, `evaluate.py` and `bucket_estimator.py`, along with
 `docs/bench.md`, `docs/predictions.md` and `docs/strategy-backtest.md`. Their measured
-results are preserved in `docs/experiments.md`.
+results are preserved in `docs/experiments.md`. `bench.py` was rebuilt afterwards against
+real games and is the prompt harness in the table above.
 
 ---
 
@@ -517,8 +525,9 @@ loop, not any fit.
 
 ## 13. Offline harnesses
 
-One harness survives, plus the between-games digest. Both settle through `accept.Field`, so a
-sweep and a digest can never disagree about what the field pays for a charge above `t`.
+Four harnesses, plus the between-games digest. Every one of them settles through
+`accept.Field`, so a sweep and a digest can never disagree about what the field pays for a
+charge above `t`.
 
 ```mermaid
 flowchart TB
@@ -526,6 +535,11 @@ flowchart TB
     G --> BAC["backtest.py<br/>question: which PRICING CONSTANT?"]
     ACC["accept.py<br/>field model, fitted leave-one-out"] --> BAC
     BAC --> BACO["income / cost / net,<br/>walk forward per game"]
+    G --> SWE["price_sweep.py<br/>question: which PRICE SELECTION RULE?"]
+    ACC --> SWE
+    SWE --> SWEO["settled money next to the slope<br/>of log a on log t"]
+    G --> BEN["bench.py<br/>question: which ASSESSMENT PROMPT?"]
+    BEN --> BENO["accuracy vs t_lo, and money<br/>under the shipped pricing rule"]
     G --> SCO["scoreboard.py<br/>question: what did our LIMIT cost?"]
     SCO --> SCOO["submitted b vs today's rule vs<br/>best retuning vs perfect hindsight b"]
 ```
@@ -535,12 +549,17 @@ flowchart TB
 | Harness | Honest by construction because |
 | --- | --- |
 | `backtest.py` | Bounds use the other teams only, so a policy cannot move its own yardstick. Calibration and field model are refitted excluding the scored game. An item nobody ever charged above is closed at `t_hi = 1.61 * t_lo` rather than credited half the income at any charge. |
+| `price_sweep.py` | Settles candidates exactly as `backtest.py` settles the shipped policy: walk-forward, brackets from the other teams, `r(a)` fitted on the other games. Prints the estimator slope beside the money so a candidate cannot win on one and hide the other. |
+| `bench.py` | A prompt variant sees only games strictly older than the one it prices, the same cut the live path sees. Calibration is blanked, because a candidate prompt has no played outcomes yet, which is also what its first live run would face. |
 | `scoreboard.py` | Replays `pricing.limit` itself with the knobs opened, not a copy, so the valuables branch, the branch order and the own-charge clamp are the ones production ran. Savings are measured against the replay, never against the submitted `b`. |
 
-Both were kept for the same reason the rest was deleted: they settle against what the field
+All four exist for the same reason the rest was deleted: they settle against what the field
 actually did, so every game makes them sharper. The deleted harnesses either scored against a
 synthetic field or gated research policies that never passed their own promotion gate. Their
 results are in `docs/experiments.md`.
+
+The pitch dashboard (`web.py`, `web/`) is not a harness and nothing on the clock reads it. It
+is documented in the README.
 
 ---
 
@@ -657,9 +676,10 @@ does not churn a live constant.
 
 ## 19. Where to go next
 
+- Index of every document: `docs/README.md`
 - Measured outcomes of every experiment: `docs/experiments.md`
 - Why each decision was taken: `docs/decisions.md`
-- Game-by-game narrative: `docs/evaluation.md` and `docs/core-model-strategy-run-report.md`
+- Game-by-game narrative: `docs/evaluation.md`, then the round-by-round analyses in `docs/reports/`
 - Derivations: `docs/math.md`
 
 `docs/bench.md`, `docs/predictions.md` and `docs/strategy-backtest.md` were deleted with the

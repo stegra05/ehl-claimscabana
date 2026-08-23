@@ -518,4 +518,4 @@ matters as much as what changed.
     around it: against this value 0.5x is -39164, 0.9x is -2542, 1.25x is -26129 and 1.5x is
     -52353. Item level it is 92 up against 6 down, so it is a rule and not a handful of items.
     Decision 41 keeps the part that still holds, that the charge scales with the item and the
-    flat 175 survives only where there is nothing to scale. Measured in docs/post-54-review.md.
+    flat 175 survives only where there is nothing to scale. Measured in docs/reports/g075-post-game-54-review.md.

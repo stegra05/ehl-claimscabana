@@ -5,7 +5,7 @@ base, its number and what was done about it. Where two sources disagree, the run
 and both numbers are shown.
 
 Sources are `docs/decisions.md`, `docs/evaluation.md` and
-`docs/core-model-strategy-run-report.md`, plus `docs/bench.md`, `docs/predictions.md` and
+`docs/reports/g028-core-model-and-strategy.md`, plus `docs/bench.md`, `docs/predictions.md` and
 `docs/strategy-backtest.md`, which PR #34 deleted along with the tooling they described. For
 those three this file is now the surviving record, so the harnesses named below
 (`bench.py`, `variants.py`, `policy_lab.py`, `risk.py`, `monte_carlo.py`, `hmm.py`, `fit.py`,

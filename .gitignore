@@ -44,3 +44,6 @@ invoice*.pdf
 !samples/**/policy.txt
 !samples/**/description.txt
 !samples/**/invoice*.pdf
+
+# Agent worktrees
+.claude/worktrees/
