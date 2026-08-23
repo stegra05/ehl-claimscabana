@@ -7,7 +7,7 @@ sides against every other team.
 
 It decrypts the case, parses the invoice, asks four blind LLM voices what each line is worth,
 pulls the same expert's earlier verdicts on that line out of the game log, prices, and submits.
-Median time from key to submission across 113 runs: **7.5 seconds**.
+Median time from key to submission across 115 runs: **7.5 seconds**.
 
 ![Result view of the pitch dashboard](docs/images/dashboard-result.jpg)
 
@@ -75,7 +75,7 @@ Python 3.12+, managed with [uv](https://docs.astral.sh/uv/).
 
 ```bash
 uv sync                                  # install deps incl. dev tools
-cp .env.example .env                     # fill in TEAM_API_KEY and GEMINI_API_KEY
+cp .env.example .env                     # fill in the three keys it lists
 brew install p7zip                       # 7z for the encrypted case zips
 # unzip the shared "[PUBLIC] EHL Cases" folder into cases/ (gitignored)
 git config core.hooksPath .githooks      # secret scan + ruff on commit, no push to main
@@ -83,7 +83,7 @@ uv run pytest -q && uv run ruff check .
 ```
 
 ```bash
-uv run python -m c2f.run sample samples/car_glass   # synthetic case, no API
+uv run python -m c2f.run sample samples/car_glass   # synthetic case, no tournament key
 uv run python -m c2f.run case 0 --dry        # test game, everything but the submission
 uv run python -m c2f.run play                # live loop over all scheduled games, auto-submit
 uv run python -m c2f.run override 7 3 120 150   # human override for game 7, POS 3, resubmits
