@@ -1,6 +1,9 @@
 "use strict";
 
-const TEAM = "Claimscabana";
+// The name we are registered under on the leaderboard, used to find our row in the
+// standings and matrix feeds. The visible brand is "Claimscabana" (see index.html);
+// this one has to stay the registered name. Do not blanket-rename it.
+const TEAM = "Codacabana";
 const BUDGET = 60;               // seconds from key release to submission deadline
 const REPLAY = 4;                // the clock replays at 4x so nobody waits through it live
 const Z90 = 1.2815515655446004;  // standard normal 90th percentile

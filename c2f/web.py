@@ -36,7 +36,10 @@ from c2f.assess import assess
 from c2f.extract import extract
 from c2f.models import Case, Estimate, LineItem
 
-TEAM = "Claimscabana"
+# The name we are registered under on the leaderboard. This is an API key, not a
+# brand: the dashboard shows "Claimscabana", but every team-scoped query and every
+# team_name match upstream has to use the registered name. Do not blanket-rename it.
+TEAM = "Codacabana"
 LEADERBOARD = "https://c2f.public.quantco.cloud/leaderboard/api"
 ROOT = Path(__file__).resolve().parent.parent
 WEB = ROOT / "web"
