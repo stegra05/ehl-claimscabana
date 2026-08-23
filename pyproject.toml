@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "QuantCo Claim to Fame pipeline"
 requires-python = ">=3.12"
 dependencies = [
+  "fastapi>=0.141.1",
   "google-genai>=2.19.0",
   "openai>=3.3.1",
   "pydantic>=2",
@@ -11,6 +12,7 @@ dependencies = [
   "python-dotenv>=1",
   "requests>=2.32",
   "scipy>=1.14",
+  "uvicorn>=0.52.4",
 ]
 
 [dependency-groups]

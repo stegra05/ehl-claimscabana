@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Claimscabana | Automated claims adjudication</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2316463c'/%3E%3Crect x='9' y='7' width='14' height='18' rx='2' fill='%23ffffff'/%3E%3Crect x='12' y='12' width='8' height='1.6' fill='%2316463c'/%3E%3Crect x='12' y='16' width='8' height='1.6' fill='%238adcab'/%3E%3Crect x='12' y='20' width='5' height='1.6' fill='%23c2564a'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="shell" data-view="result">
+
+  <aside class="rail">
+    <div class="wordmark">
+      <svg viewBox="0 0 32 32" aria-hidden="true">
+        <rect width="32" height="32" rx="7" fill="#16463c"/>
+        <rect x="9" y="7" width="14" height="18" rx="2" fill="#ffffff"/>
+        <rect x="12" y="12" width="8" height="1.6" fill="#16463c"/>
+        <rect x="12" y="16" width="8" height="1.6" fill="#8adcab"/>
+        <rect x="12" y="20" width="5" height="1.6" fill="#c2564a"/>
+      </svg>
+      <div>Claimscabana<span>Claims adjudication</span></div></div>
+    <nav>
+      <p class="navlabel">Overview</p>
+      <button data-view="result" aria-current="true" title="Result">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="9" width="3" height="5"/><rect
+          x="6.5" y="5" width="3" height="9"/><rect x="11" y="2" width="3" height="12"/></svg>
+        <span>Result</span></button>
+      <p class="navlabel">Evidence</p>
+      <button data-view="case" title="Case file">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3.2" y="2" width="9.6" height="12"
+          rx="1.6" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="5.6" y="5.4"
+          width="4.8" height="1.2"/><rect x="5.6" y="8.4" width="4.8" height="1.2"/></svg>
+        <span>Case file</span></button>
+      <button data-view="engine" title="Decision engine">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4.5 9.5 8M4 11.5 9.5 8"
+          fill="none" stroke="currentColor" stroke-width="1.3"/><circle cx="3.4" cy="4.5" r="1.9"/>
+          <circle cx="3.4" cy="11.5" r="1.9"/><circle cx="12.4" cy="8" r="1.9"/></svg>
+        <span>Decision engine</span></button>
+    </nav>
+    <div class="railcard">
+      <b id="feed-state"><span class="dot"></span>Connecting</b>
+      <span id="feed-games"></span>
+    </div>
+  </aside>
+
+  <main class="main">
+
+    <!-- ============ RESULT ============ -->
+    <section class="view" id="view-result">
+      <header>
+        <p class="eyebrow">Results</p>
+        <h1>Dashboard</h1>
+      </header>
+
+      <div class="hero">
+        <p class="hero-label">Net result across every case scored so far</p>
+        <div class="hero-row">
+          <div class="hero-big num" id="net">&mdash;</div>
+          <span class="pill up" id="last-case"></span>
+          <div class="hero-side">
+            <p class="hero-label">Standing</p>
+            <div id="rank-strip"></div>
+          </div>
+        </div>
+        <p class="hero-sub"><span id="margin"></span> &middot; <span id="rank"></span></p>
+      </div>
+
+      <section class="card">
+        <div class="card-head">
+          <div>
+            <h2>Net result, case by case</h2>
+            <p class="card-note">Each case is scored against every other team in both roles.</p>
+          </div>
+          <button class="chip expand" id="games-expand">
+            <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor"
+              stroke-width="1.4" stroke-linecap="round"><path d="M9.5 2.5H13.5V6.5"/>
+              <path d="M6.5 13.5H2.5V9.5"/><path d="M13.5 2.5 9 7"/><path d="M2.5 13.5 7 9"/></svg>
+            <span>Expand</span></button>
+        </div>
+        <div class="flow">
+          <div id="chart-games"></div>
+          <div id="money"></div>
+        </div>
+      </section>
+
+      <div class="cardgrid2">
+        <section class="card">
+          <h2>Every claim we reviewed</h2>
+          <p class="card-note">What the engine did when it was the insurer.</p>
+          <div id="chart-review"></div>
+        </section>
+
+        <section class="card">
+          <h2>Every invoice we issued</h2>
+          <p class="card-note">What the other side did when we were the contractor.</p>
+          <div id="chart-issue"></div>
+        </section>
+      </div>
+
+      <section class="card">
+        <h2>Time to decide a case</h2>
+        <p class="card-note">Against the sixty seconds between the case unlocking and the deadline.</p>
+        <div id="chart-time"></div>
+      </section>
+    </section>
+
+    <!-- ============ CASE FILE ============ -->
+    <section class="view" id="view-case" hidden>
+      <header>
+        <p class="eyebrow">Case file</p>
+        <h1 id="case-title">Loading</h1>
+        <p class="lede" id="case-headline"></p>
+      </header>
+
+      <div class="case-bar">
+        <label class="search" for="case-search">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.4 10.4 14 14"/></svg>
+          <input id="case-search" type="search" placeholder="Find a case" autocomplete="off"
+                 aria-label="Find a case by number">
+        </label>
+        <button class="chip toggle" id="only-run" aria-pressed="false">Only with results</button>
+        <span class="case-count" id="case-count"></span>
+        <button class="chip run" id="run-now">Run this case now</button>
+      </div>
+
+      <div class="case-strip">
+        <button class="scroll-btn" id="scroll-back" aria-label="Scroll cases left">&lsaquo;</button>
+        <div class="case-track" id="case-track"></div>
+        <button class="scroll-btn" id="scroll-fwd" aria-label="Scroll cases right">&rsaquo;</button>
+      </div>
+
+      <section class="card docstrip">
+        <h2>What the engine read</h2>
+        <p class="card-note">Every document in the case. Click one to read it.</p>
+        <div id="doc-pages"></div>
+      </section>
+
+      <div class="card clock" id="clock">
+        <div class="clock-scale">
+          <div class="clock-budget"></div>
+          <div class="clock-used" id="clock-used"></div>
+          <div id="clock-stages"></div>
+        </div>
+        <div class="clock-legend">
+          <span>Key released</span>
+          <span class="clock-now" id="clock-now"></span>
+          <span>Submission deadline, 60 s</span>
+        </div>
+        <div class="stage-log" id="stage-log"></div>
+      </div>
+
+      <div class="sheet-wrap">
+        <div class="card sheet">
+          <div class="sheet-head">
+            <h2 id="sheet-title">Invoice</h2>
+            <span class="meta" id="sheet-meta"></span>
+          </div>
+          <div class="cols">
+            <span>Pos</span><span>Line item and coverage decision</span>
+            <span>Fair value</span><span class="r">Charge a</span><span class="r">Limit b</span>
+          </div>
+          <p class="strip-key" id="strip-key">
+            <svg viewBox="0 0 34 14" width="34" height="14" aria-hidden="true">
+              <rect x="1" y="4" width="32" height="7" rx="2" fill="#8adcab"/>
+              <line x1="14" y1="2" x2="14" y2="11" stroke="#16463c" opacity="0.5"/>
+            </svg>
+            where the fair value probably sits, all lines on one scale
+            <svg viewBox="0 0 12 14" width="12" height="14" aria-hidden="true">
+              <polygon points="6,3 1.5,12 10.5,12" fill="#16463c"/>
+            </svg>
+            what we charge
+            <svg viewBox="0 0 12 14" width="12" height="14" aria-hidden="true">
+              <line x1="6" y1="2" x2="6" y2="12" stroke="#c2564a" stroke-width="1.4"
+                    stroke-dasharray="2.5 2"/>
+            </svg>
+            the most we pay
+          </p>
+          <div id="lines"></div>
+        </div>
+
+        <div class="aside">
+          <div class="card">
+            <h3>What we submitted</h3>
+            <dl class="tally" id="tally"></dl>
+          </div>
+          <div class="card">
+            <h3>Loss description</h3>
+            <div class="scroller"><p id="doc-desc">Not on this machine.</p></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ DECISION ENGINE ============ -->
+    <section class="view" id="view-engine" hidden>
+      <header class="engine-head">
+        <div>
+          <p class="eyebrow">Decision engine</p>
+          <h1>Pipeline Overview</h1>
+        </div>
+        <div class="runbar">
+          <label class="chip" id="pipe-folder">Load a case folder
+            <input type="file" id="pipe-folder-input" webkitdirectory hidden></label>
+          <button class="chip run" id="pipe-run" disabled>Run the pipeline</button>
+          <span class="runstat" id="pipe-status">Still missing: policy, loss report, invoice.</span>
+          <span class="runclock num" id="pipe-clock"></span>
+        </div>
+      </header>
+
+      <div class="pipe" id="pipe">
+        <svg class="wires" id="wires" aria-hidden="true"></svg>
+      </div>
+
+      <div class="card inspect" id="inspect">
+        <div class="card-head">
+          <h3 id="ins-title">Nothing selected</h3>
+          <span class="card-note" id="ins-note"></span>
+        </div>
+        <div id="ins-body"><p class="msg">Pick any component to see what it read, what it
+          believed and what it passed on.</p></div>
+      </div>
+    </section>
+
+  </main>
+</div>
+<div class="expando" id="games-sheet" hidden aria-hidden="true">
+  <div class="expando-panel" role="dialog" aria-modal="true" aria-labelledby="games-sheet-title">
+    <div class="expando-head">
+      <div>
+        <p class="eyebrow">Results</p>
+        <h2 id="games-sheet-title">Net result, case by case</h2>
+        <p class="card-note">Every case the leaderboard still reports, at full width: what it
+          did to the running total, where we placed in the field, and who we played it against.</p>
+      </div>
+      <button class="chip" id="games-sheet-close" aria-label="Close the expanded chart">Close</button>
+    </div>
+    <div class="expando-body" id="games-sheet-body"></div>
+  </div>
+</div>
+<div class="lightbox" id="lightbox" hidden>
+  <button class="lightbox-close" id="lightbox-close" aria-label="Close">Close</button>
+  <img id="lightbox-img" alt="">
+</div>
+<script src="/app.js"></script>
+</body>
+</html>

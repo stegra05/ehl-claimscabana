@@ -28,7 +28,7 @@ teams submitted anything; 13 teams sat at 0/0 and lost 8274 each in penalties.
 | ----------------- | -----------: | -------------------- | -----: | ----: | ----: |
 | error404 ai       |         2346 | 4, 8, 14, 16, 17, 18 |  37529 |  4093 | 33436 |
 | Bin busy          |         1188 | 8, 11, 16, 17        |  19704 |  6202 | 13502 |
-| Codacabana (us)   |         1207 | 4, 8, 16, 17         |  19947 |  6506 | 13441 |
+| Claimscabana (us)   |         1207 | 4, 8, 16, 17         |  19947 |  6506 | 13441 |
 | Non Deterministic |          776 | 3, 4, 5, 8           |  12408 |  6725 |  5683 |
 
 What the bounds say about us:

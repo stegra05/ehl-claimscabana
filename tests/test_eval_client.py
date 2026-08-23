@@ -19,7 +19,7 @@ def pages(*payloads):
 def row(issuer, amount):
     return {
         "issuer": issuer,
-        "reviewer": "Codacabana",
+        "reviewer": "Claimscabana",
         "line_item_index": 1,
         "accepted": True,
         "amount": amount,
@@ -85,4 +85,4 @@ def test_team_is_hardcoded_not_configurable():
     """TEAM must never be read from env or accepted as a call argument — see module
     docstring. fetch_transactions() takes no team parameter at all."""
     assert "team" not in inspect.signature(fetch_transactions).parameters
-    assert eval_client.TEAM == "Codacabana"
+    assert eval_client.TEAM == "Claimscabana"

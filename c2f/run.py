@@ -44,10 +44,14 @@ class Clock:
 
     def __init__(self) -> None:
         self.t0 = self.last = time.perf_counter()
+        self.stages: list[dict] = []
 
     def step(self, msg: str) -> None:
         now = time.perf_counter()
         ui.step(msg, now - self.last, now - self.t0)
+        self.stages.append(
+            {"label": msg, "delta": round(now - self.last, 2), "total": round(now - self.t0, 2)}
+        )
         self.last = now
 
 
@@ -120,6 +124,7 @@ def run_case(game_id: int, dry: bool, local_dir: Path | None = None) -> None:
         "assessment_version": assess_mod.ASSESSMENT_VERSION,
         "dry": dry,
         "seconds_total": round(time.perf_counter() - clock.t0, 2),
+        "stages": clock.stages,
         "llm_calls": llm.drain_calls(),
         "calibration": cal.as_dict(),
         "case_stats": {

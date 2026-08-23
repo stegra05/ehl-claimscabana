@@ -17,6 +17,8 @@ MODEL = os.environ.get("C2F_MODEL", "gemini-3.7-flash")
 FALLBACK = os.environ.get("C2F_FALLBACK_MODEL", "gpt-5.6-luna")
 MIME = {"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "webp": "image/webp"}
 GEMINI_TRIES = 4  # paid tier now; retry 503s briefly before falling back to Luna
+# Machines carry the OpenAI key under whichever name their shell already used.
+OPENAI_KEYS = ("OPENAI_KEY", "OPEN_AI_API_KEY", "OPENAI_API_KEY")
 
 calls: list[dict] = []  # one record per LLM call: model, label, tokens, seconds
 # The assessment fires three calls at once. Building the client lazily without a lock let all
@@ -37,11 +39,20 @@ def gemini_client() -> genai.Client:
         return _gemini
 
 
+def openai_key() -> str:
+    return next((os.environ[name] for name in OPENAI_KEYS if os.environ.get(name)), "")
+
+
+def active_model() -> str:
+    """The model a call would actually reach on this machine, for anything that says so up front."""
+    return MODEL if os.environ.get("GEMINI_API_KEY") else FALLBACK
+
+
 def openai_client() -> OpenAI:
     global _openai
     with _lock:
         if _openai is None:
-            _openai = OpenAI(api_key=os.environ["OPENAI_KEY"])
+            _openai = OpenAI(api_key=openai_key())
         return _openai
 
 
@@ -56,8 +67,13 @@ def structured[T: BaseModel](
 ) -> T:
     """model overrides the default; a gpt-* name goes to OpenAI directly, else Gemini."""
     t0 = time.perf_counter()
-    if model and model.startswith("gpt"):
-        model, parsed, usage = _openai_call(instructions, text, schema, image_paths, effort, model)
+    gpt = bool(model and model.startswith("gpt"))
+    # Without a Gemini key there is nothing to fall back from, so go to OpenAI straight away
+    # rather than burning the first seconds of the minute on a call that cannot be made.
+    if gpt or not os.environ.get("GEMINI_API_KEY"):
+        model, parsed, usage = _openai_call(
+            instructions, text, schema, image_paths, effort, model if gpt else FALLBACK
+        )
     else:
         try:
             model, parsed, usage = _gemini_call(

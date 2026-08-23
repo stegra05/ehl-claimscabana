@@ -45,7 +45,7 @@ On the next commit, link the agent session context to the commit. Expected confi
 
 ## Running the project
 
-Python 3.12+, managed with [uv](https://docs.astral.sh/uv/). Frontend comes later.
+Python 3.12+, managed with [uv](https://docs.astral.sh/uv/). Pitch dashboard in `web/`.
 
 ```bash
 uv sync                                  # install deps incl. dev tools
@@ -112,3 +112,38 @@ The synthetic tournament simulator, the fitted opponent model, the Monte Carlo a
 
 - Claude Code / Codex: repo rules live in `AGENTS.md` (`CLAUDE.md` points to it).
 - Discord is the central communication channel of the event.
+
+## Pitch dashboard
+
+`web/` is the demo frontend for the pitch. It serves no other purpose and nothing in the case
+pipeline depends on it.
+
+```bash
+uv run uvicorn c2f.web:app --port 8000
+```
+
+Three views: **Result** (live KPIs and the income/costs balance), **Case file** (a played case
+as an annotated invoice, with the clause behind every coverage call and the sixty second
+clock), **Decision engine** (the pipeline as a graph: upload a policy, a loss report, an
+invoice and a photo, and every component lights up with its own interim result as it runs).
+
+Notes:
+
+- The leaderboard API sends no CORS headers, so the browser cannot call it directly. `c2f/web.py`
+  proxies it, caches for five seconds and keeps the last good response in `out/web_cache.json`.
+  If the network dies mid-pitch the page serves cached numbers with a staleness stamp.
+- Case documents are never committed. `web/fixtures/*.json` holds only our own outputs and
+  points at a folder under `cases/`; the policy text and invoice renders are read from disk at
+  request time and simply do not appear if that folder is absent.
+- "Run this case now" runs the real pipeline (parse, assess, calibrate, price, no submission).
+  It needs a model key in `.env` and disables itself with an explanation when there is none.
+- Model keys: `GEMINI_API_KEY` takes the Gemini path. Without it every call goes straight to
+  `gpt-5.6-luna`, reading the OpenAI key from `OPENAI_KEY`, `OPEN_AI_API_KEY` or
+  `OPENAI_API_KEY`, whichever the machine already has.
+- "Load a case folder" on the Decision engine takes any case folder off disk and fills all four
+  inputs from it: `policy*.txt`, `description*.txt`, the PDF and the first photo, skipping the
+  `_pages` renders. Individual files can still be chosen or dropped one at a time.
+- The Decision engine posts the four uploaded documents to `POST /api/pipeline/run`, which stages
+  them under `out/uploads/` and streams one JSON event per pipeline step back as it happens, so
+  the three assessment calls visibly run at once. Same key requirement, same explanation without
+  one.
