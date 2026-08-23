@@ -31,15 +31,15 @@
     "api_call_count": 61
   },
   "combined_attribution": {
-    "calculated_at": "2026-08-23T08:07:17.187261Z",
-    "agent_lines": 39,
+    "calculated_at": "2026-08-23T08:09:19.572716Z",
+    "agent_lines": 0,
     "agent_removed": 0,
-    "human_added": 372,
+    "human_added": 184,
     "human_modified": 0,
-    "human_removed": 114,
-    "total_committed": 411,
-    "total_lines_changed": 525,
-    "agent_percentage": 7.428571428571429,
+    "human_removed": 81,
+    "total_committed": 184,
+    "total_lines_changed": 265,
+    "agent_percentage": 0,
     "metric_version": 2
   }
 }
