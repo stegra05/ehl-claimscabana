@@ -1,19 +1,15 @@
 # Architecture
 
-How the system is put together, part by part. This is the structural reference: what each
-module is, what it reads and writes, when it runs, and how the pieces connect. The maths
-lives in `docs/math.md`, the rules in `docs/challenge.md`, the measured outcomes in
-`docs/experiments.md`.
-
-Read it in this order: the system map (§1) for the shape, the module inventory (§2) to find
-anything, then the per-step sections (§4 to §12) for the internals of one box.
+What each module is, when it runs, and how the pieces connect. Maths in `docs/math.md`, rules
+in `docs/challenge.md`, measured outcomes in `docs/experiments.md`. Read §1 for the shape and
+§2 to find anything; the rest is one box each.
 
 ---
 
 ## 1. System map
 
-Two machines share one belief format and one on-disk log. The live path is the only thing on
-the 60 second clock; everything else is either between-games work or an offline harness.
+The live path is the only thing on the 60 second clock; everything else is between-games work
+or an offline harness.
 
 ```mermaid
 flowchart TB
@@ -64,16 +60,15 @@ flowchart TB
     HUM(["Human"]) -.->|"run.py override"| API
 ```
 
-The two arrows from `out/games.jsonl` back into the assessment and the calibration are the
-learning story that closes by itself. §12 covers them and the third loop, which does not.
+The two arrows from `out/games.jsonl` back into assessment and calibration are the learning
+story that closes by itself (§11).
 
 ---
 
 ## 2. Module inventory
 
-`When` is the strongest claim about a module: **clock** means it can run inside the 60 second
-window, **gap** means it runs between games with a deadline, **offline** means a human starts
-it.
+**clock** runs inside the 60 second window, **gap** between games with a deadline, **offline**
+when a human starts it.
 
 | Module | When | Role |
 | --- | --- | --- |
@@ -103,22 +98,15 @@ it.
 | `insights.py` | offline | Latency and token summary per model and call from the run log. |
 | `web.py` | offline | Pitch dashboard: serves `web/`, proxies the leaderboard, streams a live pipeline run. Nothing on the clock depends on it. |
 
-Outside the package, `scripts/decrypt_cases.py` decrypts every released case zip in bulk and
-renders the invoice pages, so an analysis does not have to rasterise a PDF again.
-
-PR #34 deleted the research tooling that real games had superseded: `variants.py`,
-`strategy_backtest.py`, `policy_lab.py`, `risk.py`, `monte_carlo.py`, `hmm.py`, `fit.py`,
-`simulate.py`, `strategies.py`, `evaluate.py` and `bucket_estimator.py`, along with
-`docs/bench.md`, `docs/predictions.md` and `docs/strategy-backtest.md`. Their measured
-results are preserved in `docs/experiments.md`. `bench.py` was rebuilt afterwards against
-real games and is the prompt harness in the table above.
+`scripts/decrypt_cases.py` decrypts released case zips in bulk. PR #34 deleted eleven research
+modules real games had superseded; their results survive in `docs/experiments.md`.
 
 ---
 
 ## 3. Timeline of one round
 
-The play loop is a single process that lives for the whole tournament. Its job between games
-is as important as its job during one.
+One process for the whole tournament. Its job between games matters as much as its job during
+one.
 
 ```mermaid
 sequenceDiagram
@@ -152,78 +140,33 @@ sequenceDiagram
     Note over P: human may override single positions for the rest of the minute
 ```
 
-Guard rails visible in that sequence:
-
-- `KEY_TIMEOUT_SECONDS = 45` bounds the 403 polling loop.
-- `CASE_WINDOW_SECONDS = 60` is subtracted from the digest budget, so slow off-clock network
-  work can never eat the submission window.
-- The provisional submission is sent the moment the invoice is parsed, so a failure anywhere
-  downstream costs the difference rather than everything.
-- `run_case` is wrapped per game in `play`, so one failure does not end the session.
+Guard rails in that sequence: `KEY_TIMEOUT_SECONDS = 45` bounds the polling loop,
+`CASE_WINDOW_SECONDS = 60` is subtracted from the digest budget so off-clock work cannot eat
+the window, and `run_case` is wrapped per game so one failure does not end the session.
 
 ---
 
-## 4. Step 1: intake
+## 4. Intake and extraction
 
-```mermaid
-flowchart TD
-    K["api.decryption_key for the game"] -->|403 loop| K
-    K -->|key| Z["7z x -p{key} cases/case_NN.zip"]
-    Z --> D["out/case_NN/files"]
-    D --> R["case.load: rglob every file"]
-    R --> P1["policy*.txt"]
-    R --> P2["description*.txt"]
-    R --> P3["*.pdf"]
-    R --> P4["*.png / *.jpg / *.jpeg / *.webp"]
-    P3 --> T["text layer, page.get_text"]
-    P3 --> IMG["page renders at 110 dpi to _pages/pageN.png"]
-    P1 --> C["Case"]
-    P2 --> C
-    T --> C
-    IMG --> C
-    P4 --> C
-```
+`case.load` rglobs the decrypted folder for `policy*.txt`, `description*.txt`, the PDF and any
+photos, and renders the PDF pages at 110 dpi into `_pages/`. Downstream code tells renders from
+photos by that marker; the production assessment sends no image at all.
 
-`Case.image_paths` holds page renders first, then case photos. Downstream code separates them
-by the `_pages` marker in the path: the LLM extraction fallback wants the page renders, the
-photo variants want everything else. The production assessment sends no image at all.
+Extraction is deterministic first because the printed POS numbers are the submission index and
+getting them wrong misprices every item after the shift. `invoice.parse` finds the header row
+(`POS DESCRIPTION AMOUNT UNIT`, or German `MENGE EINHEIT BESCHREIBUNG`), assigns PyMuPDF words
+to columns by x, groups rows by rounded y, and reads position, description, quantity and unit.
+German `1.250,00` becomes `1250.0`. If positions are not strictly increasing a Gemini
+structured call takes over.
+
+- Gaps in the numbering are fine, only non-increasing positions are rejected. Game 11 lost
+  36,017 EUR to a strict `1..n` check that refused a legitimately gapped invoice three times.
+- A dash in the quantity column parses as `0.0`, not an error, and flags `no quantity`. Every
+  such item observed so far went unpaid, so the flag hard-caps coverage.
 
 ---
 
-## 5. Step 2: extraction
-
-Deterministic first, LLM only when the layout is unrecognised. The printed POS numbers are
-the submission index, so getting them wrong misprices every item after the shift.
-
-```mermaid
-flowchart TD
-    PDF["invoices.pdf"] --> W["PyMuPDF words with x/y per page"]
-    W --> H{"header row found?<br/>POS DESCRIPTION AMOUNT UNIT<br/>or MENGE EINHEIT BESCHREIBUNG"}
-    H -->|no| LLM
-    H -->|yes| COL["assign each word to a column by x<br/>group rows by rounded y"]
-    COL --> BODY{"row has a numeric POS?"}
-    BODY -->|yes| LI["LineItem: position, description, quantity, unit"]
-    BODY -->|"no, but has description text"| APP["append to the previous description"]
-    BODY -->|neither| STOP["end of table"]
-    LI --> NUM["_number: German 1.250,00 to 1250.0<br/>dash to quantity 0"]
-    NUM --> V{"positions strictly increasing?"}
-    V -->|yes| OUT["ordered LineItems"]
-    V -->|no| LLM["Gemini structured call<br/>text layer + page images"]
-    LLM --> CHK{"unique, all >= 1?"}
-    CHK -->|yes| OUT
-    CHK -->|no| ERR["ValueError"]
-```
-
-Two behaviours worth knowing:
-
-- Gaps in the numbering are allowed, only non-increasing positions are rejected. Game 11 lost
-  36,017 EUR because a strict `1..n` check rejected a legitimately gapped invoice three times.
-- A dash in the quantity column parses as `0.0`, not an error. Such items are flagged
-  `no quantity` later and hard-capped, because every one observed so far went unpaid.
-
----
-
-## 6. Step 3: assessment
+## 5. Assessment
 
 The single most valuable and most expensive step. Four blind voices answer the same question
 and are aggregated by the median in log space.
@@ -234,7 +177,7 @@ flowchart TD
         POL["policy.txt"] --> TXT
         DESC["description.txt"] --> TXT
         ITEMS["LineItems as JSON lines"] --> TXT
-        LES["lessons_block: up to 40 verdicts<br/>from earlier reviewed games"] --> TXT
+        LES["recall: earlier verdicts on this line<br/>+ lessons_block: up to 40 verdicts"] --> TXT
         TXT["user text"]
         SYS["INSTRUCTIONS: senior claims expert.<br/>1. p_covered  2. p10 / median / p90<br/>+ stated_value, trade, kind"]
     end
@@ -267,78 +210,46 @@ flowchart TD
 
 Design points that are easy to lose:
 
-- **Ranges, not medians, in the table.** Three Gemini calls that see a median column anchor on
-  it and repeat each other's mistake. Agreement stopped being evidence: over games 1 to 17,
-  when all three agreed within 5% the median error was *larger* than when they disagreed.
-- **Luna is a blind fourth voice, not a verifier.** It never sees the price table and never
-  sees the other voices. A verifier that sees an answer anchors on it, and two round trips
-  break the latency budget.
-- **The deadline is a design element.** Luna is slow on output tokens, so it answers a lean
-  schema with an eight-word reason. Voices still running at 15 s are dropped and the
-  aggregation goes ahead, as long as two survived.
-- **Sigma comes from the LLM's own interval**, `(log p90 - log p10) / (2 * 1.2816)`, then
-  clamped to `[0.2, 0.5]`. It is deliberately not trusted per item: the pricing rule no longer
-  reads it for the charge.
-- **Only one keyword flag is a hard cap.** `ancillary`, `duplicate` and `preventive` are
-  computed and recorded, but only `no quantity` actually caps `p_covered`. The policy and the
-  invoice scope, not a keyword, decide the rest.
-- `last_raw` keeps every voice's own numbers, and `run.py` writes them into the run log as
-  `assessment_raw`, so a later replay can reconstruct what each voice actually said.
+- **Ranges, not medians, in the price table.** Voices that see a median column anchor on it and
+  repeat each other's mistake. Over games 1 to 17, when all three Gemini voices agreed within
+  5% the median error was *larger* than when they disagreed.
+- **Luna is a blind fourth voice, not a verifier.** It sees neither the price table nor the
+  other voices. A verifier anchors on the answer it is shown, and two round trips break the
+  latency budget.
+- **The deadline is a design element.** Voices still running at 15 s are dropped and the
+  aggregation goes ahead on two. Game 24 completed on three.
+- **Sigma is the LLM's own interval**, `(log p90 - log p10) / (2 * 1.2816)` clamped to
+  `[0.2, 0.5]`, and is not trusted per item: the charge rule no longer reads it.
+- **Only `no quantity` is a hard cap.** `ancillary`, `duplicate` and `preventive` are recorded
+  but decide nothing; the policy and the invoice scope do.
 
-### The lessons channel
-
-```mermaid
-flowchart LR
-    G[("out/games.jsonl")] --> L["lessons(exclude_game)"]
-    L --> R1["t_lo > 0 and kind=goods<br/>-> 'covered'"]
-    L --> R2["t_lo > 0 and t_hi<br/>-> 'covered, expert value between X and Y'"]
-    L --> R3["t_lo > 0 only<br/>-> 'covered, expert value at least X'"]
-    L --> R4["any fraud verdict<br/>-> 'not paid', plus the rejected amount"]
-    R1 --> B["last 40 lines into the prompt"]
-    R2 --> B
-    R3 --> B
-    R4 --> B
-```
-
-Goods deliberately get no value bounds: goods values are item specific, and the first version
+`recall.block` attaches the same expert's earlier verdicts on this line; `lessons` appends the
+last 40 verdict lines from other games. Goods get no value bounds, because the first version
 anchored one game's TV on another game's TV bounds.
 
 ---
 
-## 7. Step 4: calibration
+## 6. Calibration
 
-Calibration measures the RMS error of the current prompt's unshifted medians in log space.
-It does not move the median.
+`calibrate.py` measures the RMS error of the current prompt's unshifted medians in log space.
+It does not move the median. The residual per reviewed item is `log(t / median)` at the
+midpoint of the observed bracket, dropping observations that carry no price signal: a stated
+value, no median, a policy cap below the median, or a coverage error rather than a price error
+(`t_lo = 0` with a keyword flag, or `t_hi <= 50`). The rms of what survives is `spread`, which
+is both the input to the limit rule and the floor under each estimate's sigma
+(`sigma = max(sigma, min(spread, 0.5))`). The same pass normalises the LLM's free-text trade to
+the bucket vocabulary.
 
-```mermaid
-flowchart TD
-    G[("out/games.jsonl<br/>per item: median, t_lo, t_hi, kind, trade, unit")] --> RES
-    RES["residual = log(t / median),<br/>midpoint of the observed bracket"] --> FILT{"drop the observation?"}
-    FILT -->|"stated_value, no median,<br/>or a policy cap below the median"| DROP["dropped"]
-    FILT -->|"t_lo = 0 and keyword flag or t_hi <= 50<br/>(a coverage error, not a price error)"| DROP
-    FILT -->|otherwise| SP["spread = rms of residuals"]
-    SP --> C["Calibration"]
-
-    C --> APP["Calibration.apply per Estimate"]
-    APP --> S3["sigma = max(sigma, min(spread, 0.5))"]
-    APP --> S4["trade normalised to the bucket vocabulary"]
-    S3 --> OUT
-    S4 --> OUT
-```
-
-- Only reviews carrying the current `ASSESSMENT_VERSION` contribute to live calibration.
-- `assessment_version=None` selects all versions for historical backtests.
-- A stated value keeps its own sigma because it is a direct statement about `t`.
-- `infer_trade` normalises the LLM's free-text trade against `KNOWN_TRADES`, falling back to
-  regex over the description.
-- `spread` is the input to the limit rule (§8) and the floor for each estimate's sigma.
+Only reviews carrying the current `ASSESSMENT_VERSION` contribute to live calibration; passing
+`None` selects all versions, for historical backtests. A stated value keeps its own sigma,
+because it is a direct statement about `t`.
 
 ---
 
-## 8. Step 5: pricing
+## 7. Pricing
 
 Two independent decisions from the same belief. No optimisation at runtime: every branch is a
-constant that was chosen by `backtest.py` against settled games.
+constant chosen by `backtest.py` against settled games.
 
 ```mermaid
 flowchart TD
@@ -370,15 +281,10 @@ flowchart TD
 ```
 
 The `max(b, own charge)` clamp binds on every covered item now that the charge is the median
-itself, so `b` lands at the median rather than 0.91 of it. That is deliberate: rejecting a
-charge we would have sent ourselves was never defensible, and it is worth 1,458 EUR of cost
-over the reviewed games. It is also the coupling that the core report criticises, because a
-high issuer estimate mechanically raises reviewer exposure.
-
-`guard_limits` reapplies the 3,000 EUR tail invariant *after* any plugin, so an optional
-post-processor cannot widen the tail.
-
-### The pricing constants, and where each came from
+itself, so `b` lands at the median rather than 0.91 of it. Rejecting a charge we would have
+sent ourselves was never defensible, and it is worth 1,458 EUR over the reviewed games. It is
+also a real coupling: a high issuer estimate mechanically raises reviewer exposure.
+`guard_limits` reapplies the 3,000 EUR tail invariant *after* any plugin.
 
 | Constant | Value | Chosen by |
 | --- | --- | --- |
@@ -394,108 +300,63 @@ post-processor cannot widen the tail.
 
 ---
 
-## 9. Step 6: plugins
+## 8. Plugins
 
-The production rule is the baseline. A plugin may only produce an alternative, and only for
-`b`.
+The production rule is the baseline; a plugin may only offer an alternative `b`. The one that
+exists, `adaptive-review`, acts when wrongful-rejection penalties dominate wrongly accepted
+fraud by at least 500 EUR: the full response needs two consecutive such games plus a signal in
+the item's own trade and lifts `b` by `sqrt(penalty / wrong)` capped at 2.5x, while a 3% scout
+capped at +50 EUR may act after one. Both touch only items with `200 <= b <= 500` and
+`p_covered > 2/3`, and fade by `3 * p_covered - 2`.
 
-```mermaid
-flowchart TD
-    B["baseline Submissions from pricing.decide"] --> EN{"C2F_PLUGINS contains adaptive-review?"}
-    EN -->|no| G
-    EN -->|yes| H["reviewer_feedback.load_history"]
-    H --> FIT["fit: look at the latest reviewed game"]
-    FIT --> Q1{"penalty + wrong_accept >= 500?"}
-    Q1 -->|no| NOP["uplift 1.0, reason loss_below_gate"]
-    Q1 -->|yes| Q2{"penalty > wrong accepts?"}
-    Q2 -->|no| NOP2["uplift 1.0, reason fraud_risk_dominates"]
-    Q2 -->|yes| Q3{"2 consecutive such games?"}
-    Q3 -->|no| NOP3["uplift 1.0, reason awaiting_confirmation"]
-    Q3 -->|yes| UP["uplift = sqrt(penalty / wrong), capped at 2.5x"]
-    UP --> APPLY
-    NOP --> SCOUT
-    NOP2 --> SCOUT
-    NOP3 --> SCOUT
-    SCOUT{"scout: one rejection-dominated game,<br/>penalty/wrong >= 1.2"} -->|yes| APPLY
-    SCOUT -->|no| G
-    APPLY["per item: only if 200 <= b <= 500 and p_covered > 2/3.<br/>full response needs the item's own trade to signal;<br/>otherwise scout +3%, max +50 EUR.<br/>uplift faded by 3*p_covered - 2"] --> G
-    G["pricing.guard_limits, always"] --> OUT["final Submissions + report into out/runs.jsonl"]
-```
-
-Every activation and every no-op reason is written to the run log under `plugins`. If the
-controller raises, the submission is left exactly as it stood and the exception type is
-recorded under `plugins.errors`.
+`guard_limits` runs after it, always. Every activation and no-op reason lands in the run log
+under `plugins`; if the controller raises, the submission stands untouched and the exception
+type is recorded under `plugins.errors`.
 
 ---
 
-## 10. Step 7: submit and containment
+## 9. Submit and containment
 
-```mermaid
-flowchart TD
-    IT["extracted LineItems"] --> PROV["provisional_submission: 250 / 0 per item"]
-    PROV --> RC{"receipt already on disk?"}
-    RC -->|yes| SKIP["skip, a real submission already stands"]
-    RC -->|no| PUT1["PUT /api/games/{id}/submissions"]
-    PUT1 --> WIN["pipeline continues"]
-    WIN --> SUBS["final Submissions"]
-    SUBS --> J["out/case_NN/submission.json"]
-    SUBS --> PUT2["PUT, up to 3 attempts, backoff on 429 and 5xx"]
-    PUT2 --> ACK{"acknowledged positions == submitted positions?"}
-    ACK -->|no| RETRY["treated as a failure, retried"]
-    ACK -->|yes| REC["out/case_NN/submission-receipt.json"]
-    REC --> LOG["out/runs.jsonl record"]
-    REC --> ITEMSTORE["eval_ingest.record_submission -> state/eval/items.csv"]
-    H(["Human"]) -->|"run.py override id pos a b"| J
-    J -->|"resubmit all items, last write wins"| PUT2
-```
+`provisional_submission` PUTs 250/0 per item as soon as the invoice is parsed, unless a receipt
+is already on disk. The final submission is written to `out/case_NN/submission.json`, then PUT
+with up to 3 attempts and backoff on 429 and 5xx. `run.py override id pos a b` rewrites that
+file and resubmits every item; last write wins.
 
-Containment properties:
+Three containment properties:
 
-1. The provisional bid means the worst case is the difference between 250/0 and the priced
-   submission, not zero.
-2. Charging is free upside for the issuer, so the provisional charge is positive; the
-   provisional limit is 0, because with no belief at all rejecting everything is the cheaper
-   blind policy (633,025 EUR against 902,508 for accepting everything over reviewed games).
-3. The acknowledgement is checked position by position. A partial write is a failure, not a
+1. The provisional bid caps the worst case at the difference between 250/0 and the priced
+   submission. Its charge is positive because charging is free upside; its limit is 0, because
+   with no belief at all rejecting everything is the cheaper blind policy (633,025 EUR against
+   902,508 for accepting everything, over reviewed games).
+2. The acknowledgement is checked position by position. A partial write is a failure, not a
    silent loss.
-4. `eval_ingest.record_submission` is wrapped in a bare `except`: the submission already
+3. `eval_ingest.record_submission` is wrapped in a bare `except`: the submission already
    succeeded and must never be undone by bookkeeping.
 
 ---
 
-## 11. Step 8: review, the settlement reconstruction
+## 10. Review, the settlement reconstruction
 
 `t` is never exposed. Everything the system learns comes from inverting the transaction feed.
+`review.py` groups every row by issuer and line item and reads a verdict off each charge: no
+rejected row means the team charged nothing; rejected with `amount > 0` means the reviewer paid
+1.5a anyway, so `t >= a`; rejected with `amount = 0` means `t < a`. Across all teams that
+brackets the truth, `t_lo` the largest fair charge and `t_hi` the smallest fraud charge. Teams
+that submit nothing reject everything, which is why every nonzero charge has a rejected row to
+read.
 
-```mermaid
-flowchart TD
-    TX["GET /leaderboard/api/transactions for game and team"] --> PER["group rows by issuer and line item"]
-    PER --> V{"verdict per charge"}
-    V -->|"no rejected row"| ZERO["zero: the team charged nothing"]
-    V -->|"rejected and amount > 0"| FAIR["fair: t >= a<br/>the reviewer paid 1.5a anyway"]
-    V -->|"rejected and amount = 0"| FRAUD["fraud: t < a"]
-    FAIR --> LO["t_lo = max fair charge by anyone"]
-    FRAUD --> HI["t_hi = min fraud charge by anyone"]
-    LO --> ITEM
-    HI --> ITEM
-    OWN["our own a and b from out/runs.jsonl<br/>authoritative: transaction amounts are capped payouts"] --> ITEM
-    EST["our priced Estimate for that item<br/>median, sigma, p_covered, kind, trade, stated_value"] --> ITEM
-    INC["every opponent charge into us,<br/>with verdict and whether we accepted"] --> ITEM
-    ITEM["per-item record"] --> PEN["penalty_cost = 0.5a on fair charges we rejected"]
-    ITEM --> WRO["wrong_accept_cost = a on fraud charges we accepted"]
-    ITEM --> OUTG[("append to out/games.jsonl")]
-    STAND["standings + performance"] --> OUTG
-```
+Each record joins those bounds to our own `a` and `b` from `out/runs.jsonl` (transaction
+amounts are capped payouts, so the run log is authoritative), the **calibrated** estimate that
+produced the submission, and every opponent charge into us. From that come `penalty_cost`
+(0.5a on fair charges we rejected) and `wrong_accept_cost` (a on fraud charges we accepted).
 
-Why every charge gets a verdict: teams that submit nothing have `b = 0` and reject
-everything, so every nonzero charge has at least one rejected row to read.
-
-The record persists the **calibrated** estimate that produced the submission, not the raw one,
-so later replay does not apply today's calibration to yesterday's output.
+`state/eval/items.csv` is the other half: one row per game and position with our `a`, `b` and
+the features behind them, written at submit time and tracked in git because a teammate's clone
+cannot rebuild it from the API.
 
 ---
 
-## 12. The three learning loops
+## 11. The three learning loops
 
 ```mermaid
 flowchart LR
@@ -511,86 +372,32 @@ flowchart LR
     SUB --> G
 ```
 
-Two of the three loops close automatically inside the play loop. The third, the field model,
-deliberately does not: it feeds the offline harness, and a human moves the constant.
-
-An earlier fourth loop, `fit.py`'s `Opponents` model, was **removed from production**
-(decision 27) and then deleted outright. The fit was censored: it skipped exactly the
-rejected fraud charges needed to learn the low tail, and estimated a charge bias of -0.86
-where the uncensored mean over all 322 incoming charges is +0.07. Note that `play()` still
-prints "opponent fit enabled" when `C2F_TEAM` is set; that variable now gates the review
-loop, not any fit.
+Two close automatically inside the play loop. The third, the field model, deliberately does
+not: it feeds the offline harness and a human moves the constant. A fourth, `fit.py`'s
+`Opponents` model, was removed in decision 27 and deleted; its fit was censored, skipping
+exactly the rejected fraud charges needed to learn the low tail.
 
 ---
 
-## 13. Offline harnesses
+## 12. Offline harnesses
 
-Four harnesses, plus the between-games digest. Every one of them settles through
-`accept.Field`, so a sweep and a digest can never disagree about what the field pays for a
-charge above `t`.
+Four harnesses, plus the between-games digest. Each answers one question, and every one settles
+through `accept.Field`, so a sweep and a digest can never disagree about what the field pays
+for a charge above `t`.
 
-```mermaid
-flowchart TB
-    G[("out/games.jsonl")]
-    G --> BAC["backtest.py<br/>question: which PRICING CONSTANT?"]
-    ACC["accept.py<br/>field model, fitted leave-one-out"] --> BAC
-    BAC --> BACO["income / cost / net,<br/>walk forward per game"]
-    G --> SWE["price_sweep.py<br/>question: which PRICE SELECTION RULE?"]
-    ACC --> SWE
-    SWE --> SWEO["settled money next to the slope<br/>of log a on log t"]
-    G --> BEN["bench.py<br/>question: which ASSESSMENT PROMPT?"]
-    BEN --> BENO["accuracy vs t_lo, and money<br/>under the shipped pricing rule"]
-    G --> SCO["scoreboard.py<br/>question: what did our LIMIT cost?"]
-    SCO --> SCOO["submitted b vs today's rule vs<br/>best retuning vs perfect hindsight b"]
-```
+| Harness | Question | Honest by construction because |
+| --- | --- | --- |
+| `backtest.py` | which pricing constant? | Bounds use the other teams only, so a policy cannot move its own yardstick. Calibration and field model are refitted excluding the scored game. An item nobody ever charged above is closed at `t_hi = 1.61 * t_lo` rather than credited half the income at any charge. |
+| `price_sweep.py` | which price-selection rule? | Settles candidates exactly as `backtest.py` settles the shipped policy, and prints the estimator slope beside the money so a candidate cannot win on one and hide the other. |
+| `bench.py` | which assessment prompt? | A variant sees only games strictly older than the one it prices, the cut the live path sees. Calibration is blanked, which is what its first live run would face. |
+| `scoreboard.py` | what did our limit cost? | Replays `pricing.limit` itself with the knobs opened, not a copy, so the branch order and the own-charge clamp are the ones production ran. |
 
-### What each protects against
-
-| Harness | Honest by construction because |
-| --- | --- |
-| `backtest.py` | Bounds use the other teams only, so a policy cannot move its own yardstick. Calibration and field model are refitted excluding the scored game. An item nobody ever charged above is closed at `t_hi = 1.61 * t_lo` rather than credited half the income at any charge. |
-| `price_sweep.py` | Settles candidates exactly as `backtest.py` settles the shipped policy: walk-forward, brackets from the other teams, `r(a)` fitted on the other games. Prints the estimator slope beside the money so a candidate cannot win on one and hide the other. |
-| `bench.py` | A prompt variant sees only games strictly older than the one it prices, the same cut the live path sees. Calibration is blanked, because a candidate prompt has no played outcomes yet, which is also what its first live run would face. |
-| `scoreboard.py` | Replays `pricing.limit` itself with the knobs opened, not a copy, so the valuables branch, the branch order and the own-charge clamp are the ones production ran. Savings are measured against the replay, never against the submitted `b`. |
-
-All four exist for the same reason the rest was deleted: they settle against what the field
-actually did, so every game makes them sharper. The deleted harnesses either scored against a
-synthetic field or gated research policies that never passed their own promotion gate. Their
-results are in `docs/experiments.md`.
-
-The pitch dashboard (`web.py`, `web/`) is not a harness and nothing on the clock reads it. It
-is documented in the README.
+All four settle against what the field actually did, so every game makes them sharper. The
+harnesses deleted in #34 scored against a synthetic field instead.
 
 ---
 
-## 14. The tracked item record
-
-What survives of the evaluation pipeline is one tracked CSV written at submit time.
-
-```mermaid
-flowchart LR
-    SUB["a real, non-dry submission"] --> REC["eval_ingest.record_submission"]
-    REC --> IS[("state/eval/items.csv<br/>one row per game and position:<br/>bucket_id, our_a, our_b, features")]
-    REV["review.py record"] --> SUMM["eval_ingest.summarize_pricing<br/>per item: was our a too high, was our b too low"]
-```
-
-`state/eval/` is tracked in git, unlike `out/`. The item record is written on the machine
-that played, and a teammate's clone cannot reconstruct it from the API, so it travels with
-the repo. `features["median"]` in particular is the per-item heuristic any later analysis
-would measure the field against, so an item recorded without it carries no signal.
-
-`summarize_pricing` consumes `review.py`'s already-validated per-item record rather than
-re-deriving verdicts: telling a wrongly accepted fraud charge from a correctly accepted fair
-one needs every other team's transactions, not just our own team-scoped rows.
-
-The bucket estimator that used to sit on top of this, folding a scale-free
-`log(field amount / our median)` correction per trade, was deleted by #34. It never fed a
-live decision, and its own docstring said nothing should be trained on it until that
-fair-versus-fraud ambiguity was resolved.
-
----
-
-## 15. State and data layout
+## 13. State and data layout
 
 | Path | Tracked | Written by | Read by |
 | --- | --- | --- | --- |
@@ -603,84 +410,52 @@ fair-versus-fraud ambiguity was resolved.
 | `state/eval/items.csv` | yes | `eval_ingest.record_submission` | later analysis |
 | `cases/` | no | shared organiser folder | `case.py` |
 
-The committed snapshots are the fallback so a fresh clone can run every harness. Live,
-`out/` is the authority. The snapshot currently holds 27 games and 320 items.
+The committed snapshots let a fresh clone run every harness; live, `out/` is the authority.
+The snapshot holds 27 games and 320 items.
 
 ---
 
-## 16. Configuration surface
+## 14. Configuration surface
 
 | Variable | Read by | Effect |
 | --- | --- | --- |
 | `TEAM_API_KEY` | `api.py`, `eval_client.py` | Game API auth. Required to play. |
 | `GEMINI_API_KEY` | `llm.py` | Gemini client. Required to assess. |
 | `OPENAI_KEY` | `llm.py` | Luna voice and the Gemini fallback. |
-| `C2F_TEAM` | `run.py`, `review.py` | Enables the between-games review loop. Without it nothing learns. |
+| `C2F_TEAM` | `run.py`, `review.py`, `web.py` | Enables the between-games review loop. Without it nothing learns. |
 | `C2F_MODEL` | `llm.py` | Default Gemini model, `gemini-3.7-flash`. |
 | `C2F_FALLBACK_MODEL` | `llm.py` | Fallback model, `gpt-5.6-luna`. |
 | `C2F_PLUGINS` | `plugins.py` | Comma-separated opt-in post-processors. Only `adaptive-review` exists. |
 | `EVAL_AUTH_MODE` | `eval_client.py` | `none` or `api_key` for the undocumented transactions endpoint. |
 | `NO_COLOR` | `ui.py` | Disables ANSI colour, as does a non-TTY stdout. |
 
-Every variable in that table is read somewhere in `c2f/`. `C2F_PRICING` and
-`C2F_OPPONENT_MODEL` appear in older docs; the policies they selected have been deleted.
-
 ---
 
-## 17. Sharp edges
-
-Structural facts that surprise people reading the code for the first time.
+## 15. Sharp edges
 
 1. **The game log resolves per call, never at import.** `c2f/paths.py` exists for this: the
-   play loop runs for hours and `review_finished()` creates `out/games.jsonl` partway through
-   a session that started without it. Resolving at import used to pin every reader to the
-   committed `data/` snapshot for the whole session (decision 53).
-2. **`llm.calls` is a global list.** `run_case` drains it at the start and end, but with
-   parallel voices, per-run call attribution mixes. Wall-clock seconds are measured outside
-   and are correct; call counts in some historical records are inflated.
-3. **The coverage gate is read before the stated value.** Deliberate, and pinned by a test. A
+   play loop runs for hours and `review_finished()` creates `out/games.jsonl` partway through a
+   session that started without it. Resolving at import pinned every reader to the committed
+   `data/` snapshot for the whole session (decision 53).
+2. **`llm.calls` is a global list.** With parallel voices, per-run call attribution mixes.
+   Wall-clock seconds are measured outside and are correct; some historical call counts are not.
+3. **The coverage gate is read before the stated value.** Deliberate and pinned by a test. A
    stated value says what `t` is *given* coverage; below the gate we believe `t = 0` whatever
    the papers say.
-4. **`b` is a per-charge threshold, not a spend cap.** With 16 opponents, several fraud
-   charges below 3,000 EUR can still create far more than 3,000 EUR of loss on one item.
-5. **`eval_client.TEAM` is hardcoded.** Querying with another team name would pull
-   transactions that do not involve us. It is not a parameter and must not become one.
-6. **`play()` prints "opponent fit enabled"** when `C2F_TEAM` is set. That is stale wording:
-   the variable gates the review loop, and the live path fits no opponent model.
-7. **The `assess` deadline can silently reduce the ensemble.** Two surviving voices are enough.
-   Game 24 completed on three.
+4. **`b` is a per-charge threshold, not a spend cap.** With 16 opponents, several fraud charges
+   below 3,000 EUR can still create far more than 3,000 EUR of loss on one item.
+5. **`eval_client.TEAM` is hardcoded.** Querying another team name would pull transactions that
+   do not involve us. It is not a parameter and must not become one.
+6. **`play()` prints "opponent fit enabled"** when `C2F_TEAM` is set. Stale wording: the
+   variable gates the review loop, and the live path fits no opponent model.
 
 ---
 
-## 18. Verification
+## 16. Verification
 
-66 tests across 11 files, all passing. What they actually pin down:
-
-| Area | Files | What is pinned |
-| --- | --- | --- |
-| Pricing rules | `test_pricing.py` | Gate ordering, stated value, valuables branch, the own-charge clamp, the tail guard. |
-| Extraction | `test_invoice.py` | Synthetic and real case 0 PDFs, German numbers, dash quantities, wrapped descriptions. |
-| Pipeline | `test_pipeline.py` | End to end with a mocked LLM, including the provisional bid and position gaps. |
-| Settlement | `test_review.py`, `test_backtest.py` | Verdict reconstruction, bracket handling, the walk-forward settlement. |
-| Calibration | `test_calibrate.py` | Unshifted medians, version isolation, cap and residual filtering. |
-| Item record | `test_eval_client.py`, `test_eval_ingest.py` | Pagination bounds, schema validation, the tracked item store. |
-| Plugins | `test_plugins.py`, `test_reviewer_feedback.py` | The controller never changes `a`, never creates exposure, and a raising plugin leaves the baseline. |
-| Scoreboard | `test_scoreboard.py` | The digest reproduces `review.py`'s own cost totals. |
-| API | `test_api.py` | Payload shape and the acknowledgement check. |
-
-The regression test in `test_backtest.py` only fires when an alternative constant gains at
-least 5,000 EUR, matching the materiality standard in decision 55, so a shallow moving argmax
-does not churn a live constant.
-
----
-
-## 19. Where to go next
-
-- Index of every document: `docs/README.md`
-- Measured outcomes of every experiment: `docs/experiments.md`
-- Why each decision was taken: `docs/decisions.md`
-- Game-by-game narrative: `docs/evaluation.md`, then the round-by-round analyses in `docs/reports/`
-- Derivations: `docs/math.md`
-
-`docs/bench.md`, `docs/predictions.md` and `docs/strategy-backtest.md` were deleted with the
-tooling they described; their results live on in `docs/experiments.md`.
+103 tests across 15 files pin the pricing branches and their order, extraction against real
+case PDFs, the pipeline end to end with a mocked LLM, verdict reconstruction and the
+walk-forward settlement, calibration's version isolation and residual filtering, the item
+store, the API acknowledgement check, and that a plugin never changes `a` and never survives
+raising. The regression test in `test_backtest.py` fires only when an alternative constant
+gains at least 5,000 EUR, so a shallow moving argmax cannot churn a live constant.
