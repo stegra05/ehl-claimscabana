@@ -1,0 +1,185 @@
+Explain to me executive brief style: What matters to me. Can we ship this? Not recommended? "overfitted" to how the last few rounds go?
+
+---
+
+Analyze whether we might be better off than the leader since game 54 on average; consider 3x points since rounds 81. If we outperform them since them, no need to take risks.
+
+---
+
+rule was added after the fact
+
+---
+
+Spawn two subagents that verify your claims and run broader analysis.
+
+---
+
+we want to be cautious about this. The winning team is also getting decided by pitch, we might focus on this and avoid risky things now. The idea needs to be convincing
+
+---
+
+<task-notification>
+<task-id>a035fa225250f7804</task-id>
+<tool-use-id>toolu_01VkGucShdt6SYQkey16czJp</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-stef-Dev-ehl-hackathon/6f2cff39-dc42-4b62-baaa-28f30ab0ea4a/tasks/a035fa225250f7804.output</output-file>
+<status>failed</status>
+<summary>Agent "Verify analysis claims" failed: Agent terminated early due to an API error: API Error: Connection lost mid-response. The response above may be incomplete.</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>I'll start by understanding the data layout and the rules, then derive each claim independently.</result>
+</task-notification>
+
+---
+
+we can restart withiout endangering the play loop. still need your recommendation
+
+---
+
+ship it, open pr, then merge. Tell me when i can restart the agent
+
+---
+
+<task-notification>
+<task-id>a877de07fc3358a35</task-id>
+<tool-use-id>toolu_01KPzk66cKQxT1LsYFPmapCP</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-stef-Dev-ehl-hackathon/6f2cff39-dc42-4b62-baaa-28f30ab0ea4a/tasks/a877de07fc3358a35.output</output-file>
+<status>completed</status>
+<summary>Agent "Find missed strategic levers" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>I have what I need. Here is the report.
+
+## Setup: what the data actually says right now (verified, game 84 just landed)
+
+**The 3x is live and exactly linear.** I settled every game from the item log and compared to the leaderboard cumulative. My reconstruction reproduces income to 3 decimals for error404/eyay/Bin busy/Teamers through game 81. From game 82 on, the ratio of leaderboard delta to settled delta is **3.000–3.011 on income and 3.000–3.018 on cost**, for every team. It is a pure scaling of both sides. Scripts in `/private/tmp/claude-501/-Users-stef-Dev-ehl-hackathon/6f2cff39-dc42-4b62-baaa-28f30ab0ea4a/scratchpad/`.
+
+Standings after game 84: error404 438,266 / **Codacabana 373,449** / eyay 351,016. Deficit 64,817, lead over eyay 22,433. Game 84 alone moved us +53,634 and them +17,539.
+
+---
+
+## ACT NOW
+
+### 1. The key poll has no retry, and it already cost us a whole game. (highest value per line of code)
+
+`c2f/run.py:wait_for_key` catches **only** `requests.HTTPError` with status 403. Any `ConnectionError`, `Timeout`, or non-403 status propagates out of `run_case`, and `play()` logs the failure and moves to the next game — with 55 seconds still on the clock.
+
+That is exactly what happened at game 78: `ConnectionError(NameResolutionError)` on `/api/games/78/key` at 05:12:13, i.e. ~7 s before the release. The manual re-run at 05:13:22 was **62 seconds** after the start and got 403. Only the provisional 250/0 stood on all 22 items.
+
+- Measured cost of game 78: actual net **-4,913**, the pipeline's computed submission would have settled **+4,303** → **-9,217 at 1x, -27,651 at 3x**. (Cost side exact; income side via `accept.Field`. Notably the provisional's `b=0` *saved* money; the whole loss is income.)
+- Historical rate: **2 total-submission failures in 84 games (games 11 and 78) = 2.4%**. Game 11 cost 36,017.
+- Expected loss over the remaining 16 games at 3x: **~25,800**. A single failure on an average case costs 27,651; on a game-11-sized case, 108,051.
+- Contrast: `api.submit` already retries 3x on ConnectionError/Timeout/5xx/429. Only the key fetch does not.
+
+Fix: broaden the `except` in `wait_for_key` to `requests.RequestException` (keep polling until the 45 s deadline), and optionally retry `run_case` once inside `play()` if the game window has not closed. Confidence: **high** — the failure is in the log, the mechanism is in the code.
+
+### 2. A second submitter process is racing the live loop and has corrupted `submission.json` on three games
+
+Run log shows a successful run, then a 403 error record 2.4–8.5 minutes later, for games **78, 81, 82, 83** (the error record's key shape — `error/game_id/llm_calls/time` — is `play()`'s exception handler, not `override`). It re-runs the case, produces an *independent* assessment, rewrites `out/case_NN/submission.json`, then 403s.
+
+Verified damage:
+
+| case | items | differ from what was acknowledged |
+|---|---|---|
+| 81 | 4 | 2 (pos 1: 11.00 on disk vs 11.49 submitted; pos 3: 118.32 vs 140.00) |
+| 82 | 32 | **17** (pos 9: 200.00 on disk vs 100.00 submitted, etc.) |
+| 83 | 7 | 1 |
+
+`c2f.run override` reads `submission.json` and resubmits **every** item from it. An override on game 82 would have silently replaced 17 correct prices. `out/games.jsonl` is clean (review takes our `a`/`b` from the runs log, and the failed records have no `priced` key), so no prior analysis is contaminated.
+
+Also: it doubles LLM spend, and if it ever lands inside the 60 s window it overwrites the primary submission. Action: find and kill it, or confirm it is intentional. Zero code change.
+
+### 3. Do not buy variance. The mean is worth ~4x more per unit of effort.
+
+Because the 3x scales both sides, nothing in the payoff table changes. I checked the pipeline for anything nonlinear in game size and found **nothing**: `calibrate` works in log space; `accept.fit` in charge space; `reviewer_feedback`'s `MIN_REVIEW_LOSS=500` gate reads `penalty_cost`/`wrong_accept_cost`, which `review.py` computes as `0.5 * a` in charge space, not from the (now-tripled) leaderboard `amount`. The one real artefact is cosmetic: `scoreboard.cost_digest` reads the leaderboard `amount`, so its per-game table is 3x inflated from game 82 on and is not comparable across the boundary.
+
+The interesting second-order question is the race, and the answer is negative for gambling:
+
+- Differential (us − error404) per 1x game, games 54–81: mean **-2,519**, sd **25,931**. Over the last 12 (70–81): mean **+8,462**, sd 12,356, t = 2.17.
+- sd of the remaining 16 games at 3x: **3 × 25,931 × √16 = 311,175**. The 64,817 deficit is only **0.21 sd** of what is still to be played.
+- P(finish above error404): **41.7%** at zero edge, 27.5% at the 54–81 mean, 86.4% at the 70–81 mean.
+- **Doubling the variance moves P(rank 1) from 41.7% to only 45.9%** (tripling it: 47.2% — it asymptotes at 50%). Meanwhile a mean cost of just 1,000 per 1x game gives back everything: 2x variance with -1,000/game is 42.8%, barely above doing nothing.
+- Equivalently: **+1,350 of expected net per 1x game makes rank 1 an even-money bet.** The disagreement-escalation rule the other analyst measured (+1,327 to +1,402/game) is almost exactly that number. Shipping it beats any variance play available.
+- Rank 2 is not free either: sd of the per-game differential vs eyay at 3x is **67,287**, three times our current 22,433 lead. P(eyay overtakes) is 13.8% at our 54–81 mean, 46.7% at zero mean. One bad 3x game decides it.
+
+Conclusion: protect the configuration, ship only measured-positive mean improvements, and treat any operational blowup as costing three times its face value against a 22k cushion.
+
+### 4. The 1-of-4 coverage band is misread, and flipping it is nearly free on the cost side
+
+Among items we called uncovered, `p_covered` is not monotone in truth:
+
+| our p_covered | n | truly covered (field paid someone) |
+|---|---:|---:|
+| 0.00–0.01 (0 of 4 voices) | 147 | **13%** |
+| 0.15–0.30 (1 of 4) | 31 | **65%** |
+| 0.50–0.75 (2 of 4) | 10 | 30% |
+| 0.95–1.01 (4 of 4) | 307 | 90% |
+
+Treating the 1-of-4 band as covered (charge 1.00× median instead of 0.75×, and `b` = median instead of 0) over games 40–100: cost side **+647** (exact, no model — effectively flat), income side **+12,009** (modelled), **net +11,362** over 45 games = **+252 per 1x game ≈ +12,100 over the rest**. Positive in three of four windows (20–39 +6,482, 40–53 -466, 54–69 +5,300, 70–100 +6,528). The 2-of-4 band goes the other way (-413, only 3 of 10 covered), so the gate at 0.5 is admitting a band that is 70% uncovered.
+
+Modest, low-risk, and narrower (hence less variance) than the "max p_covered" variant prior work measured. Config-level change. Confidence: **medium** — n = 31, and the income half is modelled.
+
+---
+
+## INTERESTING, BUT DO NOT ACT
+
+### 5. Teamers and Bin busy: no copyable edge. We beat both on both sides.
+
+Settled from item rows, games 70–80 (all 1x, clean of the multiplier):
+
+| team | income | accepted cost | penalty cost | net/game |
+|---|---:|---:|---:|---:|
+| **Codacabana** | 467,946 | 171,555 | 112,802 | **16,690** |
+| Bin busy | 438,697 | 111,416 | 201,581 | 11,427 |
+| error404 ai | 443,840 | 73,265 | 271,572 | 9,000 |
+| AsianSuperNerds | 376,968 | 175,011 | 157,127 | 4,075 |
+| Teamers | 363,585 | 72,116 | 262,292 | 2,918 |
+| eyay | 372,152 | 84,670 | 272,741 | 1,340 |
+
+We have the highest income and the lowest total cost in the field. Bin busy and Teamers both run a much tighter `b` (accepted cost 111k/72k vs our 172k) and pay for it in penalties (202k/262k vs our 113k). Teamers charge on only **64%** of items (we charge on 98%, the highest in the field, and 0 of 334 submitted items since game 54 carried charge 0 — that lever is already maxed). Over games 70–83 the per-item income gap versus error404 is **-29,149 in our favour**; we out-earn them on 113 items and lose 74.
+
+### 6. `b` is now our single biggest edge over the leader — do not touch it
+
+Exact, no model, every incoming charge carries a proven verdict. Games 70–84, 2,017 incoming charges:
+
+| rule | cost | vs what we submitted |
+|---|---:|---:|
+| **our b as submitted** | **368,578** | 0 |
+| reject everything | 438,117 | +69,539 |
+| accept everything | 491,756 | +123,178 |
+| perfect per-item b (unreachable bound) | 292,078 | -76,500 |
+
+The value of the `b` rule has **flipped sign** over the tournament: reject-all beat it by 38,732 in games 20–39 and now loses to it by 69,539 in games 70–84 (≈ **6,000 per 1x game**, ≈ 18,000 per 3x game). The reason is visible in the conditional fair rate: in games 70–83, incoming charges at 0.8–1.0× our median are **80% fair** (was 65% in games 20–53). The optimal cut sits exactly at 1.0× our median, which is where the `own_charge` clamp already puts it. `b = k·a` for k ∈ {1, 1.25, 1.5, 2, 3} all cost 26k–154k more. error404's penalty cost is 271,572 against our 112,802 over games 70–80 — their tight `b` is why we are ahead of them now. Any tightening throws that away.
+
+### 7. The payment cap floor is 2,000 and the field bids exactly that — but capping is not safely actionable
+
+`paid_per_acceptance &lt; a` on exactly three of our 650 charges, all at **paid = 2,000**: g28/7 (a=7,313), g29/2 (a=5,909), g67/1 (a=9,400) — all boiler renewals with t = 0. So `c = max(4t, 2000)`. In those same items, **12 of 16 teams in g29 and 9 of 13 in g67 charged exactly 2,000** — a large part of the field knows the floor and bids it.
+
+Our realized loss from over-shooting it is only **~8,200 total**. And the rule is not dominant: on the 1-of-4 band, 65% of the items we call uncovered are truly covered, and capping the biggest lines at 2,000 would have destroyed the ones that pay (g44/1 charged 9,361 fair = 149,776 of income). Not worth code in the remaining hours. Worth knowing for the write-up.
+
+### 8. The field is tightening — discount any uncovered-charge result measured on games 55–75
+
+Share of the 16 reviewers who pay a fraud charge, by decade of games: 0.234 / 0.199 / 0.242 / 0.220 / 0.268 / **0.289** / 0.206 / **0.175** / 0.202. The peak generosity was games 50–59; the field we now face pays roughly **35% less** on a fraud bet. Anything whose gain comes from the fraud side (the `UNCOVERED_CHARGE_MULT` 0.75→1.0 change, measured +21,488 on games 55–75) is being extrapolated from a more generous field than the one that remains.
+
+### 9. Coverage errors are case-level, confirmed with numbers
+
+Games 40+, 506 items with both a call and a field verdict: accuracy 84%, 39 false negatives (8%), 40 false positives (8%). **10 of 43 cases contain every false negative**, and two cases carry 25 of the 39: game 74 (17 of 31 items) and game 62 (8 of 10). Cost of the false negatives: 27,246 of forgone issuer income plus 51,874 of avoidable 0.5a penalty excess (155,621 of total reviewer cost). Signal: on a false negative, 49% of the time the four voices were unanimous-uncovered, against 92% on a true negative — so voice disagreement on coverage is a real flag, which is what finding 4 exploits.
+
+### 10. Negative results worth recording
+
+- **Ties on `b` cost nothing.** All 7 incoming charges exactly equal to our limit were accepted. Adding an epsilon (`b → 1.01b`) is worth **-577**; going the other way, -1,240. Noise.
+- **Acceptance is a clean threshold in the charge.** 767,711 same-item/same-reviewer ordered pairs, **38 inversions (0.005%)**. But 12.3% of *equal-charge* pairs (442 of 3,583) are decided differently by the same reviewer, which cannot happen under a pure `a &lt;= b` rule. It is 0.5% of all pairs, so it does not move anything, but it does mean `accept.py`'s pay-rate has a small irreducible noise floor.
+- **Timing is not a constraint and never has been.** `seconds_total` over 82 live runs: mean 7.8 s, median 6.9, p90 13.7, max 25.9, and 7.5 s mean since game 60. **Never above 30 s.** There are 45+ unused seconds in every single case window; a second parallel LLM pass on the largest lines is free on the clock, exactly as `docs/gap-to-rank1.md` §7.3 argues.
+- **No structural gap left in case handling.** No truncated submissions, no dropped voices, no missing games apart from 11 and 78. Case sizes range 1–39 items with no trend; the small games (79 = 1 item, 81 = 4) are genuinely small cases, not capture failures. `n_opp` has been 16 in every game.
+
+---
+
+## What I would do with the remaining hours, in order
+
+1. Kill the second submitter process (no code change, no restart).
+2. Broaden the `except` in `wait_for_key` (3 lines) and ship it with the disagreement-escalation rule in the same restart, so the loop is only interrupted once. Time the restart into the middle of a 12.6-minute gap.
+3. Optionally fold in the 1-of-4 coverage band (+12k expected).
+4. Change nothing else. Our recent per-game rate is the best in the field; the deficit is 0.21 sd of what remains, and every remaining lever that adds variance is worth less than the mean it costs.</result>
+<usage><subagent_tokens>242807</subagent_tokens><tool_uses>84</tool_uses><duration_ms>2153138</duration_ms></usage>
+</task-notification>
+
+---
+
+Add the fix, then merge. Tell me when i can restart
