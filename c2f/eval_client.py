@@ -30,7 +30,10 @@ from c2f.api import LEADERBOARD
 
 load_dotenv()
 
-TEAM = "Claimscabana"
+# The name we are registered under on the leaderboard. This is an API key, not a
+# brand: the dashboard shows "Claimscabana", but every team-scoped query and every
+# team_name match upstream has to use the registered name. Do not blanket-rename it.
+TEAM = "Codacabana"
 PAGE_SIZE = 100
 # Bounds the pagination loop: a server that ignored `page` and omitted `total_pages` would
 # otherwise re-serve page 1 forever. 200 pages is 20k rows, far above any real game.
