@@ -1,0 +1,31 @@
+{
+  "cli_version": "0.10.2",
+  "checkpoint_id": "01M0PQHTZTP99S09BVMBFPNHQ2",
+  "strategy": "manual-commit",
+  "branch": "louis/pitch-frontend",
+  "checkpoints_count": 3,
+  "files_touched": [
+    "c2f/assess.py",
+    "c2f/price_sweep.py",
+    "c2f/pricing.py",
+    "c2f/run.py",
+    "docs/architecture.md",
+    "docs/decisions.md",
+    "docs/math.md",
+    "docs/post-54-review.md",
+    "tests/test_backtest.py",
+    "tests/test_pipeline.py",
+    "tests/test_point_estimate.py",
+    "tests/test_pricing.py",
+    "tests/test_wait_for_key.py"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": ""
+    }
+  ]
+}
