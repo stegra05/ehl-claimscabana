@@ -1,0 +1,29 @@
+{
+  "cli_version": "0.10.2",
+  "checkpoint_id": "01M0PS3W561VTY9Y7T9XFK5990",
+  "strategy": "manual-commit",
+  "branch": "steffen/condense-docs",
+  "checkpoints_count": 2,
+  "files_touched": [
+    "README.md",
+    "docs/architecture.md",
+    "docs/math.md",
+    "state/eval/items.csv"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 52,
+    "cache_creation_tokens": 84320,
+    "cache_read_tokens": 5118091,
+    "output_tokens": 50973,
+    "api_call_count": 26
+  }
+}

@@ -1,0 +1,5 @@
+push branch, open pr
+
+---
+
+I merged it. Let's start reworking texts tho; condensing the information, removing unnecessary things. Determine which three .md files will likely be opened first, then work on condensing these intensely. Information loss is good; only keep whats necessary. Everything is opt in for me
