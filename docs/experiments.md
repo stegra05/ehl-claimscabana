@@ -251,7 +251,7 @@ a rule with no ceiling.
 | Luna at reasoning none, lean schema | ~8 s | decision 34 |
 | gemini-3.1-pro, thinking high | 38.5 s | bench.md |
 | Voice deadline in `assess.py` | 15.0 s, then late voices are dropped | code |
-| Budget available | 60 s window, target well under 20 s | AGENTS.md |
+| Budget available | 60 s hard window | AGENTS.md |
 
 ---
 

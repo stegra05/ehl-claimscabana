@@ -1,41 +1,30 @@
-"""Calibrate our price estimates against the t bounds recovered by c2f.review.
+"""Measure price-estimate error from the t bounds recovered by c2f.review.
 
 For every item of a finished game we know our raw median m, a lower bound t_lo on t (the
 highest fair charge anyone made) and an upper bound t_hi (the lowest charge rejected as
 fraud). The residual log(t / m) lies in [log(t_lo / m), log(t_hi / m)]; we take the midpoint
-when both bounds exist, else the one bound we have. The median residual per item kind
-(service or goods) shifts every median of that kind before pricing, in either direction
-(game 4 showed goods priced above t). The median, not the mean: two goods items the field
-settled near zero (games 7 and 8, effectively coverage misses) pulled the mean goods shift
-to -0.26 and that shift then cut a 7000 EUR watch we had already underpriced 5x (game 10).
-A kind with too few observations gets no shift.
+when both bounds exist, else the one bound we have.
 
-Finer than the kind: a shift per trade, and per trade and invoice unit. The unit separates
-flat rates from hourly and metered lines of the same trade, and they err differently: hourly
-lines are priced right (games 1 to 17: residual spread 0.2 around 0), drying flat rates sit
-at +0.55 and valuables at +0.8 while their trade shifts were near 0. Each level shrinks
-towards the level above it (SHRINKAGE_K pseudo-observations).
+Only reviews stamped with c2f.assess.ASSESSMENT_VERSION are used. A prompt change starts a
+new calibration cohort, because a prompt change changes the estimator's error distribution.
 
-The spread of the residuals is how far off our medians actually are. It drives the
+The RMS spread of the residuals is how far off our unshifted medians actually are. It drives the
 acceptance limit (c2f/pricing.limit) and, capped at SIGMA_MAX because the charge grid is
 fragile at wide sigma, floors the estimate's own sigma. Everything comes from
 out/games.jsonl, so it improves with every game.
+
+Median shifts by kind, trade and unit were removed in decision 60 after replaying the current
+retrieval prompt. Trade normalisation remains for submission logs and reviewer feedback.
 """
 
 import json
 import math
 import re
-import statistics
 
-from c2f.assess import SIGMA_MAX, flags
+from c2f.assess import ASSESSMENT_VERSION, SIGMA_MAX, flags
 from c2f.models import Estimate, LineItem
 from c2f.paths import games_path
 from c2f.pricing import DEFAULT_SPREAD
-
-MAX_SHIFT = 0.8
-MIN_ITEMS = 5
-MIN_TRADE_ITEMS = 3
-SHRINKAGE_K = 3.0
 
 TRADE_PATTERNS = [
     (
@@ -92,24 +81,6 @@ KNOWN_TRADES = {
 }
 
 
-UNITS = {
-    "m2": re.compile(r"^(m2|m²|qm|sqm)$"),
-    "h": re.compile(r"^(h|hrs?|std|stunden?|hours?)$"),
-    "psch": re.compile(r"^(psch|pauschal(e)?|flat( rate)?|lump sum)$"),
-    "stk": re.compile(r"^(stk|st|pcs?|pieces?|units?)$"),
-    "day": re.compile(r"^(tag|tage|days?)$"),
-    "m": re.compile(r"^(m|lfm|rm)$"),
-}
-
-
-def unit_class(unit: str) -> str:
-    u = unit.strip().lower()
-    for name, pattern in UNITS.items():
-        if pattern.match(u):
-            return name
-    return u
-
-
 def infer_trade(desc: str = "", trade: str = "") -> str:
     if trade:
         tr = trade.lower()
@@ -124,50 +95,20 @@ def infer_trade(desc: str = "", trade: str = "") -> str:
 
 
 class Calibration:
-    def __init__(
-        self,
-        shifts: dict[str, float] | None = None,
-        trade_shifts: dict[str, float] | None = None,
-        unit_shifts: dict[tuple[str, str], float] | None = None,
-        spread: float = DEFAULT_SPREAD,
-    ) -> None:
-        self.shifts = shifts or {}
-        self.trade_shifts = trade_shifts or {}
-        self.unit_shifts = unit_shifts or {}
+    def __init__(self, spread: float = DEFAULT_SPREAD) -> None:
         self.spread = spread  # measured log error of our medians, the input to pricing.limit
         self.sigma_floor = min(spread, SIGMA_MAX)
 
-    def shift(self, kind: str, trade: str = "", description: str = "", unit: str = "") -> float:
-        tr = infer_trade(description, trade)
-        if tr and (tr, unit_class(unit)) in self.unit_shifts:
-            return self.unit_shifts[tr, unit_class(unit)]
-        if tr and tr in self.trade_shifts:
-            return self.trade_shifts[tr]
-        return self.shifts.get(kind, 0.0)
-
     def apply(self, est: Estimate, item: LineItem | None = None) -> Estimate:
-        """Shift the median, floor sigma and normalise the trade to the bucket name."""
-        desc, unit = (item.description, item.unit) if item else ("", "")
+        """Floor sigma at measured error and normalise the trade to the bucket name."""
+        desc = item.description if item else ""
         trade = infer_trade(desc, est.trade) or est.trade
         if est.stated_value or est.median <= 0:
             return est.model_copy(update={"trade": trade})
-        factor = math.exp(self.shift(est.kind, est.trade, desc, unit))
-        return est.model_copy(
-            update={
-                "median": round(est.median * factor, 2),
-                "sigma": max(est.sigma, self.sigma_floor),
-                "trade": trade,
-            }
-        )
+        return est.model_copy(update={"sigma": max(est.sigma, self.sigma_floor), "trade": trade})
 
     def as_dict(self) -> dict:
-        return {
-            "shifts": {k: round(v, 3) for k, v in self.shifts.items()},
-            "trade_shifts": {k: round(v, 3) for k, v in self.trade_shifts.items()},
-            "unit_shifts": {f"{t}/{u}": round(v, 3) for (t, u), v in self.unit_shifts.items()},
-            "spread": round(self.spread, 3),
-            "sigma_floor": round(self.sigma_floor, 3),
-        }
+        return {"spread": round(self.spread, 3), "sigma_floor": round(self.sigma_floor, 3)}
 
 
 def residual(it: dict) -> float | None:
@@ -179,6 +120,8 @@ def residual(it: dict) -> float | None:
     m = it.get("median")
     if not m or it.get("stated_value"):
         return None
+    if it.get("cap") and m > it["cap"]:
+        return None  # a stated ceiling bound the charge: the field settled the cap, not our median
     lo, hi = it["t_lo"], it["t_hi"]
     # a fraud verdict on an item nobody gets paid for is a coverage error, not a price error
     item = LineItem(position=it["position"], description=it["description"], quantity=1, unit="")
@@ -195,63 +138,35 @@ def residual(it: dict) -> float | None:
 
 def residuals(
     exclude_game: int | None = None,
-) -> tuple[dict[str, list[float]], dict[str, list[float]], dict[tuple[str, str], list[float]]]:
-    """Residuals per kind, trade and trade x unit over every reviewed game but exclude_game."""
-    kind_out: dict[str, list[float]] = {}
-    trade_out: dict[str, list[float]] = {}
-    unit_out: dict[tuple[str, str], list[float]] = {}
+    assessment_version: str | None = ASSESSMENT_VERSION,
+) -> list[float]:
+    """Residuals for one prompt version; None selects all versions for historical replay."""
+    out: list[float] = []
     games = games_path()
     if not games.exists():
-        return kind_out, trade_out, unit_out
+        return out
     for line in games.read_text().splitlines():
         g = json.loads(line)
-        if g["game_id"] == exclude_game:
+        if g["game_id"] == exclude_game or (
+            assessment_version is not None and g.get("assessment_version") != assessment_version
+        ):
             continue
         for it in g["items"]:
             r = residual(it)
             if r is not None:
-                k = it.get("kind") or "service"
-                kind_out.setdefault(k, []).append(r)
-                tr = infer_trade(it.get("description", ""), it.get("trade", ""))
-                if tr:
-                    trade_out.setdefault(tr, []).append(r)
-                    unit_out.setdefault((tr, unit_class(it.get("unit") or "")), []).append(r)
-    return kind_out, trade_out, unit_out
+                out.append(r)
+    return out
 
 
-def shrink(local: list[float], prior: float) -> float:
-    lam = len(local) / (len(local) + SHRINKAGE_K)
-    s = lam * statistics.median(local) + (1 - lam) * prior
-    return max(min(s, MAX_SHIFT), -MAX_SHIFT)
-
-
-def calibration(exclude_game: int | None = None) -> Calibration:
-    """Point calibration over the reviewed games; the interval-censored fit regressed."""
-    kind_groups, trade_groups, unit_groups = residuals(exclude_game)
-    kind_shifts = {
-        kind: max(min(statistics.median(values), MAX_SHIFT), -MAX_SHIFT)
-        for kind, values in kind_groups.items()
-        if len(values) >= MIN_ITEMS
-    }
-    trade_shifts = {}
-    for trade, values in trade_groups.items():
-        if len(values) >= MIN_TRADE_ITEMS:
-            base_kind = "goods" if trade in ("elektronik", "wertsachen_kunst") else "service"
-            trade_shifts[trade] = shrink(values, kind_shifts.get(base_kind, 0.0))
-    unit_shifts = {
-        key: shrink(values, trade_shifts[key[0]])
-        for key, values in unit_groups.items()
-        if len(values) >= MIN_TRADE_ITEMS and key[0] in trade_shifts
-    }
-    centred = [
-        value - kind_shifts.get(kind, 0.0)
-        for kind, values in kind_groups.items()
-        for value in values
-    ]
-    if not centred:
+def calibration(
+    exclude_game: int | None = None,
+    assessment_version: str | None = ASSESSMENT_VERSION,
+) -> Calibration:
+    """RMS error of unshifted medians over the selected reviewed games."""
+    values = residuals(exclude_game, assessment_version)
+    if not values:
         return Calibration()
-    spread = math.sqrt(sum(value * value for value in centred) / len(centred))
-    return Calibration(kind_shifts, trade_shifts, unit_shifts, spread)
+    return Calibration(math.sqrt(sum(value * value for value in values) / len(values)))
 
 
 if __name__ == "__main__":

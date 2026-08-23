@@ -30,6 +30,6 @@ never per unit). Uncovered items have fair value `t = 0`. Rules in
 ## Latency constraint
 
 One minute from case release to submission. Anything in the case pipeline
-(decrypt, parse, LLM, pricing, submit) must finish in well under 20 seconds
-total. Do not add pipeline steps that take more than a few seconds without
-raising it first. Prefer one LLM call over several.
+(decrypt, parse, LLM, pricing, submit) must finish within that 60-second window.
+A 35-second assessment deadline leaves sufficient headroom for the remaining
+steps. Keep enough time for the final submission.

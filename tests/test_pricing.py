@@ -1,12 +1,13 @@
 from scipy.stats import lognorm
 
-from c2f.models import Estimate
+from c2f.models import Estimate, Submission
 from c2f.pricing import (
     COVERED_CHARGE_MULT,
-    MAX_UNSTATED_LIMIT,
+    STATED_LIMIT_MARGIN,
     UNCOVERED_CHARGE,
     UNCOVERED_CHARGE_MULT,
     charge,
+    decide,
     guard_limits,
     limit,
 )
@@ -78,8 +79,6 @@ def test_stated_value_is_charged_exactly_and_accepted_with_margin():
 
 
 def test_uninsured_case_charges_market_median_and_rejects_all():
-    from c2f.pricing import decide
-
     e1 = Estimate(position=1, p_covered=0.0, median=1200.0, sigma=0.2)
     e2 = Estimate(position=2, p_covered=0.1, median=45.0, sigma=0.2)
     e3 = Estimate(position=3, p_covered=0.0, median=0.0, sigma=0.2)
@@ -89,24 +88,47 @@ def test_uninsured_case_charges_market_median_and_rejects_all():
     assert subs[2].charge == UNCOVERED_CHARGE and subs[2].limit == 0.0  # nothing to scale
 
 
-def test_unstated_limits_have_a_tail_guard():
-    watch = Estimate(position=1, p_covered=1.0, median=1400, sigma=0.5, trade="wertsachen_kunst")
-    assert limit(watch, own_charge=10000) == MAX_UNSTATED_LIMIT
-    stated = watch.model_copy(update={"stated_value": 420.0})
-    assert limit(stated) < 430
+def watch(median: float = 7500.0, **fields) -> Estimate:
+    return Estimate(position=1, p_covered=1.0, median=median, sigma=0.3, **fields)
 
 
-def test_tail_guard_is_reapplied_after_post_processing():
-    from c2f.models import Submission
+def test_a_stated_cap_binds_charge_and_limit():
+    """t = min(value, ceiling): a sub-limit the documents put a number on is a known t."""
+    capped = watch(cap_kind="per_item_sublimit", cap=3000.0)
+    ceiling = 3000.0 * (1 + STATED_LIMIT_MARGIN)
+    assert charge(capped) == 3000.0
+    assert 3000.0 < limit(capped, own_charge=charge(capped)) <= ceiling
+    # the smaller of a stated value and a stated cap is the one that binds
+    stated = capped.model_copy(update={"stated_value": 12000.0})
+    assert charge(stated) == 3000.0 and 3000.0 < limit(stated) <= ceiling
 
-    submissions = [
-        Submission(position=1, charge=100, limit=9000),
-        Submission(position=2, charge=420, limit=9000),
-        Submission(position=3, charge=100, limit=9000),
-    ]
+
+def test_an_unknown_per_item_sublimit_changes_nothing():
+    """The amount lives in the hidden schedule and differs per case (games 10, 27 and 44), so an
+    unknown ceiling leaves both the charge and the limit at the value."""
+    unknown = watch(cap_kind="per_item_sublimit")
+    assert charge(unknown) == 7500.0
+    assert limit(unknown, own_charge=7500.0) == 7500.0
+
+
+def test_an_agreed_value_leaves_charge_and_limit_uncapped():
+    """A valuables schedule replaces the sub-limit (game 41)."""
+    scheduled = watch(median=12000.0, cap_kind="agreed_value")
+    assert charge(scheduled) == 12000.0
+    assert limit(scheduled, own_charge=12000.0) == 12000.0
+
+
+def test_a_plain_service_line_has_no_ceiling():
+    [sub] = decide([Estimate(position=1, p_covered=1.0, median=9000.0, sigma=0.2)])
+    assert sub.charge == 9000.0 and sub.limit == 9000.0
+
+
+def test_known_ceilings_are_reapplied_after_post_processing():
+    submissions = [Submission(position=p, charge=100, limit=9000) for p in (1, 2, 3, 4)]
     estimates = [
         Estimate(position=1, p_covered=1, median=100, sigma=0.2),
         Estimate(position=2, p_covered=1, median=420, sigma=0.2, stated_value=420),
+        watch(cap_kind="per_item_sublimit", cap=3000.0).model_copy(update={"position": 3}),
     ]
     guarded = guard_limits(submissions, estimates)
-    assert [submission.limit for submission in guarded] == [MAX_UNSTATED_LIMIT, 424.2, 3000]
+    assert [submission.limit for submission in guarded] == [9000, 424.2, 3030, 9000]

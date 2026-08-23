@@ -23,8 +23,8 @@ or fraud (c2f/review.py recovered the verdict), so the insurer cost of any limit
 a <= b accepts and pays a; a > b pays 1.5a if the charge was fair and 0 if it was fraud. Its
 cost model reproduces review.py's own penalty_cost and wrong_accept_cost totals. It replays
 c2f/pricing.limit itself rather than a copy, with REJECT_BELOW and the spread cap opened up
-as sweep knobs, so the valuables branch, the stated-value branch order and the own-charge
-clamp are the ones production actually ran.
+as sweep knobs, so the policy cap, the stated-value branch order and the own-charge clamp
+are the ones production actually ran.
 
 Four reference points are printed and the gaps between them are the point: the b we
 submitted, the same rule replayed at today's knobs, the best retuning of those knobs, and the
@@ -34,7 +34,7 @@ any b rule could achieve.
 Savings are measured against the replay, never against the b we submitted. Those two differ
 on most historical items and the difference is model error, not headroom: the recorded b came
 from a per-game calibrated spread that nothing persisted, under a rule that has changed since
-(SPREAD_CAP and the valuables branch both postdate the early games). The digest prints that
+(SPREAD_CAP and the policy cap both postdate the early games). The digest prints that
 gap on its own line so it stays visible instead of inflating a tuning result.
 
 Fraud charges nobody paid carry amount 0, so their `a` is invisible in team-scoped rows and
@@ -127,9 +127,9 @@ def _limit(item: dict, reject_below: float, spread: float) -> float:
     """c2f.pricing.limit itself, with both knobs opened up.
 
     Rebuilds the Estimate the item was priced from so every branch of the production rule
-    applies: the valuables multiplier, the stated-value ordering, and the clamp to our own
-    charge that pricing.decide always passes. spread_cap is lifted to infinity because
-    SPREAD_CAP would otherwise silently pin the swept spread at 0.22.
+    applies: the policy cap, the stated-value ordering, and the clamp to our own charge that
+    pricing.decide always passes. spread_cap is lifted to infinity because SPREAD_CAP would
+    otherwise silently pin the swept spread at 0.22.
     """
     est = Estimate(
         position=item.get("position") or 0,
@@ -137,6 +137,8 @@ def _limit(item: dict, reject_below: float, spread: float) -> float:
         median=item.get("median") or 0.0,
         sigma=item.get("sigma") or 0.0,
         stated_value=item.get("stated_value"),
+        cap_kind=item.get("cap_kind") or "none",
+        cap=item.get("cap"),
         kind=item.get("kind") or "service",
         trade=item.get("trade") or "",
     )
