@@ -1,0 +1,7 @@
+(c2f) louis@Louis-MacBook-Air munich-code % uv run uvicorn c2f.web:app --port 8000
+      Built c2f @ file:///Users/louis/Documents/TUM/semester-6/Sonstiges/EHL/munich-code                                                                                        Uninstalled 1 package in 0.56ms
+Installed 1 package in 1ms
+ERROR:    Error loading ASGI app. Could not import module "c2f.web".
+(c2f) louis@Louis-MacBook-Air munich-code % uv run uvicorn c2f.web:app --port 8000
+ERROR:    Error loading ASGI app. Could not import module "c2f.web".
+(c2f) louis@Louis-MacBook-Air munich-code %
