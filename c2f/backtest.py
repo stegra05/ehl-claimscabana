@@ -82,6 +82,8 @@ def load(games: list[int] | None = None) -> list[Item]:
                     median=it["median"],
                     sigma=it.get("sigma") or calibrate.DEFAULT_SPREAD,
                     stated_value=it["stated_value"],
+                    cap_kind=it.get("cap_kind") or "none",
+                    cap=it.get("cap"),
                     kind=it.get("kind") or "service",
                     # the trade was not always logged; recover it the way the live path does
                     trade=calibrate.infer_trade(it.get("description", ""), it.get("trade", "")),

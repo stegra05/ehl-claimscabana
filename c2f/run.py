@@ -31,8 +31,8 @@ CASES = Path("cases/[PUBLIC] EHL Cases/cases")
 OUT = Path("out")
 RUNS = OUT / "runs.jsonl"
 KEY_TIMEOUT_SECONDS = 45
-# Kept clear for decrypt, parse, LLM, price and submit (AGENTS.md: well under 20s, on a 60s
-# window). Off-clock work before a case release must finish this far ahead of it.
+# Keep the full 60-second case window clear. Off-clock work before a case release must finish
+# this far ahead of it.
 CASE_WINDOW_SECONDS = 60
 
 

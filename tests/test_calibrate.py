@@ -69,3 +69,10 @@ def test_residuals_only_use_the_current_assessment_version(tmp_path, monkeypatch
     assert len(kinds["service"]) == 1
     assert kinds["service"][0] < 0.1
     assert len(calibrate.residuals(assessment_version=None)[0]["service"]) == 3
+
+
+def test_residual_skips_an_item_whose_stated_cap_bound_the_charge():
+    """The field then settled the cap, not our median, the same way a stated value is skipped."""
+    item = {"position": 1, "description": "Stolen watch", "verdict": "fair", "t_lo": 3000.0}
+    assert calibrate.residual(item | {"t_hi": 3022.0, "median": 7500.0, "cap": 3000.0}) is None
+    assert calibrate.residual(item | {"t_hi": 3022.0, "median": 2000.0, "cap": 3000.0}) is not None

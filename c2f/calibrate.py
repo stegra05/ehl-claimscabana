@@ -183,6 +183,8 @@ def residual(it: dict) -> float | None:
     m = it.get("median")
     if not m or it.get("stated_value"):
         return None
+    if it.get("cap") and m > it["cap"]:
+        return None  # a stated ceiling bound the charge: the field settled the cap, not our median
     lo, hi = it["t_lo"], it["t_hi"]
     # a fraud verdict on an item nobody gets paid for is a coverage error, not a price error
     item = LineItem(position=it["position"], description=it["description"], quantity=1, unit="")

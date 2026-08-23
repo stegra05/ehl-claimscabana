@@ -61,6 +61,8 @@ def test_review_keeps_our_charge_separate_from_capped_payment(tmp_path, monkeypa
                         "sigma": 0.5,
                         "p_covered": 0.0,
                         "kind": "goods",
+                        "cap_kind": "per_item_sublimit",
+                        "cap": None,
                     }
                 ],
             }
@@ -90,3 +92,6 @@ def test_review_keeps_our_charge_separate_from_capped_payment(tmp_path, monkeypa
     assert result["items"][0]["paid_per_acceptance"] == 2000.0
     assert result["performance"]["fraud_paid"] == 2000.0
     assert result["assessment_version"] == ASSESSMENT_VERSION
+    # the policy ceiling the item was priced under is persisted for replay
+    assert result["items"][0]["cap_kind"] == "per_item_sublimit"
+    assert result["items"][0]["cap"] is None

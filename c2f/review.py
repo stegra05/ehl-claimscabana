@@ -141,6 +141,8 @@ def review(game_id: int, team: str) -> dict:
                 "kind": e.get("kind"),
                 "trade": e.get("trade", ""),
                 "stated_value": e.get("stated_value"),
+                "cap_kind": e.get("cap_kind", "none"),
+                "cap": e.get("cap"),
                 "incoming": incoming,
                 "penalty_cost": round(penalty, 2),
                 "wrong_accept_cost": round(wrong, 2),
