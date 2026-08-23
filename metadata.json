@@ -3,7 +3,7 @@
   "checkpoint_id": "01M0P2BWZ616HWAVX293EY77WC",
   "strategy": "manual-commit",
   "branch": "louis/prompt-drop-case-anchors",
-  "checkpoints_count": 5,
+  "checkpoints_count": 6,
   "files_touched": [
     "c2f/assess.py"
   ],
@@ -28,13 +28,20 @@
       "compact_transcript": "/2/transcript.jsonl",
       "content_hash": "/2/content_hash.txt",
       "prompt": "/2/prompt.txt"
+    },
+    {
+      "metadata": "/3/metadata.json",
+      "transcript": "/3/full.jsonl",
+      "compact_transcript": "/3/transcript.jsonl",
+      "content_hash": "/3/content_hash.txt",
+      "prompt": "/3/prompt.txt"
     }
   ],
   "token_usage": {
-    "input_tokens": 46998,
-    "cache_creation_tokens": 592059,
-    "cache_read_tokens": 58125198,
-    "output_tokens": 172323,
-    "api_call_count": 268
+    "input_tokens": 47374,
+    "cache_creation_tokens": 813442,
+    "cache_read_tokens": 87452413,
+    "output_tokens": 298288,
+    "api_call_count": 456
   }
 }
