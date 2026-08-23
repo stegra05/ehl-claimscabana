@@ -418,21 +418,17 @@ matters as much as what changed.
     a coin flip between two kinds of the same case; and the prompt sentence that told the
     voices to ignore an unstated sub-limit, true for the value and wrong for the limit.
 
-    The three cases are one template, an expensive watch taken in a robbery abroad. Game 10
-    mentioned no schedule and paid the value (`t >= 7225`). Game 27 mentioned no schedule and
-    settled at the sub-limit (`t` in [3000, 3022), "whatever the actual value of the item");
-    our `b` of 65052 (4 x median) paid 48k of fraud. Game 41 declared the watch on a
-    valuables schedule with a valuation certificate (`t` in [11131, 13417)); the voices said
-    7500 to 9500, a stale calibration shift made it 13417 (fraud, 0 income), and the 3000 cap
-    then rejected seven fair charges (26.7k of penalties). Game 44 is a fourth instance with
-    no schedule mentioned and paid the value in full (`t >= 9361`); the flat cap cost 21.7k of
-    penalties there. A 3000 EUR prior for an unstated per-item sub-limit was tried on this
-    branch and dropped: the amounts live in the hidden schedule and differ per case (3000 in
-    game 27, at least 7225 in game 10, at least 9361 in game 44), all four voices label the
-    watch `per_item_sublimit` in games 10, 27 and 44 alike, so the prior would keep 24.3k in
-    game 27 and cost 17.9k and 21.7k of penalties in games 10 and 44, and 71% of the charges
-    between the sub-limit and the value were fair (15 of 21), above the 2/3 the reject rule
-    needs. Only a stated amount binds.
+    Four cases are one template, an expensive watch taken in a robbery abroad, and they settle
+    differently with the same documents. Games 10 and 44 mentioned no schedule and paid the
+    value (`t >= 7225`, `t >= 9361`). Game 27 mentioned no schedule and settled at the sub-limit
+    (`t` in [3000, 3022), "whatever the actual value of the item"); our `b` of 65052 paid 48k of
+    fraud there. Game 41 declared the watch on a valuables schedule with a certificate (`t` in
+    [11131, 13417)); the voices said 7500 to 9500, a stale calibration shift made it 13417
+    (fraud, 0 income), and the 3000 cap then rejected seven fair charges, 26.7k of penalties. A
+    3000 prior for an unstated sub-limit was tried and dropped: all four voices label the watch
+    `per_item_sublimit` in 10, 27 and 44 alike, so the prior keeps 24.3k in game 27 and costs
+    17.9k and 21.7k in the other two, and 71% of the charges between sub-limit and value were
+    fair (15 of 21), above the 2/3 the reject rule needs. Only a stated amount binds.
 
     Backtest over the 46 reviewed games, walked forward: the shipped policy moves from net
     223110 to 291069, income unchanged (the old logs carry no cap fields, so only the two
@@ -519,3 +515,40 @@ matters as much as what changed.
     -52353. Item level it is 92 up against 6 down, so it is a rule and not a handful of items.
     Decision 41 keeps the part that still holds, that the charge scales with the item and the
     flat 175 survives only where there is nothing to scale. Measured in docs/reports/g075-post-game-54-review.md.
+
+## 2026-08-23, the aggregator
+
+62. **Pick the price from the voices that disagree, not from the median of four.** Three of the
+    four voices are Gemini calls on one prompt and one price table, so the median of four is the
+    geometric mean of the two middle Gemini values and the blind Luna call can only displace one
+    of them downwards. Where the voices agree that costs nothing; where they disagree it
+    discards the only independent opinion, and that is the one the expert shares (game 62
+    position 1: 1,425 / 3,500 / 3,500 / 13,000, we sent 3,500, the expert paid at least 8,505).
+    `c2f/assess.point_estimate` now escalates onto the geometric mean of
+    the two highest voices when `max / min` reaches 1.4 on a line worth 600 EUR or more, or 2.0
+    below that, and trims a tightly agreeing cheap line (ratio <= 1.2, under 100 EUR, covered)
+    by 0.85.
+
+    The asymmetry is the measured shrinkage: `a / t_mid` over games 54 to 78 runs 1.70 below 60
+    EUR, 0.80 from 60 to 200, 0.79 from 200 to 600 and 0.52 above it. Expensive lines are where
+    we are short, so they escalate sooner; agreement on a cheap line is agreement on a
+    price-table row, and the charge there sits above `t`. The trim is gated on coverage because
+    below the gate every charge is fraud anyway. Both thresholds sit on a flat plateau (1.2 to
+    1.6 above the cutoff, 2.0 to 3.0 below), and the dispersion stays measured around the
+    voices' own centre, not the escalated point.
+
+    Settled walk-forward with `c2f.price_sweep`: **+69,133 over games 54 to 65, +22,110 over 66
+    to 78, +92,576 over 54 to 82**, slope 0.79 to 0.86; with fraud zeroed, +66,479, +20,377 and
+    +88,181. Caveats, because the first draft overstated it. Game 62 position 1
+    alone is 56% of the total, so the honest out-of-sample figure is the +22,110 on the half of
+    the window without it, about +1,700 a game, and the games it worsens sum to -7,400.
+    Leave-one-game-out over 54 to 81 picks an escalating rule in 27 of 27 folds, so the
+    direction is settled and the magnitude is not. The shrinkage is also not what separated us
+    from the leader: above 600 EUR error404 sat at 0.54 against our 0.52.
+
+    Rejected, all settled the same way: a flat multiple at any level (1.25x -42,735, 1.5x
+    -133,928, as in g043), the plain maximum, Luna alone, the Gemini median alone, and a power
+    transform. g078 proposed a uniform threshold; the sweep preferred splitting it by line
+    value. `ASSESSMENT_VERSION` was not bumped even though the aggregator shifts the residual
+    distribution: both calibration outputs are inert today, the spread capped before it reaches
+    `b` and sigma floored to its own ceiling. Bump it the moment either goes live again.

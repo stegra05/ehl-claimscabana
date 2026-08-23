@@ -4,6 +4,9 @@ Game-by-game record of what the leaderboard told us and what we changed. Numbers
 `uv run python -m c2f.review <game_id>` (appended to `out/games.jsonl`); the play loop runs
 it automatically while waiting for the next game (a game is scored when the next one starts).
 
+**Scope: games 1 to 17 and the recalibration after them.** From game 18 the record continues
+in [experiments.md](experiments.md) §6 and in [reports/](reports/).
+
 ## How we read the leaderboard
 
 `t` is secret, but `transactions?game_id=G&team=T` shows per issuer, reviewer and item the

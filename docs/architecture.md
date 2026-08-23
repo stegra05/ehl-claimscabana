@@ -81,7 +81,7 @@ when a human starts it.
 | `recall.py` | clock | Retrieves the same expert's earlier verdicts for the line item being priced, and attaches them to its prompt. |
 | `llm.py` | clock | One structured call. Gemini first with retries, OpenAI as fallback. Meters every call. |
 | `calibrate.py` | clock | Fits the error spread from reviewed games, floors sigma and normalises trade labels. |
-| `pricing.py` | clock | `Estimate` to `Submission`: the charge rule, the limit rule, the tail guard. |
+| `pricing.py` | clock | `Estimate` to `Submission`: the charge rule, the limit rule, the policy-ceiling guard. |
 | `plugins.py` | clock | Opt-in post-processors around an unchanged production policy, gated by `C2F_PLUGINS`. |
 | `reviewer_feedback.py` | clock | The one plugin: a bounded reviewer-limit controller. Only touches `b`. |
 | `models.py` | clock | Pydantic contracts: `LineItem`, `Case`, `Estimate`, `Opponents`, `Submission`. |
@@ -198,10 +198,10 @@ flowchart TD
     CNT -->|yes| AGG
 
     AGG["aggregate per item"] --> A1["p_covered = mean"]
-    AGG --> A2["median = exp of the MEDIAN of log medians"]
+    AGG --> A2["median = point_estimate:<br/>escalate onto the two highest voices<br/>when they disagree, else the log median"]
     AGG --> A3["sigma = sqrt(within + between), capped at 0.5"]
     AGG --> A4["stated_value if a majority states one"]
-    AGG --> A5["kind and trade by majority vote"]
+    AGG --> A5["kind, trade, cap_kind by majority vote"]
     A1 --> CAPS
     A2 --> CAPS
     A3 --> CAPS
@@ -220,6 +220,11 @@ Design points that are easy to lose:
   aggregation goes ahead on two. Game 24 completed on three.
 - **Sigma is the LLM's own interval**, `(log p90 - log p10) / (2 * 1.2816)` clamped to
   `[0.2, 0.5]`, and is not trusted per item: the charge rule no longer reads it.
+- **The voices collapse by `point_estimate`, not a plain median.** A median of four with three
+  correlated Gemini voices discards the fourth by construction, so disagreement escalates onto
+  the two highest and an agreeing cheap line is trimmed, with the dispersion still measured
+  around the voices' own centre (decision 62). This makes the deadline above change the price
+  and not only the confidence: `max / min` over three voices is not the spread over four.
 - **Only `no quantity` is a hard cap.** `ancillary`, `duplicate` and `preventive` are recorded
   but decide nothing; the policy and the invoice scope do.
 
@@ -243,6 +248,12 @@ the bucket vocabulary.
 Only reviews carrying the current `ASSESSMENT_VERSION` contribute to live calibration; passing
 `None` selects all versions, for historical backtests. A stated value keeps its own sigma,
 because it is a direct statement about `t`.
+
+**Both numeric outputs are currently inert.** The measured spread is 0.72 and the limit rule
+caps it at 0.22; the sigma floor is `min(0.72, 0.5) = 0.5`, which is also the sigma ceiling, so
+every estimate carries sigma 0.5 and nothing that decides reads it. Kept as measurement: it is
+where a recovered per-item spread would flow, and it is the headline accuracy figure in every
+report. Trade normalisation, its third output, is live.
 
 ---
 
@@ -269,22 +280,24 @@ flowchart TD
     E["calibrated Estimate + own charge a"] --> L0{"median <= 0?"}
     L0 -->|yes| Z["b = 0"]
     L0 -->|no| LS{"stated_value?"}
-    LS -->|yes| LSB["b = stated_value * 1.01<br/>exempt from the flat cap"]
+    LS -->|yes| LSB["b = stated_value * 1.01"]
     LS -->|no| LG{"p_covered <= 2/3?"}
     LG -->|yes| Z2["b = 0<br/>rejecting beats accepting once fraud risk passes 1/3"]
-    LG -->|no| LV{"trade = wertsachen_kunst?"}
-    LV -->|yes| LVB["b = 4 * median"]
-    LV -->|no| LQ["b = median * exp of -spread * z at quantile 2/3 over p_covered<br/>spread capped at 0.22, so b is about 0.91 * median"]
-    LVB --> CLAMP
+    LG -->|no| LQ["b = median * exp of -spread * z at quantile 2/3 over p_covered<br/>spread capped at 0.22, so b is about 0.91 * median"]
     LQ --> CLAMP
-    CLAMP["b = max(b, own charge) when p_covered >= 0.5"] --> TAIL["b = min(b, 3000)"]
+    CLAMP["b = max(b, own charge)"] --> CEIL["b = min(b, known ceiling * 1.01)<br/>stated value or stated policy cap"]
 ```
 
-The `max(b, own charge)` clamp binds on every covered item now that the charge is the median
-itself, so `b` lands at the median rather than 0.91 of it. Rejecting a charge we would have
-sent ourselves was never defensible, and it is worth 1,458 EUR over the reviewed games. It is
-also a real coupling: a high issuer estimate mechanically raises reviewer exposure.
-`guard_limits` reapplies the 3,000 EUR tail invariant *after* any plugin.
+**In production this collapses to `b = a`.** The clamp binds on every covered item, because
+the charge is the median and the quantile always sits below it, so the quantile survives only
+where a stated ceiling held the charge down. Rejecting a charge we would have sent ourselves
+was never defensible, and it is worth 1,458 EUR. It is also a coupling: a high issuer estimate
+mechanically raises reviewer exposure. The `p_covered >= 0.5` guard never fires here,
+since `p_covered <= 2/3` returned 0 above it; it exists for `scoreboard.py`, which sweeps
+`reject_below` from 0.30. `guard_limits` reapplies the known ceilings after any plugin. The
+`4 x median` valuables limit and the flat 3,000 EUR cap that used to sit in this diagram are
+gone (decision 58): both guessed at a ceiling the documents sometimes state outright, and
+removing them moved the policy from 223,110 to 291,069 over 46 games.
 
 | Constant | Value | Chosen by |
 | --- | --- | --- |
@@ -294,9 +307,8 @@ also a real coupling: a high issuer estimate mechanically raises reviewer exposu
 | `COVERED_CHARGE_MULT` | 1.00 | `backtest.py`, +8,448 net over 27 games, replacing the Myerson grid. Held at 1.00 by a 5,000 EUR materiality rule. |
 | `FLOOR_CHARGE` | 250 | The provisional bid. Game 11 is the only evidence: 27,234 against 21,536 for 175, on a plateau to 500. |
 | `REJECT_BELOW` | 2/3 | The payoff table: wrongful rejection costs 0.5a, accepting fraud costs a. |
-| `DEFAULT_SPREAD` / `SPREAD_CAP` | 0.22 | Measured limit rule, left alone deliberately (decision 45). |
-| `VALUABLES_LIMIT_MULT` | 4.0 | Worth 25,654 EUR over reviewed games, and the single largest live loss (game 27). |
-| `MAX_UNSTATED_LIMIT` | 3,000 | Circuit breaker after game 27. Retrospective: the gain is that one game. |
+| `DEFAULT_SPREAD` / `SPREAD_CAP` | 0.22 | Measured limit rule, left alone deliberately (decision 45). The measured spread is 0.72, so the cap always binds. |
+| `ESCALATE_*`, `TRIM_*` (in `assess.py`) | 1.4 / 2.0 / 600, 100 / 1.2 / 0.85 | `price_sweep.py`, +92,576 over games 54 to 82, stated at the middle of a flat plateau (decision 62). |
 
 ---
 
@@ -373,7 +385,9 @@ flowchart LR
 ```
 
 Two close automatically inside the play loop. The third, the field model, deliberately does
-not: it feeds the offline harness and a human moves the constant. A fourth, `fit.py`'s
+not: it feeds the offline harness and a human moves the constant. Only the prompt channel moves
+a submission today; the calibration's outputs are clamped before they reach a decision (§6). A
+fourth, `fit.py`'s
 `Opponents` model, was removed in decision 27 and deleted; its fit was censored, skipping
 exactly the rejected fraud charges needed to learn the low tail.
 
@@ -443,7 +457,8 @@ The snapshot holds 27 games and 320 items.
    stated value says what `t` is *given* coverage; below the gate we believe `t = 0` whatever
    the papers say.
 4. **`b` is a per-charge threshold, not a spend cap.** With 16 opponents, several fraud charges
-   below 3,000 EUR can still create far more than 3,000 EUR of loss on one item.
+   below it can still create far more than it in loss on one item. No ceiling bounds what one
+   item costs us; only `b` being right does.
 5. **`eval_client.TEAM` is hardcoded.** Querying another team name would pull transactions that
    do not involve us. It is not a parameter and must not become one.
 6. **`play()` prints "opponent fit enabled"** when `C2F_TEAM` is set. Stale wording: the
