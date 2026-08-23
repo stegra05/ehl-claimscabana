@@ -1,0 +1,1 @@
+in the Net result, case by case dashboard component add a button in the top right and expand the component in a popup near full screen that it can show more ddetailed data of the diagram
