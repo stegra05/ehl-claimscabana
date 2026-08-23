@@ -22,9 +22,16 @@ SPREAD_CAP = 0.22
 CHARGE_MIN_P_COVERED = 0.5
 # Below the gate the charge scales with the item instead of being a flat 175 EUR. A flat amount
 # is wasted on a 30 EUR item and leaves most of a 2000 EUR one behind. Over the 100 reviewed
-# items below the gate this is +36878 of income, better on 76 of them and worse on 21, and
-# leave-one-game-out picks 0.75 in 23 of 27 folds (c2f/backtest.py, docs/decisions.md 41).
-UNCOVERED_CHARGE_MULT = 0.75
+# items below the gate this is +36878 of income, better on 76 of them and worse on 21
+# (c2f/backtest.py, docs/decisions.md 41).
+#
+# The haircut itself is gone. Rejected fraud costs the issuer nothing, so charging less than we
+# believe the item is worth buys nothing when the coverage call is right, and only deepens the
+# loss when it is wrong, which it is on 29 of the 125 payable lines since game 55. Settled
+# walk-forward: +22215 over the current prompt's games, +21429 over games 55 to 75, +3800 over
+# 40 to 54 and +14519 over 20 to 39, with a clean interior optimum (0.5x -39164, 0.9x -2542,
+# 1.25x -26129, 1.5x -52353 against this value) and 92 items up against 6 down.
+UNCOVERED_CHARGE_MULT = 1.00
 # Only for an item the assessment priced at 0: there is nothing to scale, so the old flat
 # charge stays as the fallback.
 UNCOVERED_CHARGE = 175.0

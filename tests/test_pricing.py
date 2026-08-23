@@ -36,7 +36,10 @@ def test_covered_items_are_charged_what_we_think_they_are_worth():
     covered = Estimate(position=1, p_covered=1.0, median=100.0, sigma=0.2)
     uncovered = Estimate(position=1, p_covered=0.0, median=100.0, sigma=0.2)
     assert charge(covered) == COVERED_CHARGE_MULT * 100.0
-    assert charge(uncovered) < charge(covered)
+    # Below the gate the charge is the same number: rejected fraud costs the issuer nothing, so
+    # there is no haircut to pay for. What the gate still decides is the limit, not the charge.
+    assert charge(uncovered) == UNCOVERED_CHARGE_MULT * 100.0
+    assert limit(uncovered, own_charge=charge(uncovered)) == 0.0
 
 
 def test_coverage_doubt_outranks_a_stated_value():

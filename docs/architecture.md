@@ -339,7 +339,7 @@ flowchart TD
     UN -->|no| M0{"median <= 0?"}
     M0 -->|yes| M0B["175 below the gate, else 0"]
     M0 -->|no| GATE{"p_covered < 0.5?"}
-    GATE -->|"yes, believed uncovered"| FR["a = 0.75 * median<br/>a free fraud bet: rejected fraud costs the issuer nothing"]
+    GATE -->|"yes, believed uncovered"| FR["a = 1.00 * median<br/>a free fraud bet: rejected fraud costs the issuer nothing"]
     GATE -->|no| ST{"stated_value?"}
     ST -->|yes| STB["a = stated_value"]
     ST -->|no| CV["a = 1.00 * median"]
@@ -375,7 +375,7 @@ post-processor cannot widen the tail.
 | Constant | Value | Chosen by |
 | --- | --- | --- |
 | `CHARGE_MIN_P_COVERED` | 0.5 | Measured at 0.7 and rejected: the gain was two items straddling a bracket boundary (decision 47). |
-| `UNCOVERED_CHARGE_MULT` | 0.75 | `backtest.py`, +36,878 income over 100 items below the gate, 23 of 27 LOO folds. |
+| `UNCOVERED_CHARGE_MULT` | 1.00 | `backtest.py`, +22,215 over the current prompt's games and positive in every window; decision 61. |
 | `UNCOVERED_CHARGE` | 175 | Fallback only, for an item priced at 0. |
 | `COVERED_CHARGE_MULT` | 1.00 | `backtest.py`, +8,448 net over 27 games, replacing the Myerson grid. Held at 1.00 by a 5,000 EUR materiality rule. |
 | `FLOOR_CHARGE` | 250 | The provisional bid. Game 11 is the only evidence: 27,234 against 21,536 for 175, on a plateau to 500. |
