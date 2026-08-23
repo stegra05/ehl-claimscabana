@@ -115,3 +115,7 @@ evaluate only our prompt change together with the pr changes
 <status>completed</status>
 <summary>Background command "Second seed of our-prompt-plus-PR" completed (exit code 0)</summary>
 </task-notification>
+
+---
+
+create a pr for this on an new branch with the new prompt changes that we testet
