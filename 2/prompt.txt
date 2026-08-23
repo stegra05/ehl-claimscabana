@@ -1,0 +1,21 @@
+we identified high pricing, meaning that the model underprices high-value positions, as a core problem. first analyze this problem by looking at past cases (/cases) and our bids there in comparison to other teams e.g. team eyay (https://c2f.public.quantco.cloud/leaderboard/#matrix, we are copacabana) and then suggest multiple approaches how to tackle this problem
+
+---
+
+so the root cause is too less variance then?
+
+---
+
+ok what is your approach then?
+
+---
+
+i pulled the newest version, implement your proposed changes and test them (ggf. with the backtest scripts in the repo and the local cases (/cases)) to check if there are really improvements
+
+---
+
+so summarize very short what is / was the problem? variance, flat pricing, issue on high value items? and what remains
+
+---
+
+ok so our changes now only add +15k
