@@ -2,11 +2,11 @@
 
 Date: 2026-08-22
 Scope: live games 1 to 28 and the changes that affected them
-Team: Codacabana
+Team: Claimscabana
 
 ## Executive summary
 
-Codacabana finished game 28 at cumulative net **-19,765.73 EUR** and rank 6. Games 20 to 28
+Claimscabana finished game 28 at cumulative net **-19,765.73 EUR** and rank 6. Games 20 to 28
 recovered **20,237.88 EUR**, but the batch was volatile: game 24 made 40,917.41 EUR, game 27
 lost 31,556.81 EUR, and game 28 recovered 5,524.58 EUR. Games 1 to 9 had previously built
 73,318.45 EUR before the large losses described below.

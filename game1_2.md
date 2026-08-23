@@ -1,6 +1,6 @@
 [14:58:20] fetching game list ...
 [14:58:20] 101 games listed, 100 from game 1 on
-[14:58:20] opponent fit enabled for team 'Codacabana'
+[14:58:20] opponent fit enabled for team 'Claimscabana'
 [14:58:20] next: game 1 starts 15:00:00 (in 100s)
 [14:58:20] game 1 in 1.7 min
 [14:59:20] game 1 in 40s

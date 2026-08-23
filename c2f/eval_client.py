@@ -30,7 +30,7 @@ from c2f.api import LEADERBOARD
 
 load_dotenv()
 
-TEAM = "Codacabana"
+TEAM = "Claimscabana"
 PAGE_SIZE = 100
 # Bounds the pagination loop: a server that ignored `page` and omitted `total_pages` would
 # otherwise re-serve page 1 forever. 200 pages is 20k rows, far above any real game.

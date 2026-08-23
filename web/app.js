@@ -1,6 +1,6 @@
 "use strict";
 
-const TEAM = "Codacabana";
+const TEAM = "Claimscabana";
 const BUDGET = 60;               // seconds from key release to submission deadline
 const REPLAY = 4;                // the clock replays at 4x so nobody waits through it live
 const Z90 = 1.2815515655446004;  // standard normal 90th percentile

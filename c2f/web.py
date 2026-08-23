@@ -36,7 +36,7 @@ from c2f.assess import assess
 from c2f.extract import extract
 from c2f.models import Case, Estimate, LineItem
 
-TEAM = "Codacabana"
+TEAM = "Claimscabana"
 LEADERBOARD = "https://c2f.public.quantco.cloud/leaderboard/api"
 ROOT = Path(__file__).resolve().parent.parent
 WEB = ROOT / "web"
