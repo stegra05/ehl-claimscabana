@@ -29,10 +29,17 @@ classification with its own confidence `p_covered` (section 5).
 
 ## 2. Issuer: choose `a`
 
-**Shipped rule, measured not derived.** `a = 1.00 * calibrated median`, above the coverage gate
+**The median is not the median of the four voices.** Three of them are Gemini calls on one
+prompt and one price table, so a median of four discards the blind fourth voice exactly when
+the voices disagree. `c2f/assess.point_estimate` escalates onto the geometric mean of the two
+highest when `max / min >= 1.4` on a line worth 600 EUR or more, or `>= 2.0` below that, and
+trims an agreeing cheap line by 0.85, following the measured shrinkage: `a / t_mid` runs 1.70
+below 60 EUR and 0.52 above 600. Decision 62.
+
+**Shipped level, measured not derived.** `a = 1.00 * calibrated median`, above the coverage gate
 and below it alike: the argmax of settled net money over the reviewed games (`c2f.backtest`,
 decisions 41, 42 and 61). The derivation below is what it replaced. That derivation is correct
-and needs a per-item spread we do not have: at our actual spread of 0.73 the revenue curve is
+and needs a per-item spread we do not have: at our actual spread of 0.72 the revenue curve is
 flat across a wide band and the LLM's own sigma carries no signal, so a per-item grid was
 fitting noise around a constant.
 
@@ -44,8 +51,10 @@ E[income](a) = a * P(t >= a) + E[min(a, c) * 1{a > t} * 1{a <= b_j}]
 
 Against careful opponents the second term vanishes and the problem is monopoly pricing against
 an unknown willingness to pay `t`: maximize `R(a) = a * S(a)`, `S = 1 - F`. First-order
-condition `a f(a) = S(a)` (unit elasticity, Myerson's virtual value `a - S/f = 0`). Lognormal
-has an increasing hazard rate, so the optimum is unique. Numbers for median 1:
+condition `a f(a) = S(a)` (unit elasticity, Myerson's virtual value `a - S/f = 0`). The
+lognormal has an increasing *generalized* failure rate `a f(a) / S(a)`, so the revenue curve is
+unimodal; its plain hazard rate eventually falls, which is why the argmax turns back up at
+`s = 0.5`. Numbers for median 1:
 
 | `s`  | `a*/median` | `P(a* > t)` | `E[income]/median` |
 | ---- | ----------- | ----------- | ------------------ |
@@ -59,7 +68,7 @@ With +-20% uncertainty we earn 70% of `t`, with +-5% 88%. **Estimation accuracy 
 issuer game**; the pricing rule is a one-liner. Two thresholds from the synthetic tournament
 that preceded the real games still hold: the model is profitable at `s = 0.2` and not at
 `s = 0.3`, and overconfidence costs far more than over-caution (claiming 0.10 at a true 0.20
-cost 32%, claiming 0.30 cost 7%). Hence the sigma floor in `c2f/calibrate.py`.
+cost 40%, claiming 0.30 cost 22%, decision 6). Hence the sigma floor in `c2f/calibrate.py`.
 
 Two facts the derivation does not contain, and which move the answer from 0.78 to 1.00:
 
@@ -71,11 +80,11 @@ Two facts the derivation does not contain, and which move the answer from 0.78 t
   charge `a` above `t`, against the item's plausible value `m`:
 
   ```
-  r(a) = q * Phi((bias - log(a / m)) / sd)      q = 0.42, bias = +0.25, sd = 0.85
+  r(a) = q * Phi((bias - log(a / m)) / sd)      q = 0.40, bias = +0.28, sd = 0.87
   ```
 
-  26% pay at the price level, 18% at 1.5x, 4% at 4x, over 27 reviewed games. It was q = 0.32
-  over the first six; the field keeps loosening.
+  25% pay at the price level, 18% at 1.5x, 4% at 4x, over 90 reviewed games. It was q = 0.32
+  over the first six and 0.42 over the first 27; the field loosened early and has since held.
 
 `r(a)` settles fraud income in `c2f/backtest.py`, which used to score every charge above `t` as
 worthless, and it is why an item we believe is uncovered is charged at all. It does not set the
@@ -113,8 +122,8 @@ log b = log median - spread * Phi^-1( (2/3) / p_covered )
 ```
 
 `spread` is not the sigma the assessment reports. It is the measured log error of our medians
-(`c2f/calibrate.py`): **0.76** over games 1 to 8, against a reported sigma of 0.4 to 0.5. The
-posterior was overconfident by more than half, and the limit is where that costs money.
+(`c2f/calibrate.py`): **0.76** over games 1 to 8, **0.72** over all 90, against a reported sigma
+of 0.4 to 0.5. The posterior is overconfident by more than half.
 
 | `p_covered` | `spread` | `b / median` |
 | ----------- | -------- | ------------ |
@@ -125,17 +134,27 @@ posterior was overconfident by more than half, and the limit is where that costs
 | 0.8         | 0.76     | 0.48         |
 | <= 2/3      | any      | 0            |
 
+**Two clamps collapse that table, and in production no row of it survives.** The spread is
+capped at 0.22, because at the honest 0.72 the limit sits at 0.73 of the median and collects
+1.5x penalties from half the field; that leaves 0.91. Then `b` is floored at our own charge,
+which above the gate is the median itself, lifting 0.91 to 1.00. What ships is `b = 0` when the
+median is 0 or `p_covered <= 2/3`, the stated value plus 1% when one is stated, and otherwise
+`b = a`, bounded by a stated ceiling. Rejecting a charge we would have sent ourselves was never
+defensible, and the floor is worth 1,458 EUR. The quantile survives only where a ceiling held
+the charge down, and in `c2f/scoreboard.py`, which sweeps the thresholds. Read honestly, the
+insurer rule is now "accept up to our own price".
+
 **The policy ceiling comes last.** The expert pays `t = min(value, ceiling)`, so the assessment
 reports which ceiling applies (`cap_kind`) and its amount when the documents state one. A
 stated amount is a known `t`: charge `min(median, cap)`, limit the cap plus the 1% margin. An
-unknown amount changes neither. Sub-limit amounts live in a hidden schedule and differ per
-case, so no prior on them is defensible: the same watch template settled in [3,000, 3,022) in
-game 27 and above 7,225 and 9,361 in games 10 and 44. Across those three, 71% of the field's
-charges between sub-limit and value were fair, above the 2/3 the reject rule needs, and a flat
-3,000 limit would have kept 24.3k in game 27 while costing 17.9k and 21.7k in the other two.
+unknown amount changes neither, because sub-limit amounts live in a hidden schedule and differ
+per case: one watch template settled in [3,000, 3,022) in game 27 and above 7,225 and 9,361 in
+games 10 and 44, so a flat 3,000 limit keeps 24.3k in the first and costs 17.9k and 21.7k in
+the others (decision 58).
 
-`b` is a threshold per incoming charge, not a spend cap: with 16 opponents, several charges
-below it can still create far more than it in loss on one item.
+`b` is a threshold per incoming charge, not a spend cap: one line can accept 16 separate fraud
+charges, each below `b` and each paid in full. Nothing bounds what one item costs us; only `b`
+being right does.
 
 ## 4. Settling a candidate against the real field
 
@@ -157,17 +176,21 @@ others. Three rules keep the harness from flattering itself, the first two added
 - **An item nobody ever charged above is closed at `t_hi = 1.61 * t_lo`**, the geometric mean
   ratio where both bounds are known. Left open and credited half the income at any charge,
   every parameter that raised the charge scored better, which is what a broken objective looks
-  like.
+  like. The 1.61 was measured over the first 27 games; over 90 it is 1.371, and 237 of 1,049
+  items rely on it, so the policy settles at 735,345 against 663,062 at the tighter value. A
+  level effect on every candidate alike, but it flatters ones that raise the charge.
 - **Check how many items carry the effect.** A habit rather than code. Raising the coverage
   gate to 0.7 measured +5,385 and won 26 of 27 leave-one-out folds, but only 10 items sit in
   that band and two of them, straddling a bracket boundary, are the whole gain. Folds are not
   independent when a handful of items drive the result.
 
-Over the 27 reviewed games: what we submitted nets -61,812, the shipped policy nets +33,324, an
-oracle that knows `t` nets +764,543. The gap to the oracle is estimator accuracy; no pricing
+Over the **90 reviewed games, 1,049 items**: what we submitted nets +499,050, the shipped
+policy walked forward nets +735,345, an oracle that knows `t` nets +2,606,209, so we capture
+about 28% of a perfect estimator. The gap to the oracle is estimator accuracy; no pricing
 rule closes it. That is also the order of value in what each round teaches. Realized `t`
-calibrates the estimator, and five to ten items per trade are enough to fix a bias, which beats
-any rule tweak. The field's willingness to pay above `t` is the one opponent quantity worth
+calibrates the estimator, though not as a level correction: every fitted shift lost money once
+retrieval removed the bias it corrected (decision 60), so realized `t` now reaches the estimator
+through the prompt. The field's willingness to pay above `t` is the one opponent quantity worth
 modelling. Our own settlements alone are coarse, but enough to check that `P(a > t)` sits near
 the 5 to 10% section 2 implies.
 

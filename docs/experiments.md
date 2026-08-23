@@ -40,6 +40,8 @@ games. Net EUR per game unless stated.
 | Experiment | Result vs `base` | Decision | Source |
 | --- | --- | --- | --- |
 | `retr` retrieval of earlier verdicts in the prompt | **+25% net**, bias -0.29 vs -0.41 | **Adopted.** The only method whose value grows with every game. | bench.md |
+| Per-line verdict retrieval, invoice last (59) | median &#124;log&#124; error 0.236 to **0.146**, bias to 0, crossings 67 to 40, net 305,128 to **446,206** | **Shipped** | `bench.py`, 33 games |
+| Escalate onto the two highest voices on disagreement (62) | **+92,576** over games 54 to 82, +88,181 with fraud zeroed. One line is 56% of it | **Shipped** | `price_sweep.py` |
 | `noimg` drop the photo from the assessment call | **+22% net**, same coverage | **Adopted.** Photos are AI-generated scenes with no item-level evidence, and their presence lowers Flash's prices. | bench.md |
 | `ens3` three identical calls aggregated | **+20% net**, run-to-run sd halved (1355 vs 2743) | **Adopted for stability, not accuracy.** All 15 base and all 15 ens3 runs miss the same items. | bench.md |
 | `det` deterministic keyword caps | **+10 EUR** over 45 cached runs | **Kept as a free safety net.** Expect nothing from it. | bench.md |
@@ -106,7 +108,8 @@ actually submitted nets -61,812 EUR.
 
 | Experiment | Result | Decision | Evidence |
 | --- | --- | --- | --- |
-| Charge below the gate: `0.75 * median` instead of flat 175 | **+36,878 income** over 100 items below the gate, better on 76, worse on 21; LOO picks 0.75 in 23 of 27 folds | **Shipped** (decision 41) | walk-forward + LOO |
+| Charge below the gate: `0.75 * median` instead of flat 175 | **+36,878 income** over 100 items below the gate, better on 76, worse on 21 | Shipped (41), haircut later dropped | walk-forward + LOO |
+| Charge below the gate: drop the haircut, `1.00 * median` | **+22,215**, positive in every window; interior optimum (0.5x -39,164, 0.9x -2,542, 1.25x -26,129); 92 items up against 6 | **Shipped** (61). Rejected fraud is free, so the haircut only deepens a wrong coverage call | walk-forward |
 | Charge above the gate: `1.00 * median` instead of the Myerson grid | **+8,448 net** over 27 games, better in 15, worse in 8, median +899 per game, trimmed mean +833; LOO picks 1.00 in 22 of 27 folds | **Shipped** (decision 42) | walk-forward + LOO |
 | Retune the covered multiple to 1.05 through game 31 | +2,699 EUR overall but **-2,666 on the late block**; the optimum had already moved from 0.95 after one game | **Rejected.** A 5,000 EUR materiality rule now guards this constant (decision 55) | held-out |
 | Raise the coverage gate 0.5 to 0.7 | +5,385 EUR, LOO picks 0.7 in 26 of 27 folds, but **only 10 items** sit in the band and two of them drive the whole gain | **Rejected** (decision 47) | LOO, judged not independent |
@@ -115,7 +118,8 @@ actually submitted nets -61,812 EUR.
 | Uninsured-whole-case branch | **+139 EUR**, neutral | Kept | in-sample |
 | `b >= a` clamp | **+1,458 EUR** at the new charge, 0 at the old one | Kept, and criticised as issuer/reviewer coupling | in-sample |
 | Game-8 fitted field mixture scaling charges | Offline **+35%** on raw estimates. Counterfactual on game 8's own truth: **flat 130 nets 17,814, the mixture 7,754**; 19 of 39 charges crossed `t` instead of 11. Live cost about **-5,700 EUR** | **Rolled back the same hour** (decisions 24, 25) | live |
-| Per-trade and trade x unit calibration vs one global shift | On 15 games the global shift won out of sample (LOO rms 0.731 vs 0.749). On 27 games the split wins by **8,926 net** | Split kept (decision 44) | LOO |
+| Per-trade and trade x unit calibration vs one global shift | On 15 games the global shift won out of sample (LOO rms 0.731 vs 0.749). On 27 games the split wins by **8,926 net** | Split kept (44), then all shifts removed | LOO |
+| Any median shift, replayed on the retrieval prompt over 35 games | none **440,393**, old shifts 314,445, re-fitted 310,994 to 314,958 | **All removed** (60): retrieval removed the biases they corrected | walk-forward |
 | Coverage recalibration onto the observed rate | `p_covered = 0` is right 90% of the time, `= 1` is right 92%, but remapping changes net by **-0.5%** | **Rejected** (decision 26) | in-sample |
 | Switch the fraud channel off above `p_covered` 0.6 / 0.9 / 0.99 | **-4%** (48,987 vs 51,061) | Rejected | in-sample |
 | Field model: fitted `q, bias, sd` vs a constant acceptance rate | Constant fits **48 log-likelihood units worse** and would reward arbitrarily large charges | Fitted model kept (decision 24) | MLE over 199 fraud charges |
@@ -130,7 +134,7 @@ The headline "+41,831 over 27 games" is in-sample and roughly twice the honest n
 | Blocked split: constants chosen on games 1 to 17, frozen, scored on 18 to 27 | **-34,907 against -31,258** for the shipped Myerson rule. On a genuinely held-out block, a frozen constant loses. |
 | Expanding window, which is what production does | **-63,815 against -84,137**, i.e. **+20,322 over 19 games**, better in 12 and worse in 5. This is the number to plan with. |
 | Worst single game | **-22,014** (game 24), where an item with median 1,100 had a bracket of 240 to 1,384. |
-| Whole pricing programme against an oracle that knows `t` | **33,324 against 764,543** over reviewed games, about 5% of the gap. The estimator is still the whole game. |
+| Whole pricing programme against an oracle that knows `t` | **33,324 against 764,543** then; over 90 games **735,345 against 2,606,209**. The estimator is still the whole game. |
 
 ---
 
@@ -142,9 +146,11 @@ The headline "+41,831 over 27 games" is in-sample and roughly twice the honest n
 | Replacement quantile rule `log b = log m - spread * z((2/3)/p)` | Leave-one-game-out **25,693 EUR** of losses: 2,550 better than submitted, 5,003 better than rejecting everything | **Shipped** | LOO |
 | Flat multiples of the median | `b = 0.65 * median` costs **+6,619**; `b = 1.00 * median` gains 1,458, inside the noise of a curve spanning 3% of total cost | Rule left alone (decision 45) | in-sample |
 | Replay of every incoming charge over 17 games at `b = k * median` | k = 0.91 (live) loses 98k, k = 1.5 loses 111k, k = 2 loses 122k, accept-all loses 150k. Penalties fall and wrong accepts rise one for one | The limit is not the lever, the median is | in-sample |
-| Valuables `b = 4 * median` | Worth **+25,654 EUR** over reviewed games; dropping to 1x costs that much, raising to 6x changes nothing | Kept (decisions 38, 46) | in-sample |
+| Valuables `b = 4 * median` | **+25,654 EUR** as first measured; re-measured over games 7 to 42 it is **-13.1k**, all wrong accepts on lines that were not valuables | Shipped (38, 46), **removed** (58) | in-sample |
 | The same rule, live | Game 27: one false coverage call set `b = 65,051.60` and cost **48,274.57 EUR** of wrong accepts, the batch's largest regression | Flagged for removal in the core report | live |
-| Cap unstated limits at 3,000 EUR | Exact retrospective replay through game 31: **+48,274.57 EUR**, entirely game 27, zero without it. Expanding replay **+39,901.38** | **Shipped as a circuit breaker** (decision 54) | retrospective |
+| Cap unstated limits at 3,000 EUR | **+48,274.57 EUR** through game 31, entirely game 27; over games 7 to 42 net **-2.5k**, a coin flip between two kinds of one case | Circuit breaker (54), **removed** (58) | retrospective |
+| Both limit hacks replaced by one per-item policy ceiling | Only a stated cap amount binds `a` and `b`. Over 46 games the policy moves **223,110 to 291,069** | **Shipped** (58) | walk-forward |
+| A 3,000 EUR prior for an *unstated* sub-limit | Keeps 24.3k in game 27, costs 17.9k and 21.7k in games 10 and 44 on the same template | Rejected: the amounts are hidden and differ per case | walk-forward |
 | The same cap chosen honestly: games 1 to 20 select 2,500 EUR | **+45,396.88 EUR** on games 21 to 31 | The only genuinely held-out version of this result | held-out |
 | Reject-all as a production policy, games 20 to 28 | Looks **29,936.91 EUR better**, but only because it avoids game 27. Excluding game 27 it is **14,521.54 EUR worse** | Rejected. The target is extreme limits, not all positive limits | live replay |
 
@@ -154,16 +160,14 @@ The headline "+41,831 over 27 games" is in-sample and roughly twice the honest n
 
 | Policy | Harness | Result | Status |
 | --- | --- | --- | --- |
-| Quasi-Monte Carlo pricing (`monte_carlo.decide`) | paired simulator, 8 seeds x 80 rounds | Identical to the analytic rule when coverage is certain. Paired diff **+0.1 at 5% coverage error, +0.9 at 10%, +2.4 at 20%** net per matchup-item | Opt-in only. Our reviewed-game coverage sits around the 5% row where the two tie, and the whole difference rests on `coverage_error`, which nothing fits |
-| The same, on the three games with complete local estimate logs | conservative replay, 37 items | **+2,297, -26, +13,869** = +16,140 total | Below the four-game gate. Research only |
-| Robust CVaR Monte Carlo (`decide_robust`) | paired synthetic | **-26 net per matchup-item** against the analytic baseline | Gate correctly refuses |
-| Two-state HMM opponent regime | synthetic state switch | True next aggressive bias 0.25: pooled predicts -0.025, HMM predicts **~0.20** | Opt-in. Returns `None` unless both states hold 2 expected games; seven quiet games at 0.1 plus one at 5.0 forecast 2.55 without that guard |
-| `hmm.guarded_forecast` | walk-forward | Requires 10 game models, 3 forecasts, 10% lower MSE and a 60% win rate | Falls back to pooled otherwise |
-| Family-weighted value scenarios | expanding walk-forward, 91 items in 12 games | **-16,358 to -26,048 EUR** at the 0.2 and 0.4 fraud scales | Not activated |
-| Interval-censored calibration | expanding walk-forward + fixed holdout | **-14,637 to -42,872** expanding, **-15,690 to -16,569** on the holdout | Not activated. The code is retained in `calibrate.py` for replay |
-| Factorized coverage probability | not backtestable | Historical voices only recorded `p_covered` | Cannot be evaluated without rerunning old cases |
-| Contextual risk model (`risk.py`) | `policy_lab.py` walk-forward | No promoted gate on the committed history | Research only |
-| Adaptive-review plugin | `policy_lab.py`, games 1 to 19 | One financially active activation, **+1,038 EUR**, no negative activation. With the 3% scout: five activations, **+1,245 EUR** total, no negative game | Opt-in via `C2F_PLUGINS`. Enabled in game 28 and deliberately made no change |
+| Quasi-Monte Carlo pricing (`monte_carlo.decide`) | paired simulator, 8 seeds x 80 rounds | Ties the analytic rule when coverage is certain; **+0.1 / +0.9 / +2.4** per matchup-item at 5 / 10 / 20% coverage error | Our coverage sits at the 5% row, and the gain rests entirely on `coverage_error`, which nothing fits |
+| The same, on three games with complete estimate logs | conservative replay, 37 items | **+2,297, -26, +13,869** | Below the four-game gate |
+| Robust CVaR Monte Carlo (`decide_robust`) | paired synthetic | **-26 per matchup-item** | Gate correctly refuses |
+| Two-state HMM opponent regime | synthetic state switch | At a true bias of 0.25, pooled predicts -0.025 and the HMM ~0.20 | Opt-in, guarded: without the guard, seven quiet games plus one spike forecast 2.55 |
+| Family-weighted value scenarios | expanding walk-forward, 91 items | **-16,358 to -26,048** | Not activated |
+| Interval-censored calibration | expanding + fixed holdout | **-14,637 to -42,872** expanding, **-15,690 to -16,569** held out | Not activated |
+| Factorized coverage probability | not backtestable | Historical voices recorded only `p_covered` | Cannot be evaluated without rerunning old cases |
+| Adaptive-review plugin | `policy_lab.py`, games 1 to 19 | One active activation **+1,038**; with the 3% scout, five activations **+1,245**, no negative game | Opt-in via `C2F_PLUGINS`. Enabled in game 28 and deliberately made no change |
 
 ---
 
@@ -200,6 +204,13 @@ Strategy epochs as actually observed in the run records, not as documented at th
 | S8 | 13 to 16 | Spread capped near 0.22, `b >= a` enforced |
 | S9 | 17 to 19 | Trade calibration, 145 EUR uncovered charge, provisional submission. **No Luna voice in any scored run** |
 | S10 | 20 to 28 | Three Gemini range voices plus one blind Luna voice, log-median aggregation, trade x unit calibration, 175 EUR uncovered charge, whole-case market medians, 4x valuables limits |
+| S11 | 29 to 49 | Charge 1.00 x median above the gate, 0.75 below; from 34 the 3,000 EUR cap beside the 4x valuables limit |
+| S12 | 50 to 54 | One per-item policy ceiling replaces both limit hacks |
+| S13 | 55 to 81 | Per-line verdict retrieval, invoice last, no median shifts. First epoch stamped `line-recall-v1` |
+| S14 | 82 to 86 | Charge 1.00 x median below the gate too |
+| S15 | 87 on | Escalation onto the two highest voices on disagreement |
+
+Boundaries are merge times against the game clock.
 
 Per-game net (EUR), from the reconstructed item-level economics:
 
@@ -216,6 +227,16 @@ Per-game net (EUR), from the reconstructed item-level economics:
 Cumulative net after game 28: **-19,765.73 EUR**, rank 6. Games 1 to 9 built +73,318 EUR;
 games 10, 11, 17 and 27 removed 149,929 EUR between them.
 
+The per-game table stops at game 28. The trajectory since, per report checkpoint:
+
+| After game | 28 | 39 | 43 | 54 | 75 | 78 | 90 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| net | -19,766 | +2,496 | -71,051 | +48,966 | +146,696 | +196,025 | **+619,424** |
+| rank | 6 | 4 | 6 | 4 | 3 | 3 | **1** |
+
+Game 43 is the low point, and S13 is where the money was made: `g043` concluded that no flat
+charge-level change wins, which sent the work into the estimator.
+
 ### The four expensive rounds, and what each proved
 
 | Game | Loss | Root cause | Fix |
@@ -223,7 +244,7 @@ games 10, 11, 17 and 27 removed 149,929 EUR between them.
 | 10 | -37,893 | Valuation, not coverage. An "expensive watch" assessed at 1,392 against `t >= 7,225`; `b = 980` rejected 9 of 12 fair charges | Qualifier-driven valuables tiers in the prompt and the price table (decision 32) |
 | 11 | -36,017 | Operational. A legitimately gapped invoice failed a strict `1..n` position check three times, then the window closed | Gaps allowed; provisional submission added (decisions 21, 43) |
 | 17 | -44,462 | Under-estimates on the big craftsman lines with `b = 1.06a`, so 11 to 12 of 12 to 14 fair charges per line were rejected: 20.6k of penalties, plus 7.1k of wrong accepts on four over-estimates | Range table, blind fourth voice, trade x unit calibration (decisions 34 to 37) |
-| 27 | -31,557 | One false-positive coverage call on an uncovered robbery compensation line, times the 4x valuables limit, gave `b = 65,051.60` and 48,274.57 EUR of wrong accepts | 3,000 EUR tail guard (decision 54) |
+| 27 | -31,557 | One false-positive coverage call on an uncovered robbery compensation line, times the 4x valuables limit, gave `b = 65,051.60` and 48,274.57 EUR of wrong accepts | 3,000 EUR tail guard (decision 54), itself replaced by the per-item policy ceiling once it had cost 26.7k in game 41 (decision 58) |
 
 Three of the four are the same shape: a single item where the estimator was badly wrong, times
 a rule with no ceiling.

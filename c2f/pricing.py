@@ -18,7 +18,7 @@ DEFAULT_SPREAD = 0.22
 SPREAD_CAP = 0.22
 # Coverage doubt: an uncovered item has t = 0, so P(t >= a) <= p_covered. Below 2/3 reject all.
 # Charging an uncovered item costs nothing directly: rejected fraud pays 0 and there is no
-# issuer penalty, and about a fifth of the field pays (c2f/accept.py measures the share).
+# issuer penalty, and about a quarter of the field pays (c2f/accept.py measures the share).
 CHARGE_MIN_P_COVERED = 0.5
 # Below the gate the charge scales with the item instead of being a flat 175 EUR. A flat amount
 # is wasted on a 30 EUR item and leaves most of a 2000 EUR one behind. Over the 100 reviewed
@@ -63,7 +63,7 @@ def charge(est: Estimate, uninsured_case: bool = False) -> float:
 
     Above the gate we charge what we believe the item is worth. Below it `t = 0`, so the
     charge is fraud by construction and costs nothing when rejected; it is a free bet on the
-    fifth of the field whose limit clears it, and it also collects on the coverage calls we
+    quarter of the field whose limit clears it, and it also collects on the coverage calls we
     get wrong (38 of the 109 items we called uncovered were in fact paid by the field).
 
     If the entire case is uninsured, charges the item market median (or stated value /
