@@ -31,11 +31,11 @@ from c2f import accept, calibrate, pricing
 from c2f.models import Estimate, LineItem, Submission
 
 # Ratio between the two bounds on the items where both are known, geometric mean over the
-# reviewed games. Closes the bracket on items nobody ever charged above (246 of 1010).
+# reviewed games. Closes the bracket on items nobody ever charged above (254 of 1132).
 #
-# Measured 1.61 over the first 27 games; over 87 games the same geometric mean is 1.376 across
-# 432 doubly bounded items. Left at 1.61 deliberately: it is a level effect on every candidate
-# alike (the shipped policy settles at 640989 against 574782 at the tighter value), and moving
+# Measured 1.61 over the first 27 games; over 97 games the same geometric mean is 1.385 across
+# 496 doubly bounded items. Left at 1.61 deliberately: it is a level effect on every candidate
+# alike (the shipped policy settles at 817365 against 745798 at the tighter value), and moving
 # it mid-tournament would invalidate every settled number in docs/ at once. It does flatter
 # candidates that raise the charge, so rerun a close sweep at both values before shipping one.
 HI_RATIO = 1.61

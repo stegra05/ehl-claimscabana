@@ -249,8 +249,8 @@ Only reviews carrying the current `ASSESSMENT_VERSION` contribute to live calibr
 `None` selects all versions, for historical backtests. A stated value keeps its own sigma,
 because it is a direct statement about `t`.
 
-**Both numeric outputs are currently inert.** The measured spread is 0.72 and the limit rule
-caps it at 0.22; the sigma floor is `min(0.72, 0.5) = 0.5`, which is also the sigma ceiling, so
+**Both numeric outputs are currently inert.** The measured spread is 0.71 and the limit rule
+caps it at 0.22; the sigma floor is `min(0.71, 0.5) = 0.5`, which is also the sigma ceiling, so
 every estimate carries sigma 0.5 and nothing that decides reads it. Kept as measurement: it is
 where a recovered per-item spread would flow, and it is the headline accuracy figure in every
 report. Trade normalisation, its third output, is live.
@@ -307,8 +307,8 @@ removing them moved the policy from 223,110 to 291,069 over 46 games.
 | `COVERED_CHARGE_MULT` | 1.00 | `backtest.py`, +8,448 net over 27 games, replacing the Myerson grid. Held at 1.00 by a 5,000 EUR materiality rule. |
 | `FLOOR_CHARGE` | 250 | The provisional bid. Game 11 is the only evidence: 27,234 against 21,536 for 175, on a plateau to 500. |
 | `REJECT_BELOW` | 2/3 | The payoff table: wrongful rejection costs 0.5a, accepting fraud costs a. |
-| `DEFAULT_SPREAD` / `SPREAD_CAP` | 0.22 | Measured limit rule, left alone deliberately (decision 45). The measured spread is 0.72, so the cap always binds. |
-| `ESCALATE_*`, `TRIM_*` (in `assess.py`) | 1.4 / 2.0 / 600, 100 / 1.2 / 0.85 | `price_sweep.py`, +92,576 over games 54 to 82, stated at the middle of a flat plateau (decision 62). |
+| `DEFAULT_SPREAD` / `SPREAD_CAP` | 0.22 | Measured limit rule, left alone deliberately (decision 45). The measured spread is 0.71, so the cap always binds. |
+| `ESCALATE_*`, `TRIM_*` (in `assess.py`) | 1.4 / 2.0 / 600, 100 / 1.2 / 0.85 | `price_sweep.py`, +92,576 over games 54 to 82 when it was chosen, +81,156 over games 54 to 97 today, stated at the middle of a flat plateau (decision 62). |
 
 ---
 
@@ -338,8 +338,8 @@ Three containment properties:
 
 1. The provisional bid caps the worst case at the difference between 250/0 and the priced
    submission. Its charge is positive because charging is free upside; its limit is 0, because
-   with no belief at all rejecting everything is the cheaper blind policy (633,025 EUR against
-   902,508 for accepting everything, over reviewed games).
+   with no belief at all rejecting everything is the cheaper blind policy (2,663,676 EUR against
+   3,313,153 for accepting everything, over reviewed games).
 2. The acknowledgement is checked position by position. A partial write is a failure, not a
    silent loss.
 3. `eval_ingest.record_submission` is wrapped in a bare `except`: the submission already
@@ -425,7 +425,7 @@ harnesses deleted in #34 scored against a synthetic field instead.
 | `cases/` | no | shared organiser folder | `case.py` |
 
 The committed snapshots let a fresh clone run every harness; live, `out/` is the authority.
-The snapshot holds 27 games and 320 items.
+The snapshot holds 97 games and 1,132 items.
 
 ---
 

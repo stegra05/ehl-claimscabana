@@ -11,7 +11,7 @@ log b = log m + N(bias, sd^2) around the field's own price level m for that item
     P(a fraud charge a is paid) = q * P(b >= a) = q * Phi((bias - log(a / m)) / sd)
 
 Fitted by maximum likelihood on every fraud charge of every team (binomial over the 16
-reviewers). Over the 87 reviewed games that is q = 0.40, bias = +0.28, sd = 0.87: 25% of
+reviewers). Over the 97 reviewed games that is q = 0.40, bias = +0.29, sd = 0.88: 25% of
 reviewers pay a charge at the field's price level, 4% pay four times that. The field loosened
 early and has since held: q was 0.32 over games 1 to 6 and 0.42 over the first 27. A constant
 rate fits 48 log likelihood units worse, and it would make the benchmark reward arbitrarily

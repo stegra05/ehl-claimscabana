@@ -1,7 +1,7 @@
 """Attach the same expert's earlier verdicts to the line item they are about.
 
-The invoice generator reuses its lines: 67% of the 610 reviewed items repeat a line another
-case already carried, and the amount the expert accepted for a repeated line barely moves
+The invoice generator reuses its lines: 633 of the 1,132 reviewed items (56%) repeat a line an
+earlier case already carried, and the amount the expert accepted for a repeated line barely moves
 (median max/min of t_lo within a repeated group: 1.14). That makes the game log a price list
 for roughly half of every new invoice, and a far better one than the voices' own guess:
 
