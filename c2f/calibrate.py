@@ -32,6 +32,7 @@ import re
 import statistics
 
 from c2f.assess import ASSESSMENT_VERSION, SIGMA_MAX, flags
+from c2f.comparable import support_price
 from c2f.models import Estimate, LineItem
 from c2f.paths import games_path
 from c2f.pricing import DEFAULT_SPREAD
@@ -134,12 +135,14 @@ class Calibration:
         trade_shifts: dict[str, float] | None = None,
         unit_shifts: dict[tuple[str, str], float] | None = None,
         spread: float = DEFAULT_SPREAD,
+        comparable_before_game: int | None = None,
     ) -> None:
         self.shifts = shifts or {}
         self.trade_shifts = trade_shifts or {}
         self.unit_shifts = unit_shifts or {}
         self.spread = spread  # measured log error of our medians, the input to pricing.limit
         self.sigma_floor = min(spread, SIGMA_MAX)
+        self.comparable_before_game = comparable_before_game
 
     def shift(self, kind: str, trade: str = "", description: str = "", unit: str = "") -> float:
         tr = infer_trade(description, trade)
@@ -156,11 +159,24 @@ class Calibration:
         if est.stated_value or est.median <= 0:
             return est.model_copy(update={"trade": trade})
         factor = math.exp(self.shift(est.kind, est.trade, desc, unit))
-        return est.model_copy(
+        calibrated = est.model_copy(
             update={
                 "median": round(est.median * factor, 2),
                 "sigma": max(est.sigma, self.sigma_floor),
                 "trade": trade,
+            }
+        )
+        if item is None:
+            return calibrated
+        comparable = support_price(calibrated.median, item, self.comparable_before_game)
+        return calibrated.model_copy(
+            update={
+                "comparable_median": comparable.candidate_median,
+                "comparable_supported_median": comparable.supported_median,
+                "comparable_count": comparable.count,
+                "comparable_eligible": comparable.eligible,
+                "comparable_sources": list(comparable.sources),
+                "reasoning": f"comparable: {comparable.reason} || {calibrated.reasoning}",
             }
         )
 
@@ -261,9 +277,15 @@ def calibration(
         for value in values
     ]
     if not centred:
-        return Calibration()
+        return Calibration(comparable_before_game=exclude_game)
     spread = math.sqrt(sum(value * value for value in centred) / len(centred))
-    return Calibration(kind_shifts, trade_shifts, unit_shifts, spread)
+    return Calibration(
+        kind_shifts,
+        trade_shifts,
+        unit_shifts,
+        spread,
+        comparable_before_game=exclude_game,
+    )
 
 
 if __name__ == "__main__":

@@ -24,6 +24,7 @@ Two rules keep the numbers honest, both learned by getting them wrong:
 import argparse
 import json
 import math
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from c2f import accept, calibrate, pricing
@@ -139,13 +140,23 @@ def cost(limit: float, item: Item) -> float:
     return total
 
 
-def shipped(items: list[Item], cal: calibrate.Calibration) -> dict[int, Submission]:
+EstimateTransform = Callable[[Item, Estimate], Estimate]
+
+
+def shipped(
+    items: list[Item],
+    cal: calibrate.Calibration,
+    estimate_transform: EstimateTransform | None = None,
+) -> dict[int, Submission]:
     """What `c2f.pricing.decide` submits for one game, given calibrated estimates.
 
     Priced per game, because `decide` looks at the whole case to spot an uninsured one.
     """
-    priced = [
-        cal.apply(
+    priced = []
+    for i in items:
+        if not i.estimate:
+            continue
+        estimate = cal.apply(
             i.estimate,
             LineItem(
                 position=i.position,
@@ -154,14 +165,16 @@ def shipped(items: list[Item], cal: calibrate.Calibration) -> dict[int, Submissi
                 unit=i.unit,
             ),
         )
-        for i in items
-        if i.estimate
-    ]
+        priced.append(estimate_transform(i, estimate) if estimate_transform else estimate)
     by_position = {s.position: s for s in pricing.decide(priced, cal.spread)}
     return by_position
 
 
-def evaluate(rows: list[Item], policy=None) -> dict:
+def evaluate(
+    rows: list[Item],
+    policy=None,
+    estimate_transform: EstimateTransform | None = None,
+) -> dict:
     """Net money of a policy, walked forward: each game is priced by a calibration and a field
     model fitted only on the other games.
 
@@ -175,7 +188,7 @@ def evaluate(rows: list[Item], policy=None) -> dict:
         cal = calibrate.calibration(exclude_game=game, assessment_version=None)
         field = accept.fit(exclude_game=game)
         here = [r for r in rows if r.game == game]
-        default = shipped(here, cal) if policy is None else {}
+        default = shipped(here, cal, estimate_transform) if policy is None else {}
         for item in here:
             if policy is not None:
                 a, b = policy(item, cal)

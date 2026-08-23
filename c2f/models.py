@@ -35,6 +35,11 @@ class Estimate(BaseModel):
     kind: str = "service"  # service (labour, rental, fees) or goods (replacement product)
     trade: str = ""  # LLM-assessed trade (maler, sanitaer, ...), matches data/prices.csv;
     # used as the bucket key for the per-item submission log (c2f/eval_ingest.py)
+    comparable_median: float | None = None
+    comparable_supported_median: float | None = None
+    comparable_count: int = 0
+    comparable_eligible: bool = False
+    comparable_sources: list[str] = []
     reasoning: str = ""
 
 
