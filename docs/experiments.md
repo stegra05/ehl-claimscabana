@@ -134,7 +134,7 @@ The headline "+41,831 over 27 games" is in-sample and roughly twice the honest n
 | Blocked split: constants chosen on games 1 to 17, frozen, scored on 18 to 27 | **-34,907 against -31,258** for the shipped Myerson rule. On a genuinely held-out block, a frozen constant loses. |
 | Expanding window, which is what production does | **-63,815 against -84,137**, i.e. **+20,322 over 19 games**, better in 12 and worse in 5. This is the number to plan with. |
 | Worst single game | **-22,014** (game 24), where an item with median 1,100 had a bracket of 240 to 1,384. |
-| Whole pricing programme against an oracle that knows `t` | **33,324 against 764,543** then; over 90 games **735,345 against 2,606,209**. The estimator is still the whole game. |
+| Whole pricing programme against an oracle that knows `t` | **33,324 against 764,543** then; over 97 games **817,365 against 2,739,372**. The estimator is still the whole game. |
 
 ---
 
@@ -229,10 +229,10 @@ games 10, 11, 17 and 27 removed 149,929 EUR between them.
 
 The per-game table stops at game 28. The trajectory since, per report checkpoint:
 
-| After game | 28 | 39 | 43 | 54 | 75 | 78 | 90 |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| net | -19,766 | +2,496 | -71,051 | +48,966 | +146,696 | +196,025 | **+619,424** |
-| rank | 6 | 4 | 6 | 4 | 3 | 3 | **1** |
+| After game | 28 | 39 | 43 | 54 | 75 | 78 | 90 | 97 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| net | -19,766 | +2,496 | -71,051 | +48,966 | +146,696 | +196,025 | +619,424 | **+848,081** |
+| rank | 6 | 4 | 6 | 4 | 3 | 3 | 1 | **1** |
 
 Game 43 is the low point, and S13 is where the money was made: `g043` concluded that no flat
 charge-level change wins, which sent the work into the estimator.

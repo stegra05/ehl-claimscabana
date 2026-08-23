@@ -83,7 +83,7 @@ Two facts the derivation does not contain, and which move the answer from 0.78 t
   r(a) = q * Phi((bias - log(a / m)) / sd)      q = 0.40, bias = +0.28, sd = 0.87
   ```
 
-  25% pay at the price level, 18% at 1.5x, 4% at 4x, over 90 reviewed games. It was q = 0.32
+  25% pay at the price level, 18% at 1.5x, 4% at 4x, over 97 reviewed games. It was q = 0.32
   over the first six and 0.42 over the first 27; the field loosened early and has since held.
 
 `r(a)` settles fraud income in `c2f/backtest.py`, which used to score every charge above `t` as
@@ -177,16 +177,16 @@ others. Three rules keep the harness from flattering itself, the first two added
   ratio where both bounds are known. Left open and credited half the income at any charge,
   every parameter that raised the charge scored better, which is what a broken objective looks
   like. The 1.61 was measured over the first 27 games; over 90 it is 1.371, and 237 of 1,049
-  items rely on it, so the policy settles at 735,345 against 663,062 at the tighter value. A
+  items rely on it, so the policy settles at 817,365 against 745,798 at the tighter value. A
   level effect on every candidate alike, but it flatters ones that raise the charge.
 - **Check how many items carry the effect.** A habit rather than code. Raising the coverage
   gate to 0.7 measured +5,385 and won 26 of 27 leave-one-out folds, but only 10 items sit in
   that band and two of them, straddling a bracket boundary, are the whole gain. Folds are not
   independent when a handful of items drive the result.
 
-Over the **90 reviewed games, 1,049 items**: what we submitted nets +499,050, the shipped
-policy walked forward nets +735,345, an oracle that knows `t` nets +2,606,209, so we capture
-about 28% of a perfect estimator. The gap to the oracle is estimator accuracy; no pricing
+Over the **97 reviewed games, 1,132 items**: what we submitted nets +580,218, the shipped
+policy walked forward nets +817,365, an oracle that knows `t` nets +2,739,372, so we capture
+about 30% of a perfect estimator. The gap to the oracle is estimator accuracy; no pricing
 rule closes it. That is also the order of value in what each round teaches. Realized `t`
 calibrates the estimator, though not as a level correction: every fitted shift lost money once
 retrieval removed the bias it corrected (decision 60), so realized `t` now reaches the estimator
