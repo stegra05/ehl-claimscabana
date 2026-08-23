@@ -3,7 +3,7 @@
   "checkpoint_id": "01M0PR43Z2XZ6S9J5DNRHPZ4XN",
   "strategy": "manual-commit",
   "branch": "steffen/submission-ready",
-  "checkpoints_count": 11,
+  "checkpoints_count": 12,
   "files_touched": [
     ".gitignore",
     "README.md",
@@ -67,14 +67,21 @@
       "compact_transcript": "/5/transcript.jsonl",
       "content_hash": "/5/content_hash.txt",
       "prompt": "/5/prompt.txt"
+    },
+    {
+      "metadata": "/6/metadata.json",
+      "transcript": "/6/full.jsonl",
+      "compact_transcript": "/6/transcript.jsonl",
+      "content_hash": "/6/content_hash.txt",
+      "prompt": "/6/prompt.txt"
     }
   ],
   "token_usage": {
-    "input_tokens": 1168,
-    "cache_creation_tokens": 2109517,
-    "cache_read_tokens": 102731458,
-    "output_tokens": 534170,
-    "api_call_count": 587,
+    "input_tokens": 1390,
+    "cache_creation_tokens": 2345977,
+    "cache_read_tokens": 113544179,
+    "output_tokens": 580316,
+    "api_call_count": 698,
     "subagent_tokens": {
       "input_tokens": 252,
       "cache_creation_tokens": 377708,

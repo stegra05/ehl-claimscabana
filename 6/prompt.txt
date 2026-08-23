@@ -1,0 +1,1 @@
+/goal Let's make this repo structure submission ready. This means: Clean Codebase, Up to date documentation everywhere, well organized repo structure, maybe one or two screenshots from the frontend (architecture). Suggest things, let me opt in for each.
