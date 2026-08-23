@@ -8,8 +8,12 @@ disagreed); Luna prices services near the expert but goods high, and the median 
 outlier. Bench over 17 games: +24% net against three Gemini with the full table
 (docs/bench.md). Luna is slow on output tokens, so it answers a lean schema without
 reasoning and the aggregation goes ahead with the Gemini voices once the deadline passes.
-The prompt carries the verdicts of earlier reviewed games (retrieval, +25% net) and no
-photo. Keyword caps catch ancillary fees and duplicate equipment the expert never pays.
+The prompt carries the expert's own earlier verdicts twice over: the three most similar past
+verdicts attached to each invoice line (c2f/recall.py) and the tail of the verdict log for
+general calibration. Reference material (policy, price table) comes first and the invoice with
+its evidence last, which is worth 11k of settled money over putting it in the middle
+(c2f/bench.py). No photo. Keyword caps catch ancillary fees and duplicate equipment the expert
+never pays.
 """
 
 import csv
@@ -23,6 +27,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
 
+from c2f import recall
 from c2f.llm import structured
 from c2f.models import Case, Estimate, LineItem
 from c2f.paths import games_path
@@ -35,6 +40,13 @@ LUNA_EFFORT = "none"
 DEADLINE = 15.0  # seconds; voices still running after that are dropped
 MIN_RUNS = 2
 MAX_LESSONS = 40
+# Calibration must only consume outcomes produced by this assessment prompt. A prompt change
+# changes the estimator's residuals, so carrying shifts across versions double-corrects errors
+# the new prompt may no longer make.
+ASSESSMENT_VERSION = "line-recall-v1"
+# Reference material (policy, price table) first and the invoice with its evidence last:
+# the policy is 56,000 characters and what the voices must act on belongs at the end of it.
+ITEMS_LAST = True
 
 # LLM intervals are overconfident (docs/research.md); widen them and never go below a floor.
 SIGMA_INFLATION = 1.0
@@ -165,14 +177,17 @@ def price_ranges() -> str:
         return "\n".join(f"{r[0]},{r[1]},{r[2]},{r[3]},{r[5]}" for r in csv.reader(f))
 
 
-def lessons() -> str:
+def lessons(before: int | None = None) -> str:
     """Verdicts of reviewed games as one line per item, for the prompt."""
     games = games_path()
     if not games.exists():
         return ""
     lines = []
     for line in games.read_text().splitlines():
-        for it in json.loads(line)["items"]:
+        game = json.loads(line)
+        if before is not None and game["game_id"] >= before:
+            continue
+        for it in game["items"]:
             verdicts = [it["verdict"]] + [x["verdict"] for x in it["incoming"]]
             goods = it.get("kind") == "goods"  # goods values are item specific: no anchor
             if it["t_lo"] > 0 and goods:
@@ -204,20 +219,25 @@ def assess_once(
     effort: str = "low",
     prices: bool = True,
     lean: bool = False,
+    items_last: bool = ITEMS_LAST,
 ) -> list[ItemAssessment]:
     """One voice. `prices` attaches the market ranges, `lean` asks for the short schema."""
-    text = (
-        f"POLICY:\n{case.policy}\n\n"
+    policy = f"POLICY:\n{case.policy}\n\n"
+    market = ""
+    if prices:
+        market = (
+            "MARKET PRICE RANGES (gross EUR, trade,item,unit,low,high; the low end is a bargain "
+            "offer, a claims expert accepts customary invoice levels up to the high end):\n"
+            f"{price_ranges()}\n\n"
+        )
+    task = (
         f"DAMAGE DESCRIPTION:\n{case.description}\n\n"
         f"LINE ITEMS:\n{chr(10).join(i.model_dump_json() for i in items)}\n\n"
         f"{extra}"
     )
-    if prices:
-        text += (
-            "MARKET PRICE RANGES (gross EUR, trade,item,unit,low,high; the low end is a bargain "
-            "offer, a claims expert accepts customary invoice levels up to the high end):\n"
-            f"{price_ranges()}"
-        )
+    # New prompt: reference first, task last. Benchmark baseline: reproduce the old order
+    # exactly, with policy first, task in the middle and the market table last.
+    text = policy + market + task if items_last else policy + task + market
     schema = LeanAssessment if lean else Assessment
     result = structured(INSTRUCTIONS, text, schema, [], effort=effort, label="assess", model=model)
     if lean:
@@ -230,8 +250,8 @@ def assess_once(
     return [by_pos[i.position] for i in items]
 
 
-def lessons_block() -> str:
-    text = lessons()
+def lessons_block(before: int | None = None) -> str:
+    text = lessons(before)
     if not text:
         return ""
     return (
@@ -240,11 +260,19 @@ def lessons_block() -> str:
     )
 
 
-def assess(case: Case, items: list[LineItem]) -> list[Estimate]:
-    extra = lessons_block()
+def assess(case: Case, items: list[LineItem], before: int | None = None) -> list[Estimate]:
+    """`before` limits the retrieved verdicts to games strictly older, for the offline bench."""
+    return voices(case, items, recall.block(items, before) + lessons_block(before), ITEMS_LAST)
+
+
+def voices(
+    case: Case, items: list[LineItem], extra: str, items_last: bool = ITEMS_LAST
+) -> list[Estimate]:
+    """The four-voice fan-out. c2f/bench.py calls it with its own prompt blocks and order."""
     ex = ThreadPoolExecutor(GEMINI_RUNS + LUNA_RUNS)
     futures = {
-        ex.submit(assess_once, case, items, extra=extra): "gemini" for _ in range(GEMINI_RUNS)
+        ex.submit(assess_once, case, items, extra=extra, items_last=items_last): "gemini"
+        for _ in range(GEMINI_RUNS)
     }
     for _ in range(LUNA_RUNS):
         f = ex.submit(
@@ -252,6 +280,7 @@ def assess(case: Case, items: list[LineItem]) -> list[Estimate]:
             case,
             items,
             extra=extra,
+            items_last=items_last,
             model=LUNA_MODEL,
             effort=LUNA_EFFORT,
             prices=False,

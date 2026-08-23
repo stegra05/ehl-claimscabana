@@ -117,6 +117,7 @@ def run_case(game_id: int, dry: bool, local_dir: Path | None = None) -> None:
     record = {
         "time": datetime.now(UTC).isoformat(timespec="seconds"),
         "game_id": game_id,
+        "assessment_version": assess_mod.ASSESSMENT_VERSION,
         "dry": dry,
         "seconds_total": round(time.perf_counter() - clock.t0, 2),
         "llm_calls": llm.drain_calls(),

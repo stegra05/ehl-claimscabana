@@ -1,4 +1,7 @@
+import json
+
 from c2f import calibrate
+from c2f.assess import ASSESSMENT_VERSION
 from c2f.models import Estimate, LineItem
 
 
@@ -26,6 +29,46 @@ def test_shift_per_kind_and_sigma_floor(monkeypatch):
     assert cal.shift("service", "sanitaer", unit="hrs") < cal.shift("service", "sanitaer")
     item = LineItem(position=3, description="Pipe repair", quantity=2, unit="h")
     assert cal.apply(e, item).trade == "sanitaer"
+
+
+def test_residuals_only_use_the_current_assessment_version(tmp_path, monkeypatch):
+    def game(game_id, version, median):
+        return {
+            "game_id": game_id,
+            "assessment_version": version,
+            "items": [
+                {
+                    "position": 1,
+                    "description": "Plain repair work",
+                    "unit": "pcs",
+                    "median": median,
+                    "stated_value": None,
+                    "t_lo": 100.0,
+                    "t_hi": 120.0,
+                    "verdict": "fair",
+                    "kind": "service",
+                    "trade": "",
+                }
+            ],
+        }
+
+    log = tmp_path / "games.jsonl"
+    log.write_text(
+        "\n".join(
+            [
+                json.dumps(game(1, "old-prompt", 50.0)),
+                json.dumps(game(2, ASSESSMENT_VERSION, 100.0)),
+                json.dumps(game(3, None, 25.0)),
+            ]
+        )
+    )
+    monkeypatch.setattr(calibrate, "games_path", lambda: log)
+
+    kinds, _, _ = calibrate.residuals()
+
+    assert len(kinds["service"]) == 1
+    assert kinds["service"][0] < 0.1
+    assert len(calibrate.residuals(assessment_version=None)[0]["service"]) == 3
 
 
 def test_residual_skips_an_item_whose_stated_cap_bound_the_charge():

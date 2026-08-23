@@ -152,6 +152,7 @@ def review(game_id: int, team: str) -> dict:
     return {
         "time": datetime.now(UTC).isoformat(timespec="seconds"),
         "game_id": game_id,
+        "assessment_version": run.get("assessment_version") if run else None,
         "team": team,
         "rank": next(s["rank"] for s in standings if s["team_name"] == team),
         "n_teams": len(standings),

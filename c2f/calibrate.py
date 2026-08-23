@@ -16,6 +16,10 @@ lines are priced right (games 1 to 17: residual spread 0.2 around 0), drying fla
 at +0.55 and valuables at +0.8 while their trade shifts were near 0. Each level shrinks
 towards the level above it (SHRINKAGE_K pseudo-observations).
 
+Only reviews stamped with c2f.assess.ASSESSMENT_VERSION are used. A prompt change starts a
+new calibration cohort, because old residual shifts can double-correct an estimator whose
+bias has changed.
+
 The spread of the residuals is how far off our medians actually are. It drives the
 acceptance limit (c2f/pricing.limit) and, capped at SIGMA_MAX because the charge grid is
 fragile at wide sigma, floors the estimate's own sigma. Everything comes from
@@ -27,7 +31,7 @@ import math
 import re
 import statistics
 
-from c2f.assess import SIGMA_MAX, flags
+from c2f.assess import ASSESSMENT_VERSION, SIGMA_MAX, flags
 from c2f.models import Estimate, LineItem
 from c2f.paths import games_path
 from c2f.pricing import DEFAULT_SPREAD
@@ -197,8 +201,9 @@ def residual(it: dict) -> float | None:
 
 def residuals(
     exclude_game: int | None = None,
+    assessment_version: str | None = ASSESSMENT_VERSION,
 ) -> tuple[dict[str, list[float]], dict[str, list[float]], dict[tuple[str, str], list[float]]]:
-    """Residuals per kind, trade and trade x unit over every reviewed game but exclude_game."""
+    """Residuals for one prompt version; None selects all versions for historical replay."""
     kind_out: dict[str, list[float]] = {}
     trade_out: dict[str, list[float]] = {}
     unit_out: dict[tuple[str, str], list[float]] = {}
@@ -207,7 +212,9 @@ def residuals(
         return kind_out, trade_out, unit_out
     for line in games.read_text().splitlines():
         g = json.loads(line)
-        if g["game_id"] == exclude_game:
+        if g["game_id"] == exclude_game or (
+            assessment_version is not None and g.get("assessment_version") != assessment_version
+        ):
             continue
         for it in g["items"]:
             r = residual(it)
@@ -227,9 +234,12 @@ def shrink(local: list[float], prior: float) -> float:
     return max(min(s, MAX_SHIFT), -MAX_SHIFT)
 
 
-def calibration(exclude_game: int | None = None) -> Calibration:
+def calibration(
+    exclude_game: int | None = None,
+    assessment_version: str | None = ASSESSMENT_VERSION,
+) -> Calibration:
     """Point calibration over the reviewed games; the interval-censored fit regressed."""
-    kind_groups, trade_groups, unit_groups = residuals(exclude_game)
+    kind_groups, trade_groups, unit_groups = residuals(exclude_game, assessment_version)
     kind_shifts = {
         kind: max(min(statistics.median(values), MAX_SHIFT), -MAX_SHIFT)
         for kind, values in kind_groups.items()
