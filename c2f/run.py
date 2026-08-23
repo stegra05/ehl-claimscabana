@@ -157,22 +157,36 @@ def run_case(game_id: int, dry: bool, local_dir: Path | None = None) -> None:
 
 
 def wait_for_key(game_id: int) -> str:
-    """The key endpoint answers 403 until start_time; poll it."""
+    """The key endpoint answers 403 until start_time; poll it until the deadline.
+
+    Every request failure is retried, not just the 403. This used to re-raise anything else,
+    and in game 78 a DNS failure seven seconds before release propagated out of `run_case`
+    with 55 seconds still on the clock: `play` logged it and moved on, so only the provisional
+    250/0 bid stood on 22 items. That one game settles about 9,200 EUR worse than the
+    submission the pipeline had ready, and under the 3x scoring from game 81 it would be
+    27,600. `api.submit` already retries exactly these errors; the key fetch was the gap.
+
+    Retrying a permanently broken request costs nothing: we poll to the same deadline and
+    raise the same TimeoutError we would have raised at once, and the provisional bid stands
+    either way. So there is no error worth giving up on early.
+    """
     say(f"polling key for game {game_id} ...")
     attempts = 0
     deadline = time.monotonic() + KEY_TIMEOUT_SECONDS
     while True:
         try:
             return api.decryption_key(game_id)
-        except requests.HTTPError as e:
-            if e.response.status_code != 403:
-                raise
+        except requests.RequestException as e:
+            status = e.response.status_code if e.response is not None else None
             if time.monotonic() >= deadline:
                 raise TimeoutError(
                     f"game {game_id} key unavailable after {KEY_TIMEOUT_SECONDS}s"
                 ) from e
             attempts += 1
-            if attempts % 10 == 0:
+            if status != 403:
+                # Not "not started yet": surface it immediately, it may need a human.
+                say(f"key fetch failed ({type(e).__name__}, status {status}), retrying")
+            elif attempts % 10 == 0:
                 say(f"still 403 after {attempts} polls, game not started yet")
             time.sleep(1)
 
