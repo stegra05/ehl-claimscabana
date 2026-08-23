@@ -57,11 +57,16 @@ class Item:
         return self.t_lo, self.t_hi or self.t_lo * HI_RATIO
 
 
-def load(games: list[int] | None = None) -> list[Item]:
+def load(
+    games: list[int] | None = None,
+    assessment_version: str | None = None,
+) -> list[Item]:
     rows: list[Item] = []
     for line in accept.games_path().read_text().splitlines():
         game = json.loads(line)
-        if games and game["game_id"] not in games:
+        if (games and game["game_id"] not in games) or (
+            assessment_version is not None and game.get("assessment_version") != assessment_version
+        ):
             continue
         us = game["team"]
         for it in game["items"]:
@@ -82,6 +87,8 @@ def load(games: list[int] | None = None) -> list[Item]:
                     median=it["median"],
                     sigma=it.get("sigma") or calibrate.DEFAULT_SPREAD,
                     stated_value=it["stated_value"],
+                    cap_kind=it.get("cap_kind") or "none",
+                    cap=it.get("cap"),
                     kind=it.get("kind") or "service",
                     # the trade was not always logged; recover it the way the live path does
                     trade=calibrate.infer_trade(it.get("description", ""), it.get("trade", "")),
@@ -159,7 +166,7 @@ def shipped(items: list[Item], cal: calibrate.Calibration) -> dict[int, Submissi
     return by_position
 
 
-def evaluate(rows: list[Item], policy=None) -> dict:
+def evaluate(rows: list[Item], policy=None, assessment_version: str | None = None) -> dict:
     """Net money of a policy, walked forward: each game is priced by a calibration and a field
     model fitted only on the other games.
 
@@ -168,7 +175,10 @@ def evaluate(rows: list[Item], policy=None) -> dict:
     income_total = cost_total = 0.0
     per_game: dict[int, float] = {}
     for game in sorted({r.game for r in rows}):
-        cal = calibrate.calibration(exclude_game=game)
+        cal = calibrate.calibration(
+            exclude_game=game,
+            assessment_version=assessment_version,
+        )
         field = accept.fit(exclude_game=game)
         here = [r for r in rows if r.game == game]
         default = shipped(here, cal) if policy is None else {}
@@ -212,7 +222,7 @@ def main() -> None:
     rows = load(args.games)
     field = accept.fit()
     print(f"{len(rows)} items over {len({r.game for r in rows})} games, log {accept.games_path()}")
-    print(f"calibration {calibrate.calibration().as_dict()}")
+    print(f"calibration {calibrate.calibration(assessment_version=None).as_dict()}")
     print(f"field       {field.as_dict()}\n")
     print(f"{'policy':<40}{'income':>11}{'cost':>11}{'net':>11}{'vs live':>11}")
     base = replay(rows)

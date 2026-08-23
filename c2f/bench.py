@@ -12,9 +12,9 @@ Two numbers per variant, and they answer different questions:
             the same on lines above 600 EUR, where the voices' errors correlate and the money
             is. Free of the pricing rule, so it measures the assessment alone.
   money     income minus cost under c2f/pricing.decide, settled by c2f/backtest against the
-            field. Reported without the calibration shift, because the shift was fitted on
-            residuals of the prompt we are trying to replace; applying it to a new prompt's
-            medians corrects an error that prompt no longer makes.
+            field. A blank calibration is applied because c2f/calibrate.py isolates prompt
+            versions and a candidate prompt has no played outcomes yet. This matches its first
+            live run without carrying residuals from the prompt it replaces.
 
 Raw voice output is cached per variant and game under out/bench/, so a rerun costs nothing
 and a crash loses no calls.
@@ -32,7 +32,7 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from c2f import accept, backtest, pricing
+from c2f import accept, backtest, calibrate, pricing
 from c2f import assess as assess_mod
 from c2f import case as case_io
 from c2f.models import Case, Estimate, LineItem
@@ -113,8 +113,8 @@ def run(variant: str, games: list[int]) -> None:
 def settle(rows: list[backtest.Item], estimates: dict[int, list[Estimate]]) -> dict:
     """Income minus cost of a variant's estimates, priced per game and settled by the field.
 
-    No calibration shift: the shift is fitted on the shipped prompt's residuals (see module
-    docstring). The field model still excludes the game it settles.
+    Candidate prompts start with a blank calibration cohort. Applying Calibration still mirrors
+    the live path's trade normalisation and sigma floor. The field model excludes this game.
     """
     income = cost = 0.0
     per_game: dict[int, float] = {}
@@ -122,8 +122,21 @@ def settle(rows: list[backtest.Item], estimates: dict[int, list[Estimate]]) -> d
         field = accept.fit(exclude_game=game)
         here = [r for r in rows if r.game == game]
         by_position = {e.position: e for e in estimates.get(game, [])}
-        priced = [by_position[r.position] for r in here if r.position in by_position]
-        subs = {s.position: s for s in pricing.decide(priced)}
+        cal = calibrate.Calibration()
+        priced = [
+            cal.apply(
+                by_position[r.position],
+                LineItem(
+                    position=r.position,
+                    description=r.description,
+                    quantity=r.quantity,
+                    unit=r.unit,
+                ),
+            )
+            for r in here
+            if r.position in by_position
+        ]
+        subs = {s.position: s for s in pricing.decide(priced, cal.spread)}
         for item in here:
             sub = subs.get(item.position)
             a, b = (sub.charge, sub.limit) if sub else (0.0, 0.0)

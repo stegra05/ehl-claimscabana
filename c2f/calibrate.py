@@ -1,33 +1,27 @@
-"""Measure how far off our price estimates are, from the t bounds c2f.review recovered.
+"""Measure price-estimate error from the t bounds recovered by c2f.review.
 
 For every item of a finished game we know our raw median m, a lower bound t_lo on t (the
 highest fair charge anyone made) and an upper bound t_hi (the lowest charge rejected as
 fraud). The residual log(t / m) lies in [log(t_lo / m), log(t_hi / m)]; we take the midpoint
 when both bounds exist, else the one bound we have.
 
-The spread of those residuals is the one number that survives: it drives the acceptance limit
-(c2f/pricing.limit) and, capped at SIGMA_MAX because the charge grid is fragile at wide sigma,
-floors the estimate's own sigma. Everything comes from out/games.jsonl, so it improves with
-every game.
+Only reviews stamped with c2f.assess.ASSESSMENT_VERSION are used. A prompt change starts a
+new calibration cohort, because a prompt change changes the estimator's error distribution.
 
-The median residual per kind, trade and trade x unit used to shift every median before
-pricing, and no longer does (decision 59). That shift paid while the voices had structural
-blind spots a bucket could name: drying flat rates sat at +0.55 and valuables at +0.8. Once
-c2f/recall.py put the expert's own earlier verdicts next to each line, the biases collapsed
-into the band -0.00 to +0.15 while the spread of the residuals stayed at 0.68, so a group
-shift moves an item by less than the noise it adds. Re-fitted on the retrieval prompt's own
-medians it costs 78502 EUR over 35 replayed games, and 64577 even when it is fitted against
-t_lo rather than the midpoint, which is the target the money actually rewards.
+The RMS spread of the residuals is how far off our unshifted medians actually are. It drives the
+acceptance limit (c2f/pricing.limit) and, capped at SIGMA_MAX because the charge grid is
+fragile at wide sigma, floors the estimate's own sigma. Everything comes from
+out/games.jsonl, so it improves with every game.
 
-The trade normalisation stays: it is the bucket key for the per-item submission log and for
-the reviewer feedback.
+Median shifts by kind, trade and unit were removed in decision 60 after replaying the current
+retrieval prompt. Trade normalisation remains for submission logs and reviewer feedback.
 """
 
 import json
 import math
 import re
 
-from c2f.assess import SIGMA_MAX, flags
+from c2f.assess import ASSESSMENT_VERSION, SIGMA_MAX, flags
 from c2f.models import Estimate, LineItem
 from c2f.paths import games_path
 from c2f.pricing import DEFAULT_SPREAD
@@ -106,14 +100,12 @@ class Calibration:
         self.sigma_floor = min(spread, SIGMA_MAX)
 
     def apply(self, est: Estimate, item: LineItem | None = None) -> Estimate:
-        """Floor sigma at the measured spread and normalise the trade to the bucket name."""
+        """Floor sigma at measured error and normalise the trade to the bucket name."""
         desc = item.description if item else ""
         trade = infer_trade(desc, est.trade) or est.trade
         if est.stated_value or est.median <= 0:
             return est.model_copy(update={"trade": trade})
-        return est.model_copy(
-            update={"sigma": max(est.sigma, self.sigma_floor), "trade": trade}
-        )
+        return est.model_copy(update={"sigma": max(est.sigma, self.sigma_floor), "trade": trade})
 
     def as_dict(self) -> dict:
         return {"spread": round(self.spread, 3), "sigma_floor": round(self.sigma_floor, 3)}
@@ -128,6 +120,8 @@ def residual(it: dict) -> float | None:
     m = it.get("median")
     if not m or it.get("stated_value"):
         return None
+    if it.get("cap") and m > it["cap"]:
+        return None  # a stated ceiling bound the charge: the field settled the cap, not our median
     lo, hi = it["t_lo"], it["t_hi"]
     # a fraud verdict on an item nobody gets paid for is a coverage error, not a price error
     item = LineItem(position=it["position"], description=it["description"], quantity=1, unit="")
@@ -142,15 +136,20 @@ def residual(it: dict) -> float | None:
     return None
 
 
-def residuals(exclude_game: int | None = None) -> list[float]:
-    """Residuals over every reviewed game but exclude_game."""
+def residuals(
+    exclude_game: int | None = None,
+    assessment_version: str | None = ASSESSMENT_VERSION,
+) -> list[float]:
+    """Residuals for one prompt version; None selects all versions for historical replay."""
     out: list[float] = []
     games = games_path()
     if not games.exists():
         return out
     for line in games.read_text().splitlines():
         g = json.loads(line)
-        if g["game_id"] == exclude_game:
+        if g["game_id"] == exclude_game or (
+            assessment_version is not None and g.get("assessment_version") != assessment_version
+        ):
             continue
         for it in g["items"]:
             r = residual(it)
@@ -159,12 +158,15 @@ def residuals(exclude_game: int | None = None) -> list[float]:
     return out
 
 
-def calibration(exclude_game: int | None = None) -> Calibration:
-    """How far off our medians are, over the reviewed games."""
-    values = residuals(exclude_game)
+def calibration(
+    exclude_game: int | None = None,
+    assessment_version: str | None = ASSESSMENT_VERSION,
+) -> Calibration:
+    """RMS error of unshifted medians over the selected reviewed games."""
+    values = residuals(exclude_game, assessment_version)
     if not values:
         return Calibration()
-    return Calibration(math.sqrt(sum(v * v for v in values) / len(values)))
+    return Calibration(math.sqrt(sum(value * value for value in values) / len(values)))
 
 
 if __name__ == "__main__":

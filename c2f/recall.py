@@ -50,6 +50,41 @@ STOPWORDS = {
     "zum",
 }
 WORD = re.compile(r"[a-zäöüß]{3,}")
+UNIT_ALIASES = {
+    "h": "h",
+    "hr": "h",
+    "hrs": "h",
+    "hour": "h",
+    "hours": "h",
+    "std": "h",
+    "stunde": "h",
+    "stunden": "h",
+    "pcs": "pcs",
+    "pc": "pcs",
+    "piece": "pcs",
+    "pieces": "pcs",
+    "stk": "pcs",
+    "stück": "pcs",
+    "stueck": "pcs",
+    "unit": "pcs",
+    "units": "pcs",
+    "m2": "m2",
+    "m²": "m2",
+    "qm": "m2",
+    "sqm": "m2",
+    "day": "day",
+    "days": "day",
+    "tag": "day",
+    "tage": "day",
+    "m": "m",
+    "linear m": "m",
+    "lfm": "m",
+    "rm": "m",
+    "flat rate": "flat",
+    "psch": "flat",
+    "pauschal": "flat",
+    "pauschale": "flat",
+}
 
 
 def words(description: str) -> frozenset[str]:
@@ -59,6 +94,14 @@ def words(description: str) -> frozenset[str]:
 
 def overlap(a: frozenset[str], b: frozenset[str]) -> float:
     return len(a & b) / len(a | b) if a and b else 0.0
+
+
+def unit_key(unit: str) -> str:
+    """A conservative unit key. Empty and punctuation-only units are not scalable."""
+    clean = " ".join(unit.strip().lower().split())
+    if not any(c.isalnum() for c in clean):
+        return ""
+    return UNIT_ALIASES.get(clean, clean)
 
 
 @dataclass(frozen=True)
@@ -78,30 +121,50 @@ class Verdict:
     def paid(self) -> bool:
         return self.t_lo > 0
 
-    def line(self, quantity: float, amount: bool = True) -> str:
+    def line(self, quantity: float, unit: str, amount: bool = True) -> str:
         """One prompt line, scaled from the earlier quantity to this invoice's.
 
-        Without `amount` only the coverage fact is stated: see `show_amount`.
+        Without `amount` only the earlier claim outcome is stated: see `show_amount`.
         """
-        scale = quantity / self.quantity if self.quantity > 0 else 1.0
+        comparable_unit = bool(unit_key(self.unit)) and unit_key(self.unit) == unit_key(unit)
+        scale = (
+            quantity / self.quantity if amount and comparable_unit and self.quantity > 0 else 1.0
+        )
         same = abs(scale - 1.0) < 1e-9
         qty = f"{self.quantity:g} {self.unit}".strip()
         head = f'- "{self.description}" ({qty}, game {self.game}): '
         if not self.paid:
-            rejected = (
-                f", a charge of {self.t_hi:.0f} EUR was rejected as fraud" if self.t_hi else ""
-            )
-            return f"{head}NOT PAID{rejected}"
+            if not amount:
+                return (
+                    f"{head}no fair charge was observed in that earlier claim; decide this "
+                    "claim from its own policy and damage facts"
+                )
+            if not comparable_unit:
+                return (
+                    f"{head}no fair charge was observed, but the unit differs from this line; "
+                    "the earlier rejected amount is not comparable"
+                )
+            bound = f"; its fair threshold was below {self.t_hi:.0f} EUR" if self.t_hi else ""
+            if self.t_hi and not same:
+                bound += f" ({self.t_hi * scale:.0f} EUR at this quantity)"
+            return f"{head}no fair charge was observed in that earlier claim{bound}"
         if not amount:
             return (
-                f"{head}covered, but the amount was specific to that item: price this "
-                "one from the description of this claim"
+                f"{head}a fair charge was paid, but the amount was specific to that item: "
+                "price this one from the description of this claim"
+            )
+        if not comparable_unit:
+            return (
+                f"{head}a fair charge was paid, but the unit differs from this line; "
+                "do not reuse or scale the earlier amount"
             )
         body = f"the expert paid {self.t_lo:.0f} EUR"
         if self.t_hi:
             body += f" and rejected {self.t_hi:.0f} EUR as excessive"
         if not same:
-            body += f"; at your quantity that is {self.t_lo * scale:.0f} EUR"
+            body += f"; at this quantity the paid amount scales to {self.t_lo * scale:.0f} EUR"
+            if self.t_hi:
+                body += f" and the rejected amount to {self.t_hi * scale:.0f} EUR"
         return head + body
 
 
@@ -164,7 +227,7 @@ def evidence(items: list[LineItem], before: int | None = None, k: int = K) -> di
         hits = similar(item, past, k)
         if hits:
             amount = show_amount(hits)
-            out[item.position] = [h.line(item.quantity, amount) for h in hits]
+            out[item.position] = [h.line(item.quantity, item.unit, amount) for h in hits]
     return out
 
 
@@ -180,21 +243,19 @@ def block(items: list[LineItem], before: int | None = None, k: int = K) -> str:
         parts.extend(lines)
     return (
         "VERDICTS OF THE SAME EXPERT ON THE SAME INVOICE LINES IN EARLIER CLAIMS.\n"
-        "These are settled facts about what this expert pays, per position. They outrank the "
-        "market price table and your own price sense: when a position has verdicts below, "
-        "price it at the amount the expert paid (scaled to this invoice's quantity, and "
-        "adjusted only for a size, area or duration the description states), and treat a "
-        "NOT PAID line as strong evidence that the item is not covered. Different claims, so "
-        "the wording around the line may differ; the amount is what carries over.\n"
-        + "\n".join(parts)
-        + "\n\n"
+        "These are settled price observations from earlier claims, per position. When units "
+        "and scope match, they outrank the market price table and your own price sense. Scale "
+        "both paid and rejected amounts only when the units are comparable. Coverage does not "
+        "carry across claims: decide it from this claim's policy and damage description. 'No "
+        "fair charge was observed' only bounds the earlier claim's threshold; it does not prove "
+        "that either claim is uncovered.\n" + "\n".join(parts) + "\n\n"
     )
 
 
 def coverage(before: int | None = None) -> None:
     """How much of each reviewed invoice the retrieval reaches (uv run python -m c2f.recall)."""
     games = [json.loads(line) for line in games_path().read_text().splitlines()]
-    hits = total = 0
+    hits = usable = total = 0
     errors = []
     for game in games:
         items = [
@@ -213,10 +274,22 @@ def coverage(before: int | None = None) -> None:
             if not found:
                 continue
             hits += 1
-            paid = [f.t_lo / f.quantity * item.quantity for f in found if f.paid]
+            amount = show_amount(found)
+            paid = [
+                f.t_lo / f.quantity * item.quantity
+                for f in found
+                if amount
+                and f.paid
+                and f.quantity > 0
+                and unit_key(f.unit)
+                and unit_key(f.unit) == unit_key(item.unit)
+            ]
+            if paid:
+                usable += 1
             if paid and it["t_lo"] > 0:
                 errors.append(abs(median(paid) / it["t_lo"] - 1))
     print(f"{hits}/{total} items ({hits / total:.0%}) carry at least one earlier verdict")
+    print(f"{usable}/{total} items ({usable / total:.0%}) carry a reusable earlier amount")
     if errors:
         print(f"median relative error against t_lo on {len(errors)} of them: {median(errors):.0%}")
 

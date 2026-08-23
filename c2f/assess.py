@@ -40,6 +40,9 @@ LUNA_EFFORT = "none"
 DEADLINE = 15.0  # seconds; voices still running after that are dropped
 MIN_RUNS = 2
 MAX_LESSONS = 40
+# Calibration must only consume outcomes produced by this assessment prompt. A prompt change
+# changes the estimator's residual distribution, so old outcomes no longer measure its spread.
+ASSESSMENT_VERSION = "line-recall-v1"
 # Reference material (policy, price table) first and the invoice with its evidence last:
 # the policy is 56,000 characters and what the voices must act on belongs at the end of it.
 ITEMS_LAST = True
@@ -51,6 +54,8 @@ SIGMA_MAX = 0.5
 Z90 = 1.2816  # 10% / 90% quantiles of a normal
 
 last_raw: list[dict] = []  # per voice: model and the LLM's own numbers of the last assessment
+
+CapKind = Literal["none", "per_item_sublimit", "agreed_value", "sum_insured", "other"]
 
 INSTRUCTIONS = """You are a senior insurance claims expert (property, motor, theft, liability)
 reviewing an invoice against a policy and a damage description. Documents may be English or
@@ -71,18 +76,29 @@ German. For each line item decide:
 2. the fair gross total price in EUR (incl. VAT) for the whole line item (quantity times
    unit price) that a claims expert would accept as the MAXIMUM reasonable amount: median,
    10% and 90% quantile. Apply the policy's indemnity rules (market value, replacement
-   value, sum insured, caps, deductible) and any value stated in the description (if the
-   description says the item was worth 420 EUR, the expert accepts exactly 420: return it
-   as stated_value). Otherwise stated_value is null and
+   value, deductible) and any value stated in the description (if the description says the
+   item was worth 420 EUR, the expert accepts exactly 420: return it as stated_value).
+   Otherwise stated_value is null and
    use customary German market prices 2026; treat the price table as raw market data.
    Stolen or destroyed personal valuables (watches, jewellery, phones, bikes, bags) are paid
    at the replacement value of the item that was actually lost. When no brand, model or
    price is given, the wording of the description is the only price signal: "expensive",
    "luxury", "designer", "premium", "high-end" mean the luxury tier of the price table,
    not an average item (an "expensive watch" taken in an armed robbery is a 5000 to 10000
-   EUR watch; when in doubt between tiers take the lower one). Do not discount a guessed
-   value for betterment, depreciation or a policy sub-limit whose amount is not stated; the
-   expert pays the full replacement value.
+   EUR watch; when in doubt between tiers take the lower one). The price fields always
+   carry the full replacement value of what was lost, never discounted for betterment,
+   depreciation or a policy sub-limit; a ceiling the policy applies belongs in the cap
+   fields, not in the price.
+3. cap_kind and cap_amount: the monetary ceiling the policy applies to this line item, so
+   that the expert pays min(fair value, ceiling). cap_kind is "per_item_sublimit" when the
+   item falls in a class for which the policy states a per-item or per-class sub-limit
+   (e.g. valuables such as jewellery and watches, or cash) and no schedule or agreed value
+   for it is mentioned; "agreed_value" when a valuables schedule, an agreed value or a
+   valuation certificate for the item is mentioned (it replaces the sub-limit);
+   "sum_insured" when only the sum insured or a head-of-cost limit bounds it; "other" for
+   any other stated ceiling; "none" otherwise. cap_amount is that ceiling as a gross EUR
+   total for the line item when the documents state the number; null when they show a
+   placeholder such as [amount] or no number at all.
 Be calibrated: the 10-90 interval should contain the true expert value 80% of the time.
 Return one entry per item with the same position numbers."""
 
@@ -95,7 +111,18 @@ class ItemAssessment(BaseModel):
     price_p90: float = Field(ge=0)
     stated_value: float | None = Field(
         description="the item's fair gross total if the policy or description states it "
-        "outright (e.g. 'worth 420 Euros', a sum insured cap that binds), else null"
+        "outright (e.g. 'worth 420 Euros'), else null; a policy ceiling goes into cap_amount"
+    )
+    cap_kind: CapKind = Field(
+        description="the monetary ceiling the policy applies to this line: per_item_sublimit "
+        "for a class with a per-item or per-class sub-limit and no schedule or agreed value; "
+        "agreed_value when a valuables schedule, agreed value or valuation certificate for "
+        "the item is mentioned; sum_insured when only the sum insured or a head-of-cost limit "
+        "bounds it; other for any other stated ceiling; none otherwise"
+    )
+    cap_amount: float | None = Field(
+        description="that ceiling as a gross EUR total for the line item when the documents "
+        "state the number; null when they show a placeholder or no number"
     )
     trade: str
     kind: Literal["service", "goods"] = Field(
@@ -124,6 +151,8 @@ class LeanItemAssessment(BaseModel):
     price_median: float = Field(ge=0)
     price_p90: float = Field(ge=0)
     stated_value: float | None
+    cap_kind: CapKind
+    cap_amount: float | None
     kind: Literal["service", "goods"]
     reason: str = Field(description="at most eight words")
 
@@ -192,9 +221,10 @@ def assess_once(
     items_last: bool = ITEMS_LAST,
 ) -> list[ItemAssessment]:
     """One voice. `prices` attaches the market ranges, `lean` asks for the short schema."""
-    reference = f"POLICY:\n{case.policy}\n\n"
+    policy = f"POLICY:\n{case.policy}\n\n"
+    market = ""
     if prices:
-        reference += (
+        market = (
             "MARKET PRICE RANGES (gross EUR, trade,item,unit,low,high; the low end is a bargain "
             "offer, a claims expert accepts customary invoice levels up to the high end):\n"
             f"{price_ranges()}\n\n"
@@ -204,7 +234,9 @@ def assess_once(
         f"LINE ITEMS:\n{chr(10).join(i.model_dump_json() for i in items)}\n\n"
         f"{extra}"
     )
-    text = reference + task if items_last else task + reference
+    # New prompt: reference first, task last. Benchmark baseline: reproduce the old order
+    # exactly, with policy first, task in the middle and the market table last.
+    text = policy + market + task if items_last else policy + task + market
     schema = LeanAssessment if lean else Assessment
     result = structured(INSTRUCTIONS, text, schema, [], effort=effort, label="assess", model=model)
     if lean:
@@ -290,6 +322,9 @@ def aggregate(runs: list[list[ItemAssessment]]) -> list[Estimate]:
         else:
             median, sigma = 0.0, SIGMA_MAX
         stated = [e.stated_value for e in ests if e.stated_value]
+        cap_kinds = [e.cap_kind for e in ests]
+        cap_kind = max(set(cap_kinds), key=cap_kinds.count)
+        caps = [e.cap for e in ests if e.cap]
         kinds = [e.kind for e in ests]
         trades = [e.trade for e in ests if e.trade]
         out.append(
@@ -299,14 +334,21 @@ def aggregate(runs: list[list[ItemAssessment]]) -> list[Estimate]:
                 median=round(median, 2),
                 sigma=sigma,
                 stated_value=stated[0] if len(stated) * 2 >= len(ests) else None,
+                cap_kind=cap_kind if cap_kinds.count(cap_kind) * 2 > len(ests) else "none",
+                cap=round(statistics.median(caps), 2) if len(caps) * 2 >= len(ests) else None,
                 kind=max(set(kinds), key=kinds.count),
                 trade=max(set(trades), key=trades.count) if trades else "",
-                reasoning=" | ".join(f"p={e.p_covered:.2f} m={e.median:.0f}" for e in ests)
-                + " || "
-                + ests[0].reasoning,
+                reasoning=" | ".join(voice_summary(e) for e in ests) + " || " + ests[0].reasoning,
             )
         )
     return out
+
+
+def voice_summary(e: Estimate) -> str:
+    text = f"p={e.p_covered:.2f} m={e.median:.0f}"
+    if e.cap_kind != "none":
+        text += f" cap={e.cap_kind}" + (f":{e.cap:.0f}" if e.cap else "")
+    return text
 
 
 # Keyword flags. Only a missing quantity is hard capped. All semantic flags stay as calibration
@@ -369,6 +411,8 @@ def to_estimate(a: ItemAssessment) -> Estimate:
         median=median,
         sigma=sigma,
         stated_value=a.stated_value if a.stated_value and a.stated_value > 0 else None,
+        cap_kind=a.cap_kind,
+        cap=a.cap_amount if a.cap_amount and a.cap_amount > 0 else None,
         kind=a.kind,
         trade=a.trade,
         reasoning=f"[{a.trade}] {a.reasoning}",

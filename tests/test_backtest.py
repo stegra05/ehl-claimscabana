@@ -9,6 +9,7 @@ import json
 import pytest
 
 from c2f import accept, backtest, pricing
+from c2f.assess import ASSESSMENT_VERSION
 from c2f.models import Estimate
 
 
@@ -90,6 +91,8 @@ def test_bounds_ignore_our_own_charge(tmp_path, monkeypatch):
                 "p_covered": 1.0,
                 "kind": "service",
                 "stated_value": None,
+                "cap_kind": "per_item_sublimit",
+                "cap": 3000.0,
                 "t_lo": 900.0,  # what review.py recorded, our own charge included
                 "t_hi": 400.0,
                 "incoming": [],
@@ -103,6 +106,7 @@ def test_bounds_ignore_our_own_charge(tmp_path, monkeypatch):
     assert item.t_lo == 100.0  # ours dropped
     assert item.t_hi == 400.0
     assert backtest.p_fair(900.0, item) == 0.0  # and our charge is no longer scored as fair
+    assert item.estimate.cap_kind == "per_item_sublimit" and item.estimate.cap == 3000.0
 
 
 def test_the_shipped_policy_beats_what_we_actually_submitted():
@@ -119,10 +123,12 @@ def test_the_shipped_policy_beats_what_we_actually_submitted():
     ],
 )
 def test_no_charge_multiple_is_materially_better(monkeypatch, constant, alternatives):
-    """A shallow moving optimum is noise; alert only when an alternative gains 5000 EUR."""
-    rows = backtest.load()
-    best = backtest.evaluate(rows)["net"]
+    """Select live constants only from outcomes produced by the current assessment prompt."""
+    rows = backtest.load(assessment_version=ASSESSMENT_VERSION)
+    if not rows:
+        pytest.skip("no reviewed games from the current assessment prompt")
+    best = backtest.evaluate(rows, assessment_version=ASSESSMENT_VERSION)["net"]
     for value in alternatives:
         monkeypatch.setattr(pricing, constant, value)
-        candidate = backtest.evaluate(rows)["net"]
+        candidate = backtest.evaluate(rows, assessment_version=ASSESSMENT_VERSION)["net"]
         assert candidate < best + 5000, f"{constant}={value} gains {candidate - best:.0f} EUR"

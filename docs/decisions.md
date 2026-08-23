@@ -230,7 +230,8 @@ Append-only log of decisions and why. Date, decision, reason, alternative reject
     plumbing pieces at +0.42 and drying pieces at -0.43; the per-trade median averaged them
     to 0. Rejected: unit-rate prompting (the errors are in flat and piece amounts, not in
     hourly rates).
-38. **Valuables without a stated value get `b = 4 x median` (superseded by decision 54).**
+38. **Valuables without a stated value get `b = 4 x median` (capped by decision 54, removed by
+    decision 58).**
     Games 10 and 12: t at 5x and
     3x our median, the 0.91 rule rejected nine fair charges each (19.5k and 6.6k). Over all
     reviewed valuables items accept-all would have cost 16k against 28k.
@@ -291,7 +292,8 @@ matters as much as what changed.
     that spans 3% of total cost. The rule already sits at its optimum, which is why this work went
     to the income side: our costs are the lowest in the field and our income is the lowest of the
     top five.
-46. **The valuables `4 x median` limit is worth 25654 EUR.** Dropping it to 1x costs that much;
+46. **The valuables `4 x median` limit is worth 25654 EUR (superseded by decision 58).**
+    Dropping it to 1x costs that much;
     raising it to 6x changes nothing, so 4x already accepts everything the field sends on those
     items. Decision 38 confirmed.
 47. **Raising the charge coverage gate from 0.5 to 0.7 looked like +5385 and was rejected.**
@@ -349,7 +351,8 @@ matters as much as what changed.
     writes `out/games.jsonl` cannot pin itself to the stale committed one. 67 lines removed and
     every settled number unchanged, which is what made the duplication safe to delete.
 
-54. **Cap every unstated acceptance limit at 3000 EUR.** Exact replay through game 31 saves
+54. **Cap every unstated acceptance limit at 3000 EUR (superseded by decision 58).** Exact
+    replay through game 31 saves
     48,274.57 EUR with no observed added cost, entirely by containing game 27. Games 1 to 20
     selected a nearby 2500 EUR cap, which saved 45,396.88 EUR on games 21 to 31. Documented
     stated values remain exempt. Multi-scenario pricing and interval-censored calibration
@@ -397,8 +400,49 @@ matters as much as what changed.
     prompted from the stale snapshot for the rest of the night. `c2f/paths.py` now resolves
     both logs per call and everything reads through it.
 
+## 2026-08-23, policy cap
 
-58. **Give each invoice line the expert's own earlier verdicts on that line.** The invoice
+58. **One policy ceiling per line item replaces the valuables hacks.** The expert pays
+    `t = min(fair value, ceiling)`, so the assessment now reports `cap_kind` (per-item
+    sub-limit, agreed value, sum insured, other, none) and `cap_amount` beside the value, and
+    the pricing reads them: a stated amount bounds charge and limit like a stated value; a
+    ceiling without a number changes nothing, whatever its kind. `cap_kind` is logged all the
+    same, as the evidence to read the first time a schedule amount is visible, and
+    `agreed_value` documents the game-41 reading. Three rules go: the `4 x median`
+    valuables limit (decisions 38 and 46), measured at -13.1k of reviewer cost over games 7
+    to 42, all of it wrong accepts on lines that were not valuables (game 42 pos 15 painting
+    restoration -2.5k, game 32 pos 4 TV set -2.2k, game 40 pos 13 painting return transport
+    -1.8k); the flat 3000 EUR cap on every unstated limit (decision 54), which over the same
+    games saved 24.3k in game 27, cost 26.7k in game 41 and touched no other item, net -2.5k,
+    a coin flip between two kinds of the same case; and the prompt sentence that told the
+    voices to ignore an unstated sub-limit, true for the value and wrong for the limit.
+
+    The three cases are one template, an expensive watch taken in a robbery abroad. Game 10
+    mentioned no schedule and paid the value (`t >= 7225`). Game 27 mentioned no schedule and
+    settled at the sub-limit (`t` in [3000, 3022), "whatever the actual value of the item");
+    our `b` of 65052 (4 x median) paid 48k of fraud. Game 41 declared the watch on a
+    valuables schedule with a valuation certificate (`t` in [11131, 13417)); the voices said
+    7500 to 9500, a stale calibration shift made it 13417 (fraud, 0 income), and the 3000 cap
+    then rejected seven fair charges (26.7k of penalties). Game 44 is a fourth instance with
+    no schedule mentioned and paid the value in full (`t >= 9361`); the flat cap cost 21.7k of
+    penalties there. A 3000 EUR prior for an unstated per-item sub-limit was tried on this
+    branch and dropped: the amounts live in the hidden schedule and differ per case (3000 in
+    game 27, at least 7225 in game 10, at least 9361 in game 44), all four voices label the
+    watch `per_item_sublimit` in games 10, 27 and 44 alike, so the prior would keep 24.3k in
+    game 27 and cost 17.9k and 21.7k of penalties in games 10 and 44, and 71% of the charges
+    between the sub-limit and the value were fair (15 of 21), above the 2/3 the reject rule
+    needs. Only a stated amount binds.
+
+    Backtest over the 46 reviewed games, walked forward: the shipped policy moves from net
+    223110 to 291069, income unchanged (the old logs carry no cap fields, so only the two
+    removed limit rules act): +62.6k in game 44 and +26.7k in game 41 from fair charges above
+    3000 no longer rejected, -24.3k in game 27 and -9.4k in game 12 from the fraud the 4x
+    limit and the flat cap had contained there, the rest under 5k. Dry runs on the case files:
+    all four voices say `agreed_value` with no amount on game 41 (charge and limit 7746) and
+    `per_item_sublimit` with no amount on games 10, 27 and 44 (game 27: charge and limit
+    8500).
+
+59. **Give each invoice line the expert's own earlier verdicts on that line.** The invoice
     generator reuses its wording: 406 of the 610 reviewed line items repeat a line an earlier
     case already carried, and the amount the expert accepts for a repeated line barely moves
     (median max/min of `t_lo` inside a repeated group: 1.14). The prompt was not using that.
@@ -407,11 +451,13 @@ matters as much as what changed.
     although the same expert had paid 359 and 408 for the identical line in games 25 and 35.
 
     `c2f/recall.py` attaches the three most similar earlier verdicts to each position, scaled
-    by quantity, drawn only from games strictly older than the one being priced. Similarity is
-    a Jaccard overlap of content words with digits stripped, cut at 0.7: below that the
-    retrieved amount is worse than the voices' own guess (median |log| error 0.51 in the 0.5
-    to 0.7 band against 0.23 for the voices), above it far better (0.13). The threshold is
-    flat between 0.6 and 0.8. Retrieval reaches 45% of all items and 48% of the covered ones.
+    by quantity only across compatible units, drawn only from games strictly older than the
+    one being priced. Similarity is a Jaccard overlap of content words with digits stripped,
+    cut at 0.7: below that the retrieved amount is worse than the voices' own guess (median
+    |log| error 0.51 in the 0.5 to 0.7 band against 0.23 for the voices), above it far better
+    (0.13). The threshold is flat between 0.6 and 0.8. Retrieval reaches 45% of all items and
+    48% of the covered ones. Coverage never carries across claims; a prior rejection only
+    bounds that earlier claim's threshold.
 
     Two things had to be right for it to pay. The invoice and its evidence belong at the END
     of the prompt, after the 57,000-character policy and the price table: the same evidence in
@@ -422,7 +468,7 @@ matters as much as what changed.
     14 where two verdicts agree. Shown the 3000 EUR that game 27 paid on the same wording,
     the voices priced game 41's "Compensation for robbery damage" at 3000 and the expert had
     paid the field 11131, worth -72197 in the replay on its own. A goods line seen once now
-    states the coverage fact and withholds the amount, and game 41 returns to 7500.
+    states the earlier claim outcome and withholds the amount, and game 41 returns to 7500.
 
     Settled by `c2f/bench.py` over the 33 games whose case files are still on disk, rerunning
     all four voices per variant against the real field:
@@ -440,46 +486,23 @@ matters as much as what changed.
 
     The bench settles without a calibration shift on purpose. The shift is fitted on the old
     prompt's residuals, so applying it to a new prompt's medians corrects an error that
-    prompt no longer makes.
+    prompt no longer makes. Runs and reviews now carry an assessment version, and calibration
+    only consumes reviews from the current version. The new prompt therefore starts with the
+    default spread and learns its own spread from completed games.
 
-59. **Stop shifting the median. The calibration keeps only the spread.** Decision 58 asked
-    what the per-kind, per-trade and per-trade-x-unit shifts should be now that the prompt
-    carries the expert's own earlier verdicts. Re-fitted retroactively on the retrieval
-    prompt's own medians, over the 35 games `c2f/bench.py` replays, they should be dropped
-    altogether. Settled against the real field, at the shipped charge multiple:
+60. **Stop shifting the median. Keep only the spread.** Replaying the retrieval prompt on 35
+    games showed that every fitted level correction lost money at the shipped charge rule:
 
     | calibration applied to the retrieval prompt's medians | net |
     | --- | --- |
     | none | 440393 |
-    | the shifts fitted on the previous prompt, as production applies them today | 314445 |
-    | re-fitted on the new medians, kind + trade + unit | 310994 |
-    | re-fitted on the new medians, kind only | 314958 |
-    | one flat +0.085, the whole error treated as a level | 322155 |
-    | re-fitted against `t_lo` instead of the bracket midpoint, per kind | 375817 |
-    | the same, per trade | 364706 |
+    | previous prompt's shifts | 314445 |
+    | re-fitted kind, trade and unit shifts | 310994 |
+    | re-fitted kind-only shifts | 314958 |
+    | re-fitted kind shifts against `t_lo` | 375817 |
 
-    The shift is not stale, it is over. It paid while the voices had structural blind spots a
-    bucket could name: drying flat rates sat at +0.55 and valuables at +0.8 (decision 24).
-    With the retrieved verdicts in the prompt the bucket biases collapse into the band -0.00
-    to +0.15 while the spread of the residuals stays at 0.68, so the shift moves an item by
-    less than the noise it adds. Fitting it against `t_lo` rather than the midpoint fixes the
-    target and still loses 64577, which is the same argument in a second form.
-
-    Splitting `Calibration.apply` shows the two halves separately: the median shift is worth
-    -78502 and the trade renaming -50856, the second because normalising a description into
-    `wertsachen_kunst` hands 20 more items to the 4x valuables limit. That branch is the one
-    PR #40 replaces with a policy ceiling; this decision does not touch it.
-
-    What remains in `c2f/calibrate.py` is the spread and the trade normalisation the
-    submission log and the reviewer feedback key on. Gone: `MAX_SHIFT`, `MIN_ITEMS`,
-    `MIN_TRADE_ITEMS`, `SHRINKAGE_K`, `shrink`, the three shift dictionaries and the unit
-    classifier that only the finest of them used. A second effect is that `review.py` now
-    logs the medians the voices actually produced, so the next residual measures the
-    assessment rather than the assessment plus yesterday's correction.
-
-    Not done here, and both measured: the covered charge multiple wants 0.95 rather than 1.00
-    on the new medians (+31198, and leave-one-game-out picks 0.95 in 34 of 35 folds), and
-    `tests/test_backtest.py` reports that `UNCOVERED_CHARGE_MULT` leaves 17244 EUR on the
-    table. Both are charge constants, both are selected by a sweep that still reads the old
-    prompt's logged medians, and both belong in one retune of their own once games have been
-    played with the retrieval prompt.
+    The retrieved verdicts removed the bucket biases the shifts corrected while residual RMS
+    stayed near 0.68. `Calibration` now leaves medians unchanged, retains the measured spread
+    and sigma floor, and keeps trade normalisation for logs and reviewer feedback. Residuals
+    remain isolated by assessment version and skip lines whose stated policy cap bound the
+    observed threshold.

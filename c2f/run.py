@@ -31,8 +31,8 @@ CASES = Path("cases/[PUBLIC] EHL Cases/cases")
 OUT = Path("out")
 RUNS = OUT / "runs.jsonl"
 KEY_TIMEOUT_SECONDS = 45
-# Kept clear for decrypt, parse, LLM, price and submit (AGENTS.md: well under 20s, on a 60s
-# window). Off-clock work before a case release must finish this far ahead of it.
+# Keep the full 60-second case window clear. Off-clock work before a case release must finish
+# this far ahead of it.
 CASE_WINDOW_SECONDS = 60
 
 
@@ -117,6 +117,7 @@ def run_case(game_id: int, dry: bool, local_dir: Path | None = None) -> None:
     record = {
         "time": datetime.now(UTC).isoformat(timespec="seconds"),
         "game_id": game_id,
+        "assessment_version": assess_mod.ASSESSMENT_VERSION,
         "dry": dry,
         "seconds_total": round(time.perf_counter() - clock.t0, 2),
         "llm_calls": llm.drain_calls(),
