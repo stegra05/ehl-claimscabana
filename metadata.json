@@ -3,7 +3,7 @@
   "checkpoint_id": "01M0PJGR7J96Z78TNQMCYBK2FC",
   "strategy": "manual-commit",
   "branch": "steffen/uncovered-charge",
-  "checkpoints_count": 1,
+  "checkpoints_count": 4,
   "files_touched": [
     "docs/architecture.md",
     "docs/decisions.md",
@@ -17,13 +17,20 @@
       "compact_transcript": "/0/transcript.jsonl",
       "content_hash": "/0/content_hash.txt",
       "prompt": "/0/prompt.txt"
+    },
+    {
+      "metadata": "/1/metadata.json",
+      "transcript": "/1/full.jsonl",
+      "compact_transcript": "/1/transcript.jsonl",
+      "content_hash": "/1/content_hash.txt",
+      "prompt": "/1/prompt.txt"
     }
   ],
   "token_usage": {
-    "input_tokens": 102,
-    "cache_creation_tokens": 270531,
-    "cache_read_tokens": 5143650,
-    "output_tokens": 71936,
-    "api_call_count": 52
+    "input_tokens": 320,
+    "cache_creation_tokens": 503954,
+    "cache_read_tokens": 20725341,
+    "output_tokens": 173236,
+    "api_call_count": 163
   }
 }

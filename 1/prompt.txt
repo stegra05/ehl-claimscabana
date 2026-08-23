@@ -1,0 +1,13 @@
+/goal Analyse von Games 54 (Strategy Change) bis jetzt. Was sind learnings?
+
+---
+
+.
+
+---
+
+.
+
+---
+
+Anythhing we could do? What could we do improve? Further prompt engineering?
