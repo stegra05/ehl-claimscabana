@@ -40,6 +40,10 @@ LUNA_EFFORT = "none"
 DEADLINE = 15.0  # seconds; voices still running after that are dropped
 MIN_RUNS = 2
 MAX_LESSONS = 40
+# Calibration must only consume outcomes produced by this assessment prompt. A prompt change
+# changes the estimator's residuals, so carrying shifts across versions double-corrects errors
+# the new prompt may no longer make.
+ASSESSMENT_VERSION = "line-recall-v1"
 # Reference material (policy, price table) first and the invoice with its evidence last:
 # the policy is 56,000 characters and what the voices must act on belongs at the end of it.
 ITEMS_LAST = True
@@ -192,9 +196,10 @@ def assess_once(
     items_last: bool = ITEMS_LAST,
 ) -> list[ItemAssessment]:
     """One voice. `prices` attaches the market ranges, `lean` asks for the short schema."""
-    reference = f"POLICY:\n{case.policy}\n\n"
+    policy = f"POLICY:\n{case.policy}\n\n"
+    market = ""
     if prices:
-        reference += (
+        market = (
             "MARKET PRICE RANGES (gross EUR, trade,item,unit,low,high; the low end is a bargain "
             "offer, a claims expert accepts customary invoice levels up to the high end):\n"
             f"{price_ranges()}\n\n"
@@ -204,7 +209,9 @@ def assess_once(
         f"LINE ITEMS:\n{chr(10).join(i.model_dump_json() for i in items)}\n\n"
         f"{extra}"
     )
-    text = reference + task if items_last else task + reference
+    # New prompt: reference first, task last. Benchmark baseline: reproduce the old order
+    # exactly, with policy first, task in the middle and the market table last.
+    text = policy + market + task if items_last else policy + task + market
     schema = LeanAssessment if lean else Assessment
     result = structured(INSTRUCTIONS, text, schema, [], effort=effort, label="assess", model=model)
     if lean:

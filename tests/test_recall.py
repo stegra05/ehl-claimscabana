@@ -104,14 +104,51 @@ def test_amounts_scale_to_this_invoice_quantity(tmp_path, monkeypatch):
     use_games(tmp_path, monkeypatch)
     line = recall.evidence([item("Drying fan", quantity=6.0)], before=40)[1][0]
     assert "the expert paid 45 EUR" in line
-    assert "at your quantity that is 90 EUR" in line
+    assert "paid amount scales to 90 EUR" in line
+
+
+def test_paid_and_rejected_bounds_both_scale(tmp_path, monkeypatch):
+    use_games(tmp_path, monkeypatch)
+    lines = recall.evidence([item("Room dryer unit", quantity=2.0)], before=40)[1]
+    older = next(line for line in lines if "game 25" in line)
+    assert "paid amount scales to 816 EUR" in older
+    assert "rejected amount to 1048 EUR" in older
+
+
+def test_amounts_do_not_scale_across_different_units(tmp_path, monkeypatch):
+    use_games(
+        tmp_path,
+        monkeypatch,
+        [
+            {
+                "game_id": 12,
+                "items": [
+                    {
+                        "position": 1,
+                        "description": "Replace skirting boards",
+                        "quantity": 1.0,
+                        "unit": "pcs",
+                        "kind": "service",
+                        "t_lo": 119.2,
+                        "t_hi": 150.0,
+                    }
+                ],
+            }
+        ],
+    )
+    line = recall.evidence(
+        [item("Replace skirting boards", quantity=25.0, unit="linear m")], before=18
+    )[1][0]
+    assert "unit differs" in line
+    assert "2980" not in line
 
 
 def test_an_unpaid_line_is_marked(tmp_path, monkeypatch):
     use_games(tmp_path, monkeypatch)
     line = recall.evidence([item("Preventive mould treatment")], before=40)[1][0]
-    assert "NOT PAID" in line
-    assert "88 EUR was rejected as fraud" in line
+    assert "no fair charge was observed" in line
+    assert "threshold was below 88 EUR" in line
+    assert "not covered" not in line
 
 
 def test_block_groups_by_position_and_is_empty_without_hits(tmp_path, monkeypatch):
@@ -120,6 +157,7 @@ def test_block_groups_by_position_and_is_empty_without_hits(tmp_path, monkeypatc
     text = recall.block(items, before=40)
     assert 'POSITION 4 "Room dryer unit"' in text
     assert "POSITION 5" not in text
+    assert "Coverage does not carry across claims" in text
     assert recall.block([item("Unrelated glazing work")], before=40) == ""
 
 

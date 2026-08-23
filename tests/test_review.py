@@ -1,6 +1,7 @@
 import json
 
 from c2f import review as review_mod
+from c2f.assess import ASSESSMENT_VERSION
 from c2f.review import charges
 
 
@@ -50,6 +51,7 @@ def test_review_keeps_our_charge_separate_from_capped_payment(tmp_path, monkeypa
         json.dumps(
             {
                 "game_id": 28,
+                "assessment_version": ASSESSMENT_VERSION,
                 "submission": [{"position": 1, "charge": 7313.49, "limit": 0.0}],
                 "items": [{"position": 1, "description": "Boiler", "quantity": 1, "unit": "pcs"}],
                 "priced": [
@@ -87,3 +89,4 @@ def test_review_keeps_our_charge_separate_from_capped_payment(tmp_path, monkeypa
     assert result["items"][0]["a"] == 7313.49
     assert result["items"][0]["paid_per_acceptance"] == 2000.0
     assert result["performance"]["fraud_paid"] == 2000.0
+    assert result["assessment_version"] == ASSESSMENT_VERSION

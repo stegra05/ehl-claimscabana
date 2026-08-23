@@ -440,4 +440,6 @@ matters as much as what changed.
 
     The bench settles without a calibration shift on purpose. The shift is fitted on the old
     prompt's residuals, so applying it to a new prompt's medians corrects an error that
-    prompt no longer makes.
+    prompt no longer makes. Runs and reviews now carry an assessment version, and calibration
+    only consumes reviews from the current version. The new prompt therefore starts with no
+    shift and learns one again from its own completed games.

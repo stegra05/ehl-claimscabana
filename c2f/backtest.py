@@ -168,7 +168,9 @@ def evaluate(rows: list[Item], policy=None) -> dict:
     income_total = cost_total = 0.0
     per_game: dict[int, float] = {}
     for game in sorted({r.game for r in rows}):
-        cal = calibrate.calibration(exclude_game=game)
+        # Stored estimates span the pre-versioned prompt history. Replay them against the
+        # calibration cohort they actually produced, not the current live prompt's cohort.
+        cal = calibrate.calibration(exclude_game=game, assessment_version=None)
         field = accept.fit(exclude_game=game)
         here = [r for r in rows if r.game == game]
         default = shipped(here, cal) if policy is None else {}
@@ -212,7 +214,7 @@ def main() -> None:
     rows = load(args.games)
     field = accept.fit()
     print(f"{len(rows)} items over {len({r.game for r in rows})} games, log {accept.games_path()}")
-    print(f"calibration {calibrate.calibration().as_dict()}")
+    print(f"calibration {calibrate.calibration(assessment_version=None).as_dict()}")
     print(f"field       {field.as_dict()}\n")
     print(f"{'policy':<40}{'income':>11}{'cost':>11}{'net':>11}{'vs live':>11}")
     base = replay(rows)
