@@ -3,7 +3,7 @@
   "checkpoint_id": "01M0PYDD17Y4HHMQ36TSF8NPKD",
   "strategy": "manual-commit",
   "branch": "steffen/approach-pdf",
-  "checkpoints_count": 2,
+  "checkpoints_count": 5,
   "files_touched": [
     "docs/approach.pdf",
     "docs/approach.tex",
@@ -23,14 +23,21 @@
       "compact_transcript": "/1/transcript.jsonl",
       "content_hash": "/1/content_hash.txt",
       "prompt": "/1/prompt.txt"
+    },
+    {
+      "metadata": "/2/metadata.json",
+      "transcript": "/2/full.jsonl",
+      "compact_transcript": "/2/transcript.jsonl",
+      "content_hash": "/2/content_hash.txt",
+      "prompt": "/2/prompt.txt"
     }
   ],
   "token_usage": {
-    "input_tokens": 454,
-    "cache_creation_tokens": 1498167,
-    "cache_read_tokens": 53545700,
-    "output_tokens": 223653,
-    "api_call_count": 228,
+    "input_tokens": 574,
+    "cache_creation_tokens": 1652972,
+    "cache_read_tokens": 60418300,
+    "output_tokens": 309696,
+    "api_call_count": 288,
     "subagent_tokens": {
       "input_tokens": 252,
       "cache_creation_tokens": 377708,

@@ -1,0 +1,25 @@
+"Reminder: Short write up on your approach
+
+Helloo hackers, just as a quick reminder, be sure to submit a short write up (~1 page) of your approach tomorrow. We will take that into account in determining the winner. You can just check it in your repository (once we approach the last games). 
+
+Also: Not even half the games have been played and the last 20 rounds will be weighted 3x, so things can still change 
+
+Good luck and good night 😊 
+" Let's plan this. brainstorm and let me opt in on what should be in it. Main problem flow, mathematical foundations, most interesting architecture caveats, most interesting decisions we made (beginning in multi agent setup, gemini instead of alternatives (artificalanalysis, benchmark king))
+
+---
+
+gemini benchmark king (near or on pareto frontier) visual reasoning, speed and general intelligence
+
+---
+
+Write up readers know the game rules; so we do not need to reexplain, but maybe rather how we interpret the game settings and what direction our intuition gave us: The whole game is one number per line. For every line item on an invoice we submit a charge a and the highest
+charge we would accept as reviewer, b, playing both roles against all sixteen other teams. Income and cost are separate
+sums in the payoff table, and a fair charge is paid whatever the reviewer does. Given one belief about the secret fair
+value t, therefore, a and b are two independent decisions off that same belief. Everything we built either makes the
+belief accurate or converts it into two numbers inside sixty seconds. -> "The median comes from four blind voices answering the same prompt" classify that blind voices are llm agents with engineered context (maybe info how it was engineered), "The two decisions." contextualize this section, phrasing it as results from our research, not our own discoveries or knowledge. dont understand this, rewrite: "brackets use the other teams only, so a policy cannot raise its own
+yardstick;". We want to remove some math parts, and rather focus on our methodology (of working), i.e. constant monitoring of results, statistical analysis and patterns in our behavior and opponents behavior, frequent breaks where we understand the written code. Quantifiable more focus than quality. Rest is strong, so slight focus shift.
+
+---
+
+too long imo, what should we cut? suggest, let me opt in

@@ -1,0 +1,83 @@
+{
+  "cli_version": "0.10.2",
+  "checkpoint_id": "01M0PYDD17Y4HHMQ36TSF8NPKD",
+  "session_id": "aff9fbcc-2d3a-4258-89cd-562615c36b48",
+  "strategy": "manual-commit",
+  "created_at": "2026-08-23T09:14:50.354077Z",
+  "branch": "steffen/approach-pdf",
+  "checkpoints_count": 3,
+  "save_step_count": 3,
+  "files_touched": [
+    "docs/approach.pdf",
+    "docs/approach.tex",
+    "state/eval/items.csv"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-opus-5[1m]",
+  "turn_id": "8b1ce5914395",
+  "compact_transcript_start": 0,
+  "token_usage": {
+    "input_tokens": 120,
+    "cache_creation_tokens": 154805,
+    "cache_read_tokens": 6872600,
+    "output_tokens": 86043,
+    "api_call_count": 60
+  },
+  "session_metrics": {
+    "turn_count": 3
+  },
+  "initial_attribution": {
+    "calculated_at": "2026-08-23T09:14:50.10897Z",
+    "agent_lines": 0,
+    "agent_removed": 0,
+    "human_added": 0,
+    "human_modified": 382,
+    "human_removed": 137,
+    "total_committed": 137,
+    "total_lines_changed": 519,
+    "agent_percentage": 0,
+    "metric_version": 2
+  },
+  "prompt_attributions": [
+    {
+      "checkpoint_number": 1,
+      "user_lines_added": 240,
+      "user_lines_removed": 174,
+      "agent_lines_added": 0,
+      "agent_lines_removed": 0,
+      "user_added_per_file": {
+        ".claude/settings.local.json": 39,
+        "state/eval/items.csv": 201
+      },
+      "user_removed_per_file": {
+        "state/eval/items.csv": 174
+      }
+    },
+    {
+      "checkpoint_number": 2,
+      "user_lines_added": 47,
+      "user_lines_removed": 0,
+      "agent_lines_added": 426,
+      "agent_lines_removed": 174,
+      "user_added_per_file": {
+        ".claude/settings.local.json": 39,
+        "state/eval/items.csv": 8
+      }
+    },
+    {
+      "checkpoint_number": 3,
+      "user_lines_added": 155,
+      "user_lines_removed": 95,
+      "agent_lines_added": 434,
+      "agent_lines_removed": 174,
+      "user_added_per_file": {
+        ".claude/settings.local.json": 39,
+        "docs/approach.tex": 111,
+        "state/eval/items.csv": 5
+      },
+      "user_removed_per_file": {
+        "docs/approach.tex": 95
+      }
+    }
+  ]
+}
