@@ -1,0 +1,66 @@
+{
+  "cli_version": "0.10.2",
+  "checkpoint_id": "01M0PT5H4CY4WVGBJZJ5P7KGQ8",
+  "session_id": "84eb46f2-3655-41ca-b5ce-20dba76d1657",
+  "strategy": "manual-commit",
+  "created_at": "2026-08-23T08:00:37.826277Z",
+  "branch": "steffen/submission-polish",
+  "checkpoints_count": 1,
+  "save_step_count": 1,
+  "files_touched": [
+    "state/eval/items.csv"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-opus-5[1m]",
+  "turn_id": "7972fb8cc4e0",
+  "compact_transcript_start": 0,
+  "token_usage": {
+    "input_tokens": 90,
+    "cache_creation_tokens": 65051,
+    "cache_read_tokens": 2985782,
+    "output_tokens": 18949,
+    "api_call_count": 45
+  },
+  "session_metrics": {
+    "turn_count": 1
+  },
+  "initial_attribution": {
+    "calculated_at": "2026-08-23T08:00:37.812039Z",
+    "agent_lines": 0,
+    "agent_removed": 0,
+    "human_added": 93,
+    "human_modified": 289,
+    "human_removed": 0,
+    "total_committed": 93,
+    "total_lines_changed": 415,
+    "agent_percentage": 0,
+    "metric_version": 2
+  },
+  "prompt_attributions": [
+    {
+      "checkpoint_number": 1,
+      "user_lines_added": 193,
+      "user_lines_removed": 135,
+      "agent_lines_added": 0,
+      "agent_lines_removed": 0,
+      "user_added_per_file": {
+        ".claude/settings.local.json": 39,
+        "state/eval/items.csv": 154
+      },
+      "user_removed_per_file": {
+        "state/eval/items.csv": 135
+      }
+    },
+    {
+      "checkpoint_number": 2,
+      "user_lines_added": 59,
+      "user_lines_removed": 0,
+      "agent_lines_added": 154,
+      "agent_lines_removed": 135,
+      "user_added_per_file": {
+        ".claude/settings.local.json": 39,
+        "state/eval/items.csv": 20
+      }
+    }
+  ]
+}

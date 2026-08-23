@@ -1,0 +1,1 @@
+Rate the repos readiness for submission (code quality, clean organization etc.)
