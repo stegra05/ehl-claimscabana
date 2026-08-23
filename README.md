@@ -9,6 +9,11 @@ It decrypts the case, parses the invoice, asks four blind LLM voices what each l
 pulls the same expert's earlier verdicts on that line out of the game log, prices, and submits.
 Median time from key to submission across 115 runs: **7.5 seconds**.
 
+**Start here: [`docs/approach.pdf`](docs/approach.pdf).** Two pages. Page 1 is how we read the game,
+the belief the four agents produce, and the three decisions that moved the most money. Page 2 is
+bullet points on what made us successful, split into team side and technical side, plus an honest
+list of where we did not succeed.
+
 ![Result view of the pitch dashboard](docs/images/dashboard-result.jpg)
 
 ## Where we stand

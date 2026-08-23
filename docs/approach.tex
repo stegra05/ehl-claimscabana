@@ -1,0 +1,233 @@
+\documentclass[10pt,a4paper]{article}
+
+\usepackage[margin=1.5cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{tikz}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+\usetikzlibrary{arrows.meta,positioning}
+
+\linespread{0.96}\selectfont
+\setlength{\parskip}{2pt}
+\setlength{\parindent}{0pt}
+\newcommand{\eur}{\nobreakspace EUR}
+
+\pagestyle{empty}
+
+\begin{document}
+
+\begin{center}
+  {\Large\bfseries Codacabana: one belief, two decisions}\\[3pt]
+  {\normalsize QuantCo \emph{Claim to Fame}, European Hackathon League Munich, 22 to 23 August 2026}\\[3pt]
+  {\small Steffen Grabert (lead), Julian Fritz, Jo\~ao Zuffo, Louis Heinrich \;$\cdot$\;
+  \texttt{github.com/stegra05/ehl-hackathon}}\\[4pt]
+  {\small\bfseries Rank 1 of 17 at game 90: $+619{,}424$\eur{} net on 3.46\,M invoiced, median
+  7.5\,s from key to submission.}
+\end{center}
+
+\vspace{-6pt}
+\rule{\textwidth}{0.4pt}
+\vspace{-1pt}
+
+\textbf{How we read the game.} Income and cost are separate sums in the payoff table, so the charge
+and the limit are two independent decisions taken off a single belief about the secret fair value
+$t$, and the whole thing collapses from a game against sixteen opponents into an estimation problem
+with two thresholds hung off it. That set our direction: the field is heterogeneous and visibly
+learnable, so best-respond to it rather than solve for an equilibrium, and spend the hours on the
+estimate rather than on the rules that consume it. The second reading was
+that coverage is not a price. An uncovered line has $t = 0$ exactly, so a coverage error is worth
+roughly the whole item where a price error is worth a fraction of it, and it gets its own gate.
+Neither of the two rules that come off the belief is ours: the reviewer's $2/3$ threshold is a
+standard result we looked up and applied, and the charge is not a derivation at all but the argmax
+of money the field actually settled.
+
+\textbf{The belief, and the agents that produce it.} $\log t \sim \mathcal{N}(\mu, s^2)$, with a
+point mass at zero. The median comes from four LLM agents answering the same engineered prompt,
+blind to each other. The context is assembled per case in a fixed order: the
+57{,}000-character policy, the loss description, a market price table given as low/high ranges with
+no median column, and the invoice's line items \emph{last}, each line carrying the three most
+similar verdicts this same expert has already returned on that wording. Three agents are Gemini 3.7
+Flash at thinking \texttt{low}; the fourth is GPT-5.6 Luna, without the price table, on a lean
+schema. Their answers are aggregated in log space, and the spread we price with is measured from
+what the field has settled, an RMS of $0.73$ in log space, rather than taken from the interval the
+agents report, which is $0.4$ to $0.5$.
+
+\vspace{-1pt}
+\begin{center}
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  font=\scriptsize,
+  box/.style={draw, rounded corners=2pt, align=center, inner sep=2pt, minimum height=5.5mm},
+  ghost/.style={box, dashed},
+  ar/.style={-{Latex[length=2mm]}, thick},
+  arl/.style={-{Latex[length=2mm]}, dashed}]
+
+  \node[box] (key)  at (0,0)    {key};
+  \node[box] (dec)  at (2.2,0)  {7z\\decrypt};
+  \node[box] (par)  at (4.9,0)  {deterministic\\ITEMS parse};
+  \node[box] (agg)  at (9.2,0)  {aggregate\\in log space};
+  \node[box] (pri)  at (12.3,0) {charge $a$\\limit $b$};
+  \node[box] (sub)  at (15.2,0) {submit};
+
+  \node[box] (voi)  at (7.1,1.2) {four blind agents, 15\,s deadline\\
+      3\,$\times$ Gemini 3.7 Flash (price table as ranges)\\
+      GPT-5.6 Luna (no price table, lean schema)};
+  \node[box] (rec)  at (2.1,1.2) {this line's earlier\\verdicts (recall)};
+
+  \node[ghost] (prov) at (15.2,-0.9) {provisional bid,\\sent at parse};
+  \node[box]   (rev)  at (8.0,-1.8) {review: the public transaction log inverted into\\per-item verdicts and brackets on $t$};
+
+  \draw[ar] (key) -- (dec);
+  \draw[ar] (dec) -- (par);
+  \draw[ar] (par) -- (voi);
+  \draw[ar] (rec) -- (voi);
+  \draw[ar] (voi) -- (agg);
+  \draw[ar] (agg) -- (pri);
+  \draw[ar] (pri) -- (sub);
+  \draw[arl] (par.south) |- (prov.west);
+  \draw[arl] (prov) -- (sub);
+  \draw[ar] (sub.east) -- (17.0,0) -- (17.0,-1.8) -- (rev.east);
+  \draw[ar] (rev.west) -- (-1.3,-1.8) -- (-1.3,1.2) -- (rec.west);
+\end{tikzpicture}}
+\end{center}
+\vspace{-5pt}
+
+\textbf{How we knew any of it.} $t$ is never exposed, but the public transaction log inverts into
+per-item verdicts and a bracket $t_{\text{lo}} \le t < t_{\text{hi}}$ for every line, which makes any
+candidate $(a,b)$ settleable against the charges the field actually sent. Every pricing constant in
+the repo is an argmax of that harness, and our submissions are recorded at submit time
+(\texttt{state/eval/items.csv}) so that a fresh clone reproduces every number we claim.
+
+
+\textbf{How we worked.} Every round ended in a digest rather than in a feeling. \texttt{c2f.review}
+rebuilt the verdicts, \texttt{c2f.scoreboard} printed where the money went and what our limit had
+cost, and somebody read both before the next case landed. We ran the same statistics on ourselves
+and on the field: log charge regressed on proven fair value puts our slope at $0.78$ against the
+leader's $0.77$, income captured per size band showed where the shrinkage sat, and the share of
+reviewers who pay a charge above $t$, fitted over every fraud charge of every team, has drifted from
+$0.32$ in the first six games to $0.42$, so the field is loosening as it learns. Nothing shipped on
+a story: a change had to settle $5{,}000$\eur{} to move a constant, and one that measured $+5{,}385$
+was rejected because only ten items sat in the disputed band and two carried the whole effect. We
+also broke off at intervals to read the code we had already written, which is how half the Python
+came to be deleted once real games superseded it, and how the one bug no harness could have caught
+was found by hand.
+
+\textbf{Three decisions moved the most.}
+{\footnotesize
+\begin{enumerate}[leftmargin=1.2em,itemsep=1pt,topsep=1pt]
+  \item \emph{Blind agents beat the better model.} Gemini 3.7 Flash came off the Artificial Analysis
+    Pareto frontier on visual reasoning, speed and general intelligence, the three axes a case
+    actually demands. Our own measurements then qualified both halves: dropping the photo was worth
+    $+22\%$, and GPT-5.6 Luna, beaten head to head as a pricer, earned a seat anyway as a blind
+    fourth agent, because we needed uncorrelated error and not a higher rank. It is never a verifier,
+    and the price table carries no median column, for one reason: when three agents agreed within
+    5\% they were \emph{more} wrong.
+  \item \emph{Game 54, a prompt change.} The invoice generator reuses its wording: 406 of 610
+    reviewed lines repeat a line an earlier case already carried, and the amount the expert accepts
+    barely moves. Attaching the three most similar earlier verdicts to the line they are about, at
+    the very end of the prompt, cut the median $|\log|$ error from $0.236$ to $0.146$, drove the bias
+    to zero, and lifted net per game from $+3{,}098$ to $+4{,}654$. The same evidence placed
+    mid-prompt instead lost $11{,}039$\eur, and with the bias gone every re-fitted calibration shift
+    then lost money, so the level correction went and the spread stayed.
+  \item \emph{The aggregator was the bug, not the price level.} The charge is a fixed multiple of the
+    median of four agent medians, and three of the four are Gemini calls sharing a prompt and a
+    table, so that median is the middle of the Geminis: the blind agent could lower the estimate but
+    never raise it. Game 62 position 1: agents $1{,}425/3{,}500/3{,}500/13{,}000$, we sent $3{,}500$,
+    the expert paid at least $8{,}505$. Escalating onto the top two on a threefold disagreement
+    settles $+92{,}576$, picked in 27 of 27 leave-one-game-out folds, while every flat multiplier
+    loses.
+\end{enumerate}
+}
+
+\vspace{-2pt}
+{\small Everything above is settled in the repository: \texttt{docs/math.md} derives $a$ and $b$,
+\texttt{docs/decisions.md} is the append-only log with the alternative each decision rejected, and
+\texttt{docs/experiments.md} and \texttt{docs/reports/} hold the measurements.}
+
+
+\newpage
+
+\begin{center}
+  {\Large\bfseries What made it work, and where it did not}
+\end{center}
+
+\vspace{-4pt}
+\rule{\textwidth}{0.4pt}
+\vspace{2pt}
+
+\textbf{Team side.}
+\begin{itemize}[leftmargin=1.4em,itemsep=4pt,topsep=3pt]
+  \item \emph{Nothing reaches \texttt{main} unreviewed.} 41 merged pull requests, no direct push, a
+    second pair of eyes on every one. The review is not a line-by-line human read at hackathon pace,
+    it is an agent review pass plus a teammate signing off on what the change claims and how it was
+    measured, and that gate is what kept a branch from quietly changing the pricing of a live game
+    nobody can replay.
+  \item \emph{One owner per layer.} Case pipeline and agents, pricing and the settlement harness,
+    review and statistics, dashboard and docs. Four people worked the whole run in parallel with
+    almost no file touched twice, and every owner knew whose question a failure was.
+  \item \emph{Every new approach is tested before it is believed.} 102 unit tests around the
+    pipeline, plus the rule that a pricing change must settle a positive number on real field
+    charges before it is merged. Two changes that everyone in the room liked died at that gate.
+  \item \emph{Ninety minutes of fundamental analysis on the one night we had, 22:00 to 23:30, with no
+    coding.} In a 24-hour hackathon that block is expensive, and it was the best trade we made. We
+    read the system end to end, went through the numbers, and named the single biggest bottleneck out
+    loud instead of guessing at it. The recall prompt that lifted us at game 54 came out of it
+    directly, and the habit it set, reading single cases by hand against the statistics, is what
+    later exposed the aggregator.
+  \item \emph{Ideas argued in the group, then solved carefully.} A candidate was explained to three
+    other people and the design was understood before anyone put a coding agent on it, and the
+    rejected
+    alternative went into an append-only decision log. That is why nobody re-litigated a settled
+    question at three in the morning, and why a calibration re-fit that measured well on paper was
+    talked out instead of shipped.
+\end{itemize}
+
+\vspace{1pt}
+\textbf{Technical side.}
+\begin{itemize}[leftmargin=1.4em,itemsep=4pt,topsep=3pt]
+  \item \emph{Access to frontier models on both sides of the work.} The repository was built with
+    Claude Fable 5 and GPT-5.6 Sol, which is why a harness, a dashboard and a documented decision log
+    exist at all next to the pricing code in 24 hours, and why an idea could be measured within
+    the hour it was argued. Inside the case the models were picked by measurement rather than by
+    brand: Gemini 3.7 Flash off the Pareto frontier for the three axes a case demands, and GPT-5.6
+    Luna kept as a blind fourth agent although it loses head to head, because what the aggregate
+    needed was uncorrelated error and not a higher-ranked pricer.
+  \item \emph{An offline settlement harness, built early.} The public transaction log inverts into
+    per-item verdicts and a bracket on $t$, so any candidate $(a,b)$ can be settled against the
+    charges the field actually sent. Every pricing constant in the repo is an argmax of that harness,
+    which turned pricing arguments into experiments that finish in seconds.
+  \item \emph{Statistical analysis every few runs, aimed at finding the weak area.} Log charge
+    regressed on proven fair value, income captured per size band, error by item category, and the
+    share of reviewers paying above $t$ tracked across games. Weak spots arrived as numbers with a
+    size attached, so we always knew which one was worth the next hour.
+  \item \emph{The latency budget treated as a design constraint, not an afterthought.} A 15-second
+    agent deadline, a provisional bid sent at parse time as insurance, and a median of 7.5 seconds
+    from key to submission inside a 60-second window.
+  \item \emph{Careful documentation, written while the reasoning was fresh.} The pricing derivation,
+    the decision log, the experiment ledger and the per-round reports, plus submissions recorded at
+    submit time, so a teammate could take over a layer at 2 a.m.\ and a fresh clone reproduces every
+    number we claim.
+\end{itemize}
+
+\vspace{1pt}
+\textbf{Where we did not succeed.}
+\begin{itemize}[leftmargin=1.4em,itemsep=4pt,topsep=3pt]
+  \item \emph{We spent too long on the wrong lever.} Hours went into calibration shifts and flat
+    price multipliers that the harness kept refusing, while the actual defect was structural: three
+    of four agents shared a prompt, so the median could only ever be moved downward. We found it by
+    reading one case by hand at game 62, not by any measurement we had running.
+  \item \emph{Our uncertainty is borrowed.} The spread we price with is an RMS taken from the whole
+    field, because the interval the agents report is visibly too narrow. One global $\sigma$ for
+    every line means an obvious item and a genuinely ambiguous one are priced with the same
+    confidence, and we never earned a per-item number we trusted more.
+  \item \emph{We modelled the field late.} Reviewer behaviour, including the drift from paying above
+    $t$ in $32\%$ of charges to $42\%$, was only measured after roughly sixty games. Everything we
+    submitted before that was priced against a field model we did not yet have.
+\end{itemize}
+
+\end{document}
