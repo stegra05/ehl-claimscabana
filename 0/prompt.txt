@@ -1,0 +1,21 @@
+in approach.pdf, we need to have a few bullet points on the second side on what makes us successful. Brainstorm and take my points: split into technical / team site: team site -> strict pr to merge scheme, pr reviews, clear task distribution, constant and careful testing of every new approach, 1 1/2h of fundamental code and system analysis from 10pm to 11:30pm -> systematic identification of bottleneck and problems, talking about solution ideas in team settings, careful solving, design understanding before coding. Technical side: Access to frontier models (fable 5, 5.6 sol), utilization of statisticsal analysis every few runs, identifying weak ares; test harnesses, careful documentation
+
+---
+
+"Nothing reaches main unreviewed. 41 merged pull requests, no direct push, one teammate reads every diff. The cost is a few
+minutes; what it buys is that a wrong sign in the pricing code is caught by a person and not by a live game we cannot replay." Pr review is not manually or line by line, but still important. "Ninety minutes of fundamental analysis every night, 22:00 to 23:30, with no coding. We read the system end to end,
+went through the numbers, and named the single biggest bottleneck out loud. Both of the changes that moved us
+most, the recall prompt at game 54 and the aggregator at game 90, were found in that slot and not while shipping." 24 hour hackathon, only one night. "Ideas argued in the group, then solved carefully. A candidate was explained to three other people and the design
+was understood before anyone opened an editor, and the rejected alternative went into an append-only decision
+log. That is why nobody re-litigated a settled question at three in the morning, and why a calibration re-fit that
+measured well on paper was talked out instead of shipped." opened in ide -> no, opened in coding agent. "Access to frontier models, spent by measurement rather than by brand. Gemini 3.7 Flash off the Pareto frontier for
+the three axes a case demands, and GPT-5.6 Luna kept as a blind fourth agent although it loses head to head,
+because what the aggregate needed was uncorrelated error, not a higher-ranked pricer." -> was talking about coding models, mention claude fable 5 and gpt 5.6 sol here.
+
+---
+
+commit, push, pr, merge
+
+---
+
+Update every repo number to have up to date round 97 numbers, then commit,push,pr,merge
