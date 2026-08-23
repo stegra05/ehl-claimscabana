@@ -1,0 +1,1 @@
+we want to test to remove the multiple judging agents and employ only one. i then want to experiment multiple open ai models to use for output generation and select the best performing one. then test the output of the model and the resulting estimates against all cases in (/cases) and possibly use backtest, research possible models online and maybe also use slightly older ones
