@@ -1,0 +1,9 @@
+Explain to me executive brief style: What matters to me. Can we ship this? Not recommended? "overfitted" to how the last few rounds go?
+
+---
+
+Analyze whether we might be better off than the leader since game 54 on average; consider 3x points since rounds 81. If we outperform them since them, no need to take risks.
+
+---
+
+rule was added after the fact
