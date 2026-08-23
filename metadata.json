@@ -3,8 +3,19 @@
   "checkpoint_id": "01M0PPQSXX6KNX7HZBQ5671MS2",
   "strategy": "manual-commit",
   "branch": "louis/pitch-frontend",
-  "checkpoints_count": 1,
-  "files_touched": null,
+  "checkpoints_count": 2,
+  "files_touched": [
+    "c2f/eval_client.py",
+    "c2f/web.py",
+    "data/games.jsonl",
+    "data/report.json",
+    "docs/core-model-strategy-run-report.md",
+    "docs/evaluation.md",
+    "game1_2.md",
+    "tests/test_eval_client.py",
+    "web/app.js",
+    "web/index.html"
+  ],
   "sessions": [
     {
       "metadata": "/0/metadata.json",
@@ -12,13 +23,20 @@
       "compact_transcript": "/0/transcript.jsonl",
       "content_hash": "/0/content_hash.txt",
       "prompt": "/0/prompt.txt"
+    },
+    {
+      "metadata": "/1/metadata.json",
+      "transcript": "/1/full.jsonl",
+      "compact_transcript": "/1/transcript.jsonl",
+      "content_hash": "/1/content_hash.txt",
+      "prompt": "/1/prompt.txt"
     }
   ],
   "token_usage": {
-    "input_tokens": 376,
-    "cache_creation_tokens": 221383,
-    "cache_read_tokens": 29327215,
-    "output_tokens": 125965,
-    "api_call_count": 189
+    "input_tokens": 398,
+    "cache_creation_tokens": 240818,
+    "cache_read_tokens": 29782847,
+    "output_tokens": 129017,
+    "api_call_count": 200
   }
 }
