@@ -1,0 +1,96 @@
+{
+  "cli_version": "0.10.2",
+  "checkpoint_id": "01M0PTGG4TQCMC9BNENSYCPWCV",
+  "session_id": "e6724f84-6e49-4803-add9-6eb1dfec46b3",
+  "strategy": "manual-commit",
+  "created_at": "2026-08-23T08:06:52.725437Z",
+  "branch": "steffen/doc-accuracy",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "state/eval/items.csv"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-opus-5[1m]",
+  "turn_id": "f9917a80c49f",
+  "checkpoint_transcript_start": 828,
+  "transcript_lines_at_start": 828,
+  "compact_transcript_start": 172,
+  "token_usage": {
+    "input_tokens": 0,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 0,
+    "output_tokens": 0,
+    "api_call_count": 0
+  },
+  "skill_events_version": 1,
+  "skill_events": [
+    {
+      "id": "prompt-skill-claude-code-goal-2026-08-23T07:04:12.465408Z",
+      "event_type": "prompt_invocation",
+      "skill": {
+        "name": "goal"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "prompt_slash_command",
+        "confidence": "explicit"
+      },
+      "turn_id": "62622ed8ba18",
+      "timestamp": "2026-08-23T07:04:12.465408Z",
+      "native": {
+        "command": "/goal"
+      },
+      "collapse": {
+        "target": "user_message",
+        "label": "/goal",
+        "default_collapsed": true
+      }
+    },
+    {
+      "id": "claude-skill-toolu_015dxXJSWRJWqpPDA9y33Ugz",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "claude-in-chrome"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "f9917a80c49f",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 221,
+        "end": 222,
+        "entry_ids": [
+          "1235b24c-3a56-4a7a-bb20-4fc746faa2fc"
+        ],
+        "tool_use_id": "toolu_015dxXJSWRJWqpPDA9y33Ugz"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_015dxXJSWRJWqpPDA9y33Ugz"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: claude-in-chrome",
+        "default_collapsed": true
+      }
+    }
+  ],
+  "session_metrics": {
+    "turn_count": 6
+  },
+  "initial_attribution": {
+    "calculated_at": "2026-08-23T08:06:52.632003Z",
+    "agent_lines": 0,
+    "agent_removed": 0,
+    "human_added": 172,
+    "human_modified": 174,
+    "human_removed": 0,
+    "total_committed": 346,
+    "total_lines_changed": 422,
+    "agent_percentage": 0,
+    "metric_version": 2
+  }
+}
