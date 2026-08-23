@@ -1,43 +1,37 @@
-"""Calibrate our price estimates against the t bounds recovered by c2f.review.
+"""Measure price-estimate error from the t bounds recovered by c2f.review.
 
 For every item of a finished game we know our raw median m, a lower bound t_lo on t (the
 highest fair charge anyone made) and an upper bound t_hi (the lowest charge rejected as
 fraud). The residual log(t / m) lies in [log(t_lo / m), log(t_hi / m)]; we take the midpoint
-when both bounds exist, else the one bound we have. The median residual per item kind
-(service or goods) shifts every median of that kind before pricing, in either direction
-(game 4 showed goods priced above t). The median, not the mean: two goods items the field
-settled near zero (games 7 and 8, effectively coverage misses) pulled the mean goods shift
-to -0.26 and that shift then cut a 7000 EUR watch we had already underpriced 5x (game 10).
-A kind with too few observations gets no shift.
+when both bounds exist, else the one bound we have.
 
-The spread of the residuals is how far off our medians actually are. It drives the
+Only reviews stamped with c2f.assess.ASSESSMENT_VERSION are used. A prompt change starts a
+new calibration cohort, because a prompt change changes the estimator's error distribution.
+
+The RMS spread of the residuals is how far off our unshifted medians actually are. It drives the
 acceptance limit (c2f/pricing.limit) and, capped at SIGMA_MAX because the charge grid is
 fragile at wide sigma, floors the estimate's own sigma. Everything comes from
 out/games.jsonl, so it improves with every game.
+
+Median shifts by kind, trade and unit were removed in decision 60 after replaying the current
+retrieval prompt. Trade normalisation remains for submission logs and reviewer feedback.
 """
 
 import json
 import math
 import re
-import statistics
-from pathlib import Path
 
-from c2f.assess import SIGMA_MAX, flags
+from c2f.assess import ASSESSMENT_VERSION, SIGMA_MAX, flags
 from c2f.models import Estimate, LineItem
+from c2f.paths import games_path
 from c2f.pricing import DEFAULT_SPREAD
-
-DATA = Path(__file__).resolve().parent.parent / "data"
-GAMES = Path("out/games.jsonl") if Path("out/games.jsonl").exists() else DATA / "games.jsonl"
-MAX_SHIFT = 0.8
-MIN_ITEMS = 5
-SHRINKAGE_K = 3.0
 
 TRADE_PATTERNS = [
     (
         "wertsachen_kunst",
         re.compile(
-            r"gemälde|gemaelde|kunst|art|restor|uhr|watch|jewel|ring|kette|"
-            r"sunglass|handbag|wallet|suitcase",
+            r"\b(gemälde|gemaelde|kunst\w*|painting|artwork|uhr|watch|jewel\w*|schmuck|"
+            r"ring|kette|sunglasses|handbag|wallet|suitcase|designer|luxury)\b",
             re.I,
         ),
     ),
@@ -101,107 +95,78 @@ def infer_trade(desc: str = "", trade: str = "") -> str:
 
 
 class Calibration:
-    def __init__(
-        self,
-        shifts: dict[str, float] | None = None,
-        trade_shifts: dict[str, float] | None = None,
-        spread: float = DEFAULT_SPREAD,
-    ) -> None:
-        self.shifts = shifts or {}
-        self.trade_shifts = trade_shifts or {}
+    def __init__(self, spread: float = DEFAULT_SPREAD) -> None:
         self.spread = spread  # measured log error of our medians, the input to pricing.limit
         self.sigma_floor = min(spread, SIGMA_MAX)
 
-    def shift(self, kind: str, trade: str = "", description: str = "") -> float:
-        tr = infer_trade(description, trade)
-        if tr and tr in self.trade_shifts:
-            return self.trade_shifts[tr]
-        return self.shifts.get(kind, 0.0)
-
-    def apply(self, est: Estimate, description: str = "") -> Estimate:
+    def apply(self, est: Estimate, item: LineItem | None = None) -> Estimate:
+        """Floor sigma at measured error and normalise the trade to the bucket name."""
+        desc = item.description if item else ""
+        trade = infer_trade(desc, est.trade) or est.trade
         if est.stated_value or est.median <= 0:
-            return est
-        s = self.shift(est.kind, est.trade, description)
-        return est.model_copy(
-            update={
-                "median": round(est.median * math.exp(s), 2),
-                "sigma": max(est.sigma, self.sigma_floor),
-            }
-        )
+            return est.model_copy(update={"trade": trade})
+        return est.model_copy(update={"sigma": max(est.sigma, self.sigma_floor), "trade": trade})
 
     def as_dict(self) -> dict:
-        return {
-            "shifts": {k: round(v, 3) for k, v in self.shifts.items()},
-            "trade_shifts": {k: round(v, 3) for k, v in self.trade_shifts.items()},
-            "spread": round(self.spread, 3),
-            "sigma_floor": round(self.sigma_floor, 3),
-        }
+        return {"spread": round(self.spread, 3), "sigma_floor": round(self.sigma_floor, 3)}
 
 
 def residual(it: dict) -> float | None:
-    """Best point estimate of log(t / median) for one reviewed item, None if unusable."""
+    """Midpoint of the observed interval for log(t / median), or the single bound we have.
+
+    t_lo is the highest fair charge anyone made and t_hi the lowest charge rejected as fraud,
+    so the residual is censored on whichever side the game left unobserved.
+    """
     m = it.get("median")
     if not m or it.get("stated_value"):
         return None
+    if it.get("cap") and m > it["cap"]:
+        return None  # a stated ceiling bound the charge: the field settled the cap, not our median
     lo, hi = it["t_lo"], it["t_hi"]
     # a fraud verdict on an item nobody gets paid for is a coverage error, not a price error
     item = LineItem(position=it["position"], description=it["description"], quantity=1, unit="")
     if lo == 0 and (flags([item])[it["position"]] or (hi is not None and hi <= 50)):
         return None
     if lo > 0 and hi:
-        return math.log(math.sqrt(lo * hi) / m)
+        return (math.log(lo / m) + math.log(hi / m)) / 2
     if lo > 0:
         return math.log(lo / m)
     if hi and it["verdict"] == "fraud":
-        return math.log(hi / m)  # we charged above t: the bound is on our own price
+        return math.log(hi / m)
     return None
 
 
 def residuals(
     exclude_game: int | None = None,
-) -> tuple[dict[str, list[float]], dict[str, list[float]]]:
-    """Residuals per kind and per trade over every reviewed item of every game but exclude_game."""
-    kind_out: dict[str, list[float]] = {}
-    trade_out: dict[str, list[float]] = {}
-    if not GAMES.exists():
-        return kind_out, trade_out
-    for line in GAMES.read_text().splitlines():
+    assessment_version: str | None = ASSESSMENT_VERSION,
+) -> list[float]:
+    """Residuals for one prompt version; None selects all versions for historical replay."""
+    out: list[float] = []
+    games = games_path()
+    if not games.exists():
+        return out
+    for line in games.read_text().splitlines():
         g = json.loads(line)
-        if g["game_id"] == exclude_game:
+        if g["game_id"] == exclude_game or (
+            assessment_version is not None and g.get("assessment_version") != assessment_version
+        ):
             continue
         for it in g["items"]:
             r = residual(it)
             if r is not None:
-                k = it.get("kind") or "service"
-                kind_out.setdefault(k, []).append(r)
-                tr = infer_trade(it.get("description", ""), it.get("trade", ""))
-                if tr:
-                    trade_out.setdefault(tr, []).append(r)
-    return kind_out, trade_out
+                out.append(r)
+    return out
 
 
-def calibration(exclude_game: int | None = None) -> Calibration:
-    kind_groups, trade_groups = residuals(exclude_game)
-    kind_shifts = {
-        kind: max(min(statistics.median(r), MAX_SHIFT), -MAX_SHIFT)
-        for kind, r in kind_groups.items()
-        if len(r) >= MIN_ITEMS
-    }
-    trade_shifts = {}
-    for tr, r in trade_groups.items():
-        if len(r) >= 3:
-            base_kind = "goods" if tr in ("elektronik", "wertsachen_kunst") else "service"
-            g_shift = kind_shifts.get(base_kind, 0.0)
-            lam = len(r) / (len(r) + SHRINKAGE_K)
-            local_shift = statistics.median(r)
-            s = lam * local_shift + (1 - lam) * g_shift
-            trade_shifts[tr] = max(min(s, MAX_SHIFT), -MAX_SHIFT)
-
-    centred = [x - kind_shifts.get(kind, 0.0) for kind, r in kind_groups.items() for x in r]
-    if not centred:
+def calibration(
+    exclude_game: int | None = None,
+    assessment_version: str | None = ASSESSMENT_VERSION,
+) -> Calibration:
+    """RMS error of unshifted medians over the selected reviewed games."""
+    values = residuals(exclude_game, assessment_version)
+    if not values:
         return Calibration()
-    spread = (sum(x**2 for x in centred) / len(centred)) ** 0.5
-    return Calibration(kind_shifts, trade_shifts, spread)
+    return Calibration(math.sqrt(sum(value * value for value in values) / len(values)))
 
 
 if __name__ == "__main__":

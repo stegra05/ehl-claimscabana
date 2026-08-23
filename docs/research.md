@@ -22,7 +22,7 @@ Verified with curl:
   reviewed_accepted, reviewed_accepted_right, reviewed_accepted_wrong,
   reviewed_correct_rejections, reviewed_penalties`. Aggregates, but they reveal how often
   our `a` crossed `t` and how often we wrongly rejected: exactly the two calibration
-  targets in `docs/math.md` section 5.
+  targets in `docs/math.md` section 6.
 - `matchup?team=T`, `matrix`, `standings`: per-game net by opponent.
 
 Reading the public leaderboard is allowed (it is the official status page); probing for
@@ -74,7 +74,7 @@ opponent only when its acceptances of our charges above our own median are frequ
   20.7%) but with model-specific directional bias. https://www.pymc-labs.com/blog-posts/can-llms-play
 - LLM intervals are overconfident: nominal 99% intervals cover about 65% (FermiEval,
   https://arxiv.org/abs/2510.26995). Conformal rescaling in log space fixes it; that is the
-  `s` inflation step in `docs/math.md` section 5.
+  `s` inflation step in `docs/math.md` section 6.
 - Anchoring: numbers in the prompt pull the estimate; CoT does not fix it.
   https://arxiv.org/pdf/2412.06593. So: combine price-table and LLM estimate outside the
   prompt (precision-weighted in log space), or give the table as raw rows, not as "the

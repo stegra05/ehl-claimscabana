@@ -1,290 +1,217 @@
-"""Benchmark assessment strategies on finished games with leaderboard ground truth.
+"""A/B one prompt against another on the games we have already played.
 
-For every reviewed game in out/games.jsonl we know per item the verdict of our charge, the
-t bounds (t_lo = highest fair charge by anyone, t_hi = lowest fraud charge) and every
-incoming charge with its verdict. A strategy maps (case, items) to Estimates; we price them
-with the live pricing rule and settle against the real field:
+Every finished game left its case files in out/case_NN/ and its reviewed outcome in
+out/games.jsonl, so a prompt variant can be rerun on the real invoice and settled against the
+real field: what the other teams charged, what the expert paid and what it rejected. Nothing
+here may see the game it is pricing, so the retrieved verdicts and the lessons block are cut
+to games strictly older, exactly what the live path sees on a fresh case.
 
-  income  16 a P_fair + 16 a r(a) (1 - P_fair), where P_fair is 1 if a <= t_lo, 0 if
-          a >= t_hi and 0.5 in between, and r(a) is the share of reviewers that pay a fraud
-          charge of that size on that item, fitted on the other games (c2f.accept)
-  cost    per incoming charge x: x if x <= b (accepted), 1.5 x if fair and rejected, else 0
+Two numbers per variant, and they answer different questions:
 
-No calibration shift is applied, so the numbers measure the raw assessment. Raw LLM outputs
-of every run go to out/bench/<strategy>/<game>_<rep>.json for later analysis.
+  accuracy  median |log(median / t_lo)| over items the field proved covered, plus the bias and
+            the same on lines above 600 EUR, where the voices' errors correlate and the money
+            is. Free of the pricing rule, so it measures the assessment alone.
+  money     income minus cost under c2f/pricing.decide, settled by c2f/backtest against the
+            field. A blank calibration is applied because c2f/calibrate.py isolates prompt
+            versions and a candidate prompt has no played outcomes yet. This matches its first
+            live run without carrying residuals from the prompt it replaces.
 
-  uv run python -m c2f.bench base ens3 adv        run strategies on all reviewed games
-  uv run python -m c2f.bench --games 1 2 base      subset of games
-  uv run python -m c2f.bench --report              table from the cached runs only
+Raw voice output is cached per variant and game under out/bench/, so a rerun costs nothing
+and a crash loses no calls.
+
+  uv run python -m c2f.bench base shipped           both prompts on every reviewed game
+  uv run python -m c2f.bench --games 35 37 shipped  a subset
+  uv run python -m c2f.bench --report base shipped  table from the cache only
 """
 
 import argparse
 import json
 import math
-import time
-from collections import defaultdict
+import statistics
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
-from functools import lru_cache
 from pathlib import Path
-from statistics import median
 
-from c2f import accept, calibrate, llm, variants
+from c2f import accept, backtest, calibrate, pricing
+from c2f import assess as assess_mod
 from c2f import case as case_io
-from c2f.extract import extract
-from c2f.models import Estimate
-from c2f.pricing import decide
+from c2f.models import Case, Estimate, LineItem
+from c2f.paths import runs_path
 
-DATA = Path(__file__).resolve().parent.parent / "data"
-GAMES = Path("out/games.jsonl") if Path("out/games.jsonl").exists() else DATA / "games.jsonl"
 OUT = Path("out/bench")
-N_OPP = 16
+CASES = Path("out")
+BIG = 600.0  # a line above this is where the shared voice errors cost real money
+WORKERS = 2  # games priced at once; each one is already four parallel LLM calls,
+# and Gemini answers 429 above that, which silently swaps voices for the slow fallback
+
+Variant = Callable[[Case, list[LineItem], int], list[Estimate]]
 
 
-def truth() -> dict[int, dict]:
-    games = {}
-    for line in GAMES.read_text().splitlines():
-        g = json.loads(line)
-        games[g["game_id"]] = g
-    return games
+def base(case: Case, items: list[LineItem], game: int) -> list[Estimate]:
+    """The prompt before this branch: tail of the verdict log, invoice in the middle."""
+    return assess_mod.voices(case, items, assess_mod.lessons_block(game), items_last=False)
 
 
-def covered_truth(it: dict) -> bool | None:
-    """True if some charge was fair, False if a charge of at most 50 EUR was already fraud.
-
-    A fraud verdict on a large charge only says t is below it, not that t is 0.
-    """
-    if it["t_lo"] > 0:
-        return True
-    if it["t_hi"] is not None and it["t_hi"] <= 50:
-        return False
-    return None
+def shipped(case: Case, items: list[LineItem], game: int) -> list[Estimate]:
+    """What c2f/run.py sends today: per-line verdicts, invoice after policy and price table."""
+    return assess_mod.assess(case, items, before=game)
 
 
-def price_level(it: dict) -> float:
-    """What the field thought the item was worth: median of the other teams' charges.
-
-    The anchor for how plausible a charge looks to a reviewer. Falls back to the t bounds
-    when nobody charged anything on the item.
-    """
-    charges = [x["a"] for x in it["incoming"] if x["a"]]
-    if charges:
-        return float(median(charges))
-    return it["t_hi"] or it["t_lo"] or 0.0
+VARIANTS: dict[str, Variant] = {"base": base, "shipped": shipped}
 
 
-@lru_cache(maxsize=1)
-def bound_ratio() -> float:
-    """Geometric mean of t_hi / t_lo over items where both bounds are known.
-
-    Twelve of 61 reviewed items were never charged high enough to be rejected, so they have
-    no upper bound. Crediting half the income for any charge above t_lo there would reward
-    arbitrarily large charges, so the missing bound is filled with t_lo times this ratio.
-    """
-    ratios = [
-        math.log(it["t_hi"] / it["t_lo"])
-        for g in truth().values()
-        for it in g["items"]
-        if it["t_lo"] > 0 and it["t_hi"]
-    ]
-    return math.exp(sum(ratios) / len(ratios)) if ratios else 2.0
-
-
-def p_fair(it: dict, a: float) -> float:
-    """Probability that a charge a is at or below t, from the bounds the field revealed.
-
-    Certain below t_lo, impossible at or above t_hi, log-linear in between. An item nobody
-    was ever paid for (t_lo = 0) counts as uncovered: no charge on it can be fair.
-    """
-    t_lo = it["t_lo"]
-    if a <= 0 or t_lo <= 0:
-        return 0.0
-    if a <= t_lo:
-        return 1.0
-    t_hi = it["t_hi"] or t_lo * bound_ratio()
-    if a >= t_hi:
-        return 0.0
-    return 1.0 - math.log(a / t_lo) / math.log(t_hi / t_lo)
-
-
-def settle(it: dict, a: float, b: float, field: accept.Field) -> tuple[float, float, str]:
-    """Income and cost of charging a and accepting up to b on one reviewed item.
-
-    A fair charge is paid by every reviewer. A fraud charge is paid by the share of the
-    field whose limit clears it, which falls as the charge leaves the item's price level.
-    """
-    p = p_fair(it, a)
-    tag = "zero" if a <= 0 else "fair" if p >= 0.999 else "FRAUD" if p <= 0.001 else "unknown"
-    income = N_OPP * a * (p + field.rate(a, price_level(it)) * (1 - p))
-    cost = 0.0
-    for x in it["incoming"]:
-        if x["a"] is None:
-            continue
-        if x["a"] <= b:
-            cost += x["a"]
-        elif x["verdict"] == "fair":
-            cost += 1.5 * x["a"]
-    return income, cost, tag
-
-
-def score(game: dict, ests: list[Estimate], field: accept.Field) -> dict:
-    subs = {s.position: s for s in decide(ests)}
-    by_pos = {e.position: e for e in ests}
-    rows, income, cost, pay = [], 0.0, 0.0, 0.0
-    cov_ok = cov_n = 0
-    log_err = []
-    for it in game["items"]:
-        e, s = by_pos[it["position"]], subs[it["position"]]
-        inc, c, tag = settle(it, s.charge, s.limit, field)
-        # cost that any reviewer pays: accepted fair charges; subtract to isolate mistakes
-        base = sum(x["a"] for x in it["incoming"] if x["a"] and x["verdict"] == "fair")
-        income += inc
-        cost += c
-        pay += base
-        truth_cov = covered_truth(it)
-        if truth_cov is not None:
-            cov_n += 1
-            cov_ok += (e.p_covered >= 0.5) == truth_cov
-        if it["t_lo"] > 0 and e.median > 0:
-            log_err.append(math.log(e.median / it["t_lo"]))
-        rows.append(
-            {
-                "position": it["position"],
-                "description": it["description"],
-                "truth": truth_cov,
-                "t_lo": it["t_lo"],
-                "t_hi": it["t_hi"],
-                "p": round(e.p_covered, 2),
-                "median": round(e.median, 2),
-                "sigma": round(e.sigma, 2),
-                "a": s.charge,
-                "b": s.limit,
-                "tag": tag,
-                "income": round(inc, 2),
-                "cost": round(c, 2),
-            }
-        )
-    return {
-        "income": round(income, 2),
-        "cost": round(cost, 2),
-        "mistake_cost": round(cost - pay, 2),
-        "net": round(income - cost, 2),
-        "cov_ok": cov_ok,
-        "cov_n": cov_n,
-        "log_err": log_err,
-        "rows": rows,
-    }
-
-
-def oracle(game: dict) -> list[Estimate]:
-    """Knows t_lo: charges it and accepts up to it (upper bound for any strategy)."""
-    out = []
-    for it in game["items"]:
-        t = it["t_lo"]
-        out.append(
-            Estimate(
-                position=it["position"],
-                p_covered=1.0 if t > 0 else 0.0,
-                median=t,
-                sigma=0.2,
-                stated_value=t if t > 0 else None,
-            )
-        )
+def case_dirs() -> dict[int, Path]:
+    """Game id to the decrypted case directory, from the submission receipt each run wrote."""
+    out = {}
+    for receipt in sorted(CASES.glob("case_*/submission-receipt.json")):
+        rows = json.loads(receipt.read_text())
+        if rows:
+            out[rows[0]["game_id"]] = receipt.parent / "files"
     return out
 
 
-def run(strategy: str, game: dict, rep: int) -> dict:
-    path = OUT / strategy / f"{game['game_id']}_{rep}.json"
-    if path.exists():
-        return json.loads(path.read_text())
-    case_dir = Path(f"out/case_{game['game_id']:02d}/files")
-    case = case_io.load(case_dir, f"case_{game['game_id']:02d}")
-    items = extract(case)
-    llm.drain_calls()
-    t0 = time.perf_counter()
-    if strategy == "oracle":
-        ests = oracle(game)
-    else:
-        ests = variants.STRATEGIES[strategy](case, items, game["game_id"])
-    seconds = round(time.perf_counter() - t0, 2)
-    rec = {
-        "strategy": strategy,
-        "game_id": game["game_id"],
-        "rep": rep,
-        "seconds": seconds,
-        "llm_calls": llm.drain_calls(),
-        "estimates": [e.model_dump() for e in ests],
-        "score": score(game, ests, accept.fit(exclude_game=game["game_id"])),
+def invoice_items() -> dict[int, list[LineItem]]:
+    """The line items the live pipeline extracted, so a bench run costs no extraction call."""
+    out = {}
+    for line in runs_path().read_text().splitlines():
+        run = json.loads(line)
+        if run.get("game_id") and run.get("items"):
+            out[run["game_id"]] = [LineItem(**i) for i in run["items"]]
+    return out
+
+
+def playable(games: list[int] | None) -> list[int]:
+    """Games with a reviewed outcome, a case on disk and the items we priced."""
+    reviewed = {r.game for r in backtest.load()}
+    ids = sorted(reviewed & case_dirs().keys() & invoice_items().keys())
+    return [g for g in ids if not games or g in games]
+
+
+def price(variant: str, game: int, dirs: dict[int, Path], items: dict[int, list[LineItem]]):
+    """Estimates of one variant on one game, cached on disk."""
+    cached = OUT / variant / f"{game}.json"
+    if cached.exists():
+        return [Estimate(**e) for e in json.loads(cached.read_text())]
+    case = case_io.load(dirs[game], case_id=str(game))
+    estimates = VARIANTS[variant](case, items[game], game)
+    cached.parent.mkdir(parents=True, exist_ok=True)
+    cached.write_text(json.dumps([e.model_dump() for e in estimates]))
+    return estimates
+
+
+def run(variant: str, games: list[int]) -> None:
+    dirs, items = case_dirs(), invoice_items()
+    todo = [g for g in games if not (OUT / variant / f"{g}.json").exists()]
+    print(f"{variant}: {len(games) - len(todo)} cached, pricing {len(todo)}")
+    with ThreadPoolExecutor(WORKERS) as ex:
+        for game, _ in zip(
+            todo, ex.map(lambda g: price(variant, g, dirs, items), todo), strict=True
+        ):
+            print(f"  {variant} game {game} done")
+
+
+def settle(rows: list[backtest.Item], estimates: dict[int, list[Estimate]]) -> dict:
+    """Income minus cost of a variant's estimates, priced per game and settled by the field.
+
+    Candidate prompts start with a blank calibration cohort. Applying Calibration still mirrors
+    the live path's trade normalisation and sigma floor. The field model excludes this game.
+    """
+    income = cost = 0.0
+    per_game: dict[int, float] = {}
+    for game in sorted({r.game for r in rows}):
+        field = accept.fit(exclude_game=game)
+        here = [r for r in rows if r.game == game]
+        by_position = {e.position: e for e in estimates.get(game, [])}
+        cal = calibrate.Calibration()
+        priced = [
+            cal.apply(
+                by_position[r.position],
+                LineItem(
+                    position=r.position,
+                    description=r.description,
+                    quantity=r.quantity,
+                    unit=r.unit,
+                ),
+            )
+            for r in here
+            if r.position in by_position
+        ]
+        subs = {s.position: s for s in pricing.decide(priced, cal.spread)}
+        for item in here:
+            sub = subs.get(item.position)
+            a, b = (sub.charge, sub.limit) if sub else (0.0, 0.0)
+            got, paid = backtest.income(a, item, field), backtest.cost(b, item)
+            income, cost = income + got, cost + paid
+            per_game[game] = per_game.get(game, 0.0) + got - paid
+    return {"income": income, "cost": cost, "net": income - cost, "per_game": per_game}
+
+
+def accuracy(rows: list[backtest.Item], estimates: dict[int, list[Estimate]]) -> dict:
+    """Per-line error of the medians against the bounds the field proved."""
+    errors, big, crossings, uncovered_hits, uncovered = [], [], 0, 0, 0
+    for item in rows:
+        est = {e.position: e for e in estimates.get(item.game, [])}.get(item.position)
+        if not est or est.median <= 0:
+            continue
+        if item.t_lo > 0:
+            residual = math.log(est.median / item.t_lo)
+            errors.append(residual)
+            if item.t_lo >= BIG:
+                big.append(residual)
+            if item.t_hi and est.median > item.t_hi:
+                crossings += 1
+        elif item.t_hi is not None:
+            uncovered += 1
+            uncovered_hits += est.p_covered < pricing.CHARGE_MIN_P_COVERED
+    return {
+        "n": len(errors),
+        "abs": statistics.median([abs(e) for e in errors]) if errors else 0.0,
+        "bias": statistics.mean(errors) if errors else 0.0,
+        "big_n": len(big),
+        "big_abs": statistics.median([abs(e) for e in big]) if big else 0.0,
+        "crossings": crossings,
+        "uncovered": f"{uncovered_hits}/{uncovered}",
     }
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(rec, indent=1))
-    return rec
 
 
-def report(strats: list[str], games: dict[int, dict], calibrated: bool = False) -> None:
-    print(
-        f"{'strategy':<12} {'game':>4} {'rep':>3} {'net':>8} {'income':>8} {'mist':>7} "
-        f"{'cov':>6} {'bias':>6} {'fraud':>5} {'sec':>5}"
+def report(variants: list[str], games: list[int]) -> None:
+    """Only games every variant priced: a missing game would score as charging nothing."""
+    games = [g for g in games if all((OUT / v / f"{g}.json").exists() for v in variants)]
+    rows = [r for r in backtest.load() if r.game in games]
+    print(f"\n{len(rows)} items over {len(games)} games\n")
+    header = (
+        f"{'variant':<12}{'n':>5}{'med|log|':>10}{'bias':>8}{'big n':>7}{'big|log|':>10}"
+        f"{'cross':>7}{'unc.':>8}{'income':>11}{'cost':>11}{'net':>11}"
     )
-    agg: dict[str, list] = defaultdict(list)
-    for s in strats:
-        for gid in sorted(games):
-            for p in sorted((OUT / s).glob(f"{gid}_*.json")):
-                r = json.loads(p.read_text())
-                ests = [Estimate(**e) for e in r["estimates"]]
-                if calibrated:
-                    cal = calibrate.calibration(exclude_game=gid)
-                    ests = [cal.apply(e) for e in ests]
-                # rescore: the cached score may be stale
-                sc = score(games[gid], ests, accept.fit(exclude_game=gid))
-                bias = sum(sc["log_err"]) / len(sc["log_err"]) if sc["log_err"] else float("nan")
-                fraud = sum(row["tag"] == "FRAUD" for row in sc["rows"])
-                print(
-                    f"{s:<12} {gid:>4} {r['rep']:>3} {sc['net']:>8.0f} {sc['income']:>8.0f} "
-                    f"{sc['mistake_cost']:>7.0f} {sc['cov_ok']:>2}/{sc['cov_n']:<3} "
-                    f"{bias:>+6.2f} {fraud:>5} {r['seconds']:>5.1f}"
-                )
-                agg[s].append(sc)
-    print()
-    for s, scs in agg.items():
-        n_games = len({id(x) for x in scs})
-        net = sum(x["net"] for x in scs) / max(n_games, 1)
-        cov = sum(x["cov_ok"] for x in scs), sum(x["cov_n"] for x in scs)
-        errs = [e for x in scs for e in x["log_err"]]
-        bias = sum(errs) / len(errs) if errs else float("nan")
-        print(f"{s:<12} net/run {net:>8.0f}  coverage {cov[0]}/{cov[1]}  bias {bias:+.2f}")
+    print(header)
+    baseline = None
+    for name in variants:
+        estimates = {
+            g: [Estimate(**e) for e in json.loads((OUT / name / f"{g}.json").read_text())]
+            for g in games
+            if (OUT / name / f"{g}.json").exists()
+        }
+        a, m = accuracy(rows, estimates), settle(rows, estimates)
+        delta = "" if baseline is None else f"{m['net'] - baseline:>+11.0f}"
+        baseline = m["net"] if baseline is None else baseline
+        print(
+            f"{name:<12}{a['n']:>5}{a['abs']:>10.3f}{a['bias']:>+8.3f}{a['big_n']:>7}"
+            f"{a['big_abs']:>10.3f}{a['crossings']:>7}{a['uncovered']:>8}"
+            f"{m['income']:>11.0f}{m['cost']:>11.0f}{m['net']:>11.0f}{delta}"
+        )
 
 
 def main() -> None:
-    p = argparse.ArgumentParser()
-    p.add_argument("strategies", nargs="*")
-    p.add_argument("--games", type=int, nargs="*")
-    p.add_argument("--reps", type=int, default=1)
-    p.add_argument("--report", action="store_true")
-    p.add_argument("--rows", action="store_true", help="print per-item rows")
-    p.add_argument(
-        "--calibrated",
-        action="store_true",
-        help="apply the per-kind median shift fitted on the other games before pricing",
-    )
-    a = p.parse_args()
-    games = truth()
-    if a.games:
-        games = {g: games[g] for g in a.games}
-    strats = a.strategies or ["oracle", *variants.STRATEGIES]
-    if not a.report:
-        jobs = [(s, g, r) for s in strats for g in games.values() for r in range(a.reps)]
-        with ThreadPoolExecutor(4) as ex:
-            recs = list(ex.map(lambda j: run(*j), jobs))
-        if a.rows:
-            for rec in recs:
-                print(f"\n== {rec['strategy']} game {rec['game_id']} rep {rec['rep']}")
-                for row in rec["score"]["rows"]:
-                    print(
-                        f"  {row['position']:>2} {row['description'][:38]:<38} "
-                        f"truth={str(row['truth']):<5} p={row['p']:<4} med={row['median']:>8} "
-                        f"t_lo={row['t_lo']:>7} a={row['a']:>8} b={row['b']:>8} {row['tag']}"
-                    )
-    report(strats, games, a.calibrated)
+    parser = argparse.ArgumentParser()
+    parser.add_argument("variants", nargs="+", choices=sorted(VARIANTS))
+    parser.add_argument("--games", type=int, nargs="*")
+    parser.add_argument("--report", action="store_true", help="table from the cache only")
+    args = parser.parse_args()
+    games = playable(args.games)
+    if not args.report:
+        for name in args.variants:
+            run(name, games)
+    report(args.variants, games)
 
 
 if __name__ == "__main__":

@@ -11,25 +11,25 @@ log b = log m + N(bias, sd^2) around the field's own price level m for that item
     P(a fraud charge a is paid) = q * P(b >= a) = q * Phi((bias - log(a / m)) / sd)
 
 Fitted by maximum likelihood on every fraud charge of every team (binomial over the 16
-reviewers). On games 1 to 6 that is q = 0.32, bias = +0.40, sd = 0.96: 21% of reviewers pay
-a charge at the field's price level, 5% pay four times that. A constant rate fits 48 log
+reviewers). Over the 27 reviewed games that is q = 0.42, bias = +0.25, sd = 0.85: 26% of
+reviewers pay a charge at the field's price level, 4% pay four times that. The share has kept
+growing as the field loosened; on games 1 to 6 it was q = 0.32. A constant rate fits 48 log
 likelihood units worse, and it would make the benchmark reward arbitrarily large charges.
 
-Used by c2f/bench.py to settle fraud income and by c2f/pricing.py as the opponent limit
-mixture, so the benchmark and the live rule share one calibrated view of the field.
+This is the one calibrated view of the field. c2f/backtest.py settles the pricing constants
+with it, so the sweep and the field model can never disagree about what the field pays.
 """
 
 import json
 import math
 from functools import cache
-from pathlib import Path
 
 import numpy as np
 from scipy.optimize import minimize
 from scipy.stats import norm
 
-DATA = Path(__file__).resolve().parent.parent / "data"
-GAMES = Path("out/games.jsonl") if Path("out/games.jsonl").exists() else DATA / "games.jsonl"
+from c2f.paths import games_path
+
 MIN_CHARGES = 20
 # Cautious prior before enough games are on record: a fifth of the field pays at price level.
 DEFAULT = (0.20, 0.0, 0.8)
@@ -54,9 +54,10 @@ class Field:
 def observations(exclude_game: int | None = None) -> list[tuple[float, int, int, float]]:
     """(charge, accepting reviewers, reviewers, field price level) per fraud charge."""
     out = []
-    if not GAMES.exists():
+    games = games_path()
+    if not games.exists():
         return out
-    for line in GAMES.read_text().splitlines():
+    for line in games.read_text().splitlines():
         g = json.loads(line)
         if g["game_id"] == exclude_game:
             continue
@@ -81,12 +82,13 @@ def observations(exclude_game: int | None = None) -> list[tuple[float, int, int,
 
 def fit(exclude_game: int | None = None) -> Field:
     """Refitted whenever a game is reviewed: the play loop runs for hours and the field moves."""
-    stamp = GAMES.stat().st_mtime_ns if GAMES.exists() else 0
-    return _fit(exclude_game, stamp)
+    games = games_path()
+    stamp = games.stat().st_mtime_ns if games.exists() else 0
+    return _fit(exclude_game, str(games), stamp)
 
 
 @cache
-def _fit(exclude_game: int | None, stamp: int) -> Field:
+def _fit(exclude_game: int | None, _path: str, _stamp: int) -> Field:
     obs = observations(exclude_game)
     if len(obs) < MIN_CHARGES:
         return Field(*DEFAULT)
@@ -112,9 +114,10 @@ def _fit(exclude_game: int | None, stamp: int) -> Field:
 def by_game() -> dict[int, float]:
     """Share of fraud charges paid, per game, for the trend."""
     out: dict[int, list[float]] = {}
-    if not GAMES.exists():
+    games = games_path()
+    if not games.exists():
         return out
-    for line in GAMES.read_text().splitlines():
+    for line in games.read_text().splitlines():
         g = json.loads(line)
         for team in g["teams"].values():
             for it in team["items"].values():

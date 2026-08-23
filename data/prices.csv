@@ -5,56 +5,199 @@ maler,Raufaser tapezieren,m2,12,19,30
 maler,Spachteln Q2-Q3,m2,14,24,34
 maler,Tuer lackieren,Stk,140,180,215
 maler,Stundensatz Geselle,h,50,65,90
+maler,Wandflaechen instandsetzen nach Wasserschaden (Putz und Anstrich),m2,45,60,80
+maler,Vlies / Schutzabdeckung,m2,3.5,4.5,5.5
+maler,Staubschutz inkl. Material,m2,16,18,20
+maler,Grundierung / Tiefengrund,m2,3,5,8
+maler,Tapete entfernen,m2,5,8,12
+maler,Wand streichen 1x Renovierungsanstrich,m2,7,10,14
+maler,Schimmelsanierung Anstrich,m2,15,25,40
+maler,Abkleben und Abdecken Raum Pauschale,Stk,40,60,90
 bodenleger,Laminat verlegen schwimmend (Arbeit),m2,18,28,42
 bodenleger,Sockelleiste montieren,lfm,4,6,9
-bodenleger,Sockelleiste demontieren und entsorgen,lfm,3,5,8
+bodenleger,Sockelleiste demontieren und entsorgen,lfm,7,10,14
 bodenleger,Parkett abschleifen und versiegeln,m2,30,45,65
-bodenleger,Altbelag entfernen,m2,5,9,15
+bodenleger,Altbelag entfernen,m2,18,28,38
+bodenleger,Untergrund vorbereiten / Boden spachteln,m2,6,7.5,9
+bodenleger,Parkett entfernen,m2,30,34,40
+bodenleger,Sockelleiste liefern und montieren Holz,lfm,10,15,22
+bodenleger,Sockelleiste ersetzen kleiner Raum Pauschale,Stk,120,135,150
+bodenleger,Laminat Material Standard,m2,12,20,35
+bodenleger,Vinyl / Designboden verlegen (Arbeit),m2,20,30,45
+bodenleger,Teppichboden verlegen inkl. Material,m2,25,40,60
+bodenleger,Parkett Material Standard,m2,40,60,90
+bodenleger,Estrich ausbessern,m2,30,45,70
 fliesen,Fliesen verlegen Standard,m2,54,70,100
-trockenbau,Trockenbauwand 2x beplankt inkl. Daemmung,m2,60,85,125
+fliesen,Fliesen entfernen und entsorgen,m2,20,30,45
+fliesen,Fliesen Material Standard,m2,20,30,50
+fliesen,Fliesenspiegel / Einzelfliese ersetzen,Stk,40,70,120
+fliesen,Silikonfugen erneuern,lfm,5,8,12
+fliesen,Stundensatz,h,55,70,90
+trockenbau,Trockenbauwand 2x beplankt inkl. Daemmung,m2,60,75,100
 trockenbau,Stundensatz,h,50,65,85
+trockenbau,Decke oeffnen Wasserschaden,Stk,45,65,80
+trockenbau,Deckenflaeche instandsetzen,m2,65,75,90
+trockenbau,Gipskarton Decke ersetzen,m2,50,70,100
+trockenbau,Daemmung ersetzen,m2,15,25,40
 sanitaer,Stundensatz Geselle,h,65,85,130
 sanitaer,Stundensatz Notdienst,h,110,160,220
-sanitaer,Servicetechniker Meister/Spezialist,h,85,125,165
+sanitaer,Servicetechniker Meister/Spezialist,h,85,105,130
 sanitaer,Fachhelfer / Montagehelfer,h,45,60,80
-sanitaer,Rohrbruch reparieren Pauschale,Stk,180,400,700
+sanitaer,Rohrbruch reparieren Pauschale,Stk,120,160,220
 sanitaer,Wasserhahn tauschen (Arbeit),Stk,100,150,220
 sanitaer,WC tauschen (Arbeit),Stk,180,240,300
 sanitaer,Kupferrohr Pressfitting 15-28mm Montage,Stk,15,35,65
-sanitaer,Kupferrohr Stangenware 15-28mm inkl. Montage,m,20,35,60
+sanitaer,Kupferrohr Stangenware 15-28mm inkl. Montage,m,30,50,65
 sanitaer,Rohrdaemmung Steinwolle/Kautschuk,m,12,25,45
 sanitaer,Dichtigkeitspruefung / Druckpruefung,Stk,120,200,350
-sanitaer,Spuelkasten Pruefung und Reparatur,Stk,80,120,180
+sanitaer,Spuelkasten Pruefung und Reparatur,Stk,100,120,140
+sanitaer,Rohrleitung freilegen / Zugang schaffen,Stk,110,180,210
+sanitaer,Rohrdaemmung entfernen und entsorgen,Stk,75,110,150
+sanitaer,Rohrdaemmung wiederherstellen,h,75,85,100
+sanitaer,Waschmaschinenanschluss pruefen,Stk,130,145,155
+sanitaer,Kleinteile und Verbrauchsmaterial Pauschale,Stk,25,60,180
+sanitaer,Pressfitting Bogen 15-28mm Material,Stk,10,20,37
+sanitaer,Uebergangsstueck Kupfer 22/28mm,Stk,35,60,100
+sanitaer,Rohrschelle Material,Stk,5,10,20
+sanitaer,Kupferrohr 15x1 Material,m,12,16,22
+sanitaer,Kupferrohr 28mm Material,m,35,45,60
+sanitaer,Siphon / Abfluss tauschen,Stk,60,90,140
+sanitaer,Armatur Standard Material,Stk,80,150,300
+sanitaer,Waschbecken tauschen inkl. Material,Stk,200,350,600
+sanitaer,Duschwanne tauschen (Arbeit),Stk,300,450,700
+sanitaer,Eckventil tauschen,Stk,40,60,90
+sanitaer,Flexschlauch tauschen,Stk,30,50,80
+sanitaer,Rohrreinigung / Verstopfung Pauschale,Stk,120,200,350
+sanitaer,Notdienst Zuschlag Pauschale,Stk,60,100,180
+sanitaer,Spuelmaschinenanschluss pruefen,Stk,100,140,180
 elektro,Stundensatz Geselle,h,55,80,115
 elektro,Steckdose UP setzen,Stk,80,120,250
+elektro,Elektroinstallation pruefen nach Wasserschaden,Stk,200,240,300
+elektro,Elektrogeraet pruefen,Stk,110,125,135
+elektro,LED-Beleuchtung hochwertig inkl. Montage,Stk,765,900,1200
+elektro,FI-Schutzschalter tauschen,Stk,100,150,250
+elektro,Sicherung / LS-Schalter tauschen,Stk,60,90,140
+elektro,Lichtschalter UP setzen,Stk,70,100,160
+elektro,Leuchte montieren Standard,Stk,60,90,150
+elektro,E-Check / Pruefprotokoll Wohnung,Stk,150,250,400
+elektro,Kabel ersetzen NYM,m,8,12,20
+elektronik,Diagnose / Fehlerpruefung Ueberspannung,Stk,80,120,140
+elektronik,Lautsprechersystem / Soundbar Standard,Stk,230,350,430
+elektronik,Klimageraet Split-Geraet Ersatz Standard,Stk,1100,1400,1750
+elektronik,Klimageraet Montage und Anschluss,Stk,350,500,750
+elektronik,AV-Receiver / Verstaerker Standard,Stk,450,550,700
+elektronik,Bodenkonsole Klimageraet,Stk,55,65,75
+elektronik,Frachtversand Grossgeraet,Stk,22,32,45
+elektronik,Kuehlschrank Standard Ersatz,Stk,400,600,900
+elektronik,Waschmaschine Standard Ersatz,Stk,400,550,800
+elektronik,Geschirrspueler Standard Ersatz,Stk,400,550,800
+elektronik,Herd / Backofen Standard Ersatz,Stk,400,600,900
+elektronik,Router / Modem Ersatz,Stk,60,120,250
+elektronik,Receiver / Sat-Empfaenger Ersatz,Stk,80,150,300
+elektronik,Netzteil / Ladegeraet Ersatz,Stk,20,40,80
+elektronik,Reparatur Elektrogeraet Pauschale,Stk,80,150,300
 dachdecker,Stundensatz,h,55,75,105
 dachdecker,Dachziegel ersetzen nach Sturm,Stk,10,15,25
+dachdecker,Dachfenster abdichten,Stk,150,250,400
+dachdecker,Dachrinne ersetzen,lfm,30,45,70
+dachdecker,Fallrohr ersetzen,lfm,25,40,60
+dachdecker,First / Gratziegel neu verlegen,lfm,40,60,90
+dachdecker,Notabdichtung Plane Pauschale,Stk,150,250,400
+dachdecker,Geruest pro Tag,Tag,80,120,200
+dachdecker,Blitzschutz pruefen,Stk,100,150,250
 schreiner,Stundensatz,h,55,75,95
 schreiner,Innentuer inkl. Zarge montiert,Stk,300,450,850
+schreiner,Esstisch Massivholz Standard,Stk,330,400,500
+schreiner,Billardtisch demontieren,Stk,340,370,400
+schreiner,Billardtisch ausrichten und montieren,Stk,370,430,490
+schreiner,Billardtisch pruefen Feuchteschaden,Stk,200,230,280
+schreiner,Billardtuch ersetzen,Stk,450,500,600
+schreiner,Billardbanden neu gummieren,Stk,455,470,490
+schreiner,Fensterbank Holz ersetzen,Stk,80,150,250
+schreiner,Kuechenunterschrank ersetzen Standard,Stk,150,250,450
+schreiner,Kuechenarbeitsplatte ersetzen,lfm,80,120,200
+schreiner,Haustuer Einbruchschaden reparieren,Stk,250,450,900
+schreiner,Tuerblatt ersetzen,Stk,150,250,450
+schreiner,Kleiderschrank Standard,Stk,200,400,800
+schreiner,Sofa Standard,Stk,500,900,1500
+schreiner,Bett inkl. Lattenrost Standard,Stk,300,500,900
+schreiner,Matratze Standard,Stk,150,300,600
 glaser,Isolierglas 2-fach ersetzen inkl. Einbau,m2,150,250,400
+glaser,Fensterscheibe Einfachglas ersetzen inkl. Einbau,m2,80,130,200
+glaser,Isolierglas 3-fach ersetzen inkl. Einbau,m2,250,350,500
+glaser,Notverglasung Pauschale,Stk,100,180,300
+glaser,Spiegel ersetzen,Stk,60,120,250
 schluesseldienst,Tueroeffnung einfach tagsueber,Stk,70,110,150
 schluesseldienst,Tueroeffnung nachts/WE,Stk,120,180,250
 schluesseldienst,Schliesszylinder tauschen inkl. Zylinder,Stk,80,150,300
-trocknung,Bautrockner Miete,Tag,20,40,95
+schluesseldienst,Einbruchschaden Tuerrahmen reparieren,Stk,150,300,600
+schluesseldienst,Schloss Fenster ersetzen,Stk,60,100,180
+schluesseldienst,Notfall Zuschlag,Stk,50,80,150
+trocknung,Bautrockner Miete,Tag,40,65,100
 trocknung,Seitenkanalverdichter Miete,Tag,30,60,100
 trocknung,Luefter / Geblaese Miete,Tag,15,30,50
-trocknung,Daemmschichttrocknung / Estrichdaemmschicht,m2,25,45,80
+trocknung,Daemmschichttrocknung / Estrichdaemmschicht,m2,15,22,30
 trocknung,Raumtrocknung Pauschale klein (<20m2),Stk,150,250,400
 trocknung,Raumtrocknung Pauschale gross (>20m2),Stk,350,550,850
-trocknung,Feuchtigkeitsmessung CM / Protokoll,Stk,80,140,220
-trocknung,Zwischenmessung / Kontrollmessung Trocknung,Stk,60,100,150
-trocknung,Leckortung Pauschale,Stk,150,300,450
-reinigung,Spezialreinigung nach Wasserschaden,m2,8,15,25
+trocknung,Feuchtigkeitsmessung CM / Protokoll,Stk,140,200,300
+trocknung,Zwischenmessung / Kontrollmessung Trocknung,Stk,90,100,115
+trocknung,Leckortung Pauschale,Stk,300,430,650
+trocknung,Schadensaufnahme / Begutachtung vor Ort Pauschale,Stk,450,650,900
+trocknung,Messtechniker Stundensatz,h,90,100,115
+trocknung,Endmessung / Abschlussmessung,Stk,90,115,140
+trocknung,Raumtrocknung Pauschale mittel (20-50m2),Stk,270,400,600
+trocknung,Trocknungsbohrung (Alternative zu Fliesenentfernung),Stk,80,100,130
+trocknung,Hohlraumtrocknung Pauschale,Stk,450,550,650
+trocknung,Trocknungsgeraet Miete pauschal pro Einsatz,Stk,50,70,100
+trocknung,Geraeteaufstellung und Abholung Pauschale,Stk,80,120,200
+trocknung,Infrarot-Trocknungsplatte Miete,Tag,15,25,40
+trocknung,Schimmelbefall Sanierung,m2,40,70,120
+trocknung,Estrich oeffnen fuer Trocknung,Stk,40,60,90
+trocknung,Trocknungsprotokoll / Dokumentation,Stk,50,80,120
+reinigung,Spezialreinigung nach Wasserschaden,m2,6,8,12
 reinigung,Bauendreinigung / Endreinigung,h,35,50,70
 reinigung,Teppichreinigung Spezialbetrieb,Stk,80,180,300
-restaurierung,Gemaelderestaurierung Oel/Leinwand Fachbetrieb,Stk,1200,2200,3500
+reinigung,Endreinigung Pauschale,Stk,90,120,180
+reinigung,Bodenflaechen reinigen kleiner Raum Pauschale,Stk,90,100,110
+reinigung,Teppich abnehmen und transportieren,Stk,50,57,65
+reinigung,Wohnungsreinigung nach Schaden,h,35,45,60
+reinigung,Polsterreinigung,Stk,80,150,250
+reinigung,Gardinen / Vorhaenge reinigen,Stk,30,60,120
+reinigung,Schimmelreinigung Oberflaechen,m2,10,18,30
+reinigung,Russreinigung nach Brand,m2,15,25,45
+reinigung,Geruchsneutralisation / Ozonbehandlung,Stk,150,300,500
+restaurierung,Gemaelderestaurierung Oel/Leinwand Fachbetrieb,Stk,2000,2600,3500
 restaurierung,Gemaeldekonservierung und Trocknung,Stk,400,650,900
 restaurierung,Kunstsachverstaendiger Schadensgutachten,Stk,250,400,600
 restaurierung,Spezialtransport Kunstgut / Gemaelde,Stk,90,150,250
 restaurierung,Restaurierung Moebel / Antiquitaeten,Stk,500,1200,2500
-allgemein,Anfahrtspauschale,Stk,20,35,60
-allgemein,Entsorgung Container 3 m3,Stk,150,220,300
+garten,Sturmbaum faellen und entfernen Pauschale,Stk,850,950,1100
+garten,Maschinenmiete Hebe- und Erdbau,Stk,550,590,650
+garten,Zaunfeld ersetzen,Stk,100,180,300
+garten,Gartenhaus Reparatur Sturm,Stk,200,400,800
+garten,Hecke / Strauch ersetzen,Stk,30,60,120
+garten,Baum faellen klein (<10 m),Stk,300,500,800
+garten,Wurzelstock entfernen,Stk,150,250,450
+garten,Pflaster neu verlegen,m2,40,60,90
+allgemein,Anfahrtspauschale,Stk,40,75,90
+allgemein,Entsorgung Container 3 m3,Stk,55,75,100
 allgemein,Entsorgung Mischabfall,t,150,200,250
+allgemein,Entsorgung Bauschutt Pauschale klein,Stk,55,75,100
+allgemein,Entsorgung Sperrmuell / Moebelstueck,Stk,45,52,60
+allgemein,Entsorgung Gruenabfall,Stk,40,50,60
+allgemein,Materialzuschlag Pauschale,Stk,120,150,170
+allgemein,Moebelstueck demontieren und entfernen,Stk,100,130,160
+allgemein,Transport Moebelstueck,Stk,55,60,70
+allgemein,Lieferung Ersatzmoebel,Stk,55,90,130
+allgemein,Moebel liefern und montieren Pauschale,Stk,250,300,400
+allgemein,Montage Stundensatz Moebel,h,60,70,85
+allgemein,Gutachter Pauschale Hausrat,Stk,200,350,600
+allgemein,Umzug / Einlagerung Moebel,Stk,200,400,800
+allgemein,Hotelkosten pro Nacht,Tag,60,90,150
+allgemein,Entsorgung Elektroschrott,Stk,20,40,80
+allgemein,Handwerker Stundensatz allgemein,h,50,65,90
+allgemein,Helfer Stundensatz allgemein,h,35,45,60
+allgemein,Lieferung Kleinware,Stk,10,20,40
 kfz,Stundensatz Mechanik,h,150,168,225
 kfz,Stundensatz Karosserie,h,175,207,280
 kfz,Stundensatz Lack,h,195,230,290
@@ -110,13 +253,9 @@ wertsachen,Headphones luxury,pcs,500,700,1000
 wertsachen,Gaming console standard,pcs,280,350,400
 wertsachen,Gaming console premium,pcs,450,550,600
 wertsachen,Gaming console luxury,pcs,700,850,1000
-wertsachen,TV standard,pcs,300,450,600
+wertsachen,TV standard,pcs,350,550,650
 wertsachen,TV premium,pcs,800,1200,1800
 wertsachen,TV luxury,pcs,2500,4000,6000
-elektronik,Diagnose / Fehlerpruefung Ueberspannung,Stk,50,85,140
-elektronik,Lautsprechersystem / Soundbar Standard,Stk,150,250,400
-elektronik,Klimageraet Split-Geraet Ersatz Standard,Stk,800,1200,1600
-elektronik,Klimageraet Montage und Anschluss,Stk,350,500,750
 wertsachen,Suitcase standard,pcs,50,100,150
 wertsachen,Suitcase premium,pcs,300,500,800
 wertsachen,Suitcase luxury,pcs,2000,3000,5000
@@ -129,4 +268,27 @@ wertsachen,Wedding ring luxury,pcs,3000,5000,8000
 wertsachen,Engagement ring standard,pcs,500,750,1000
 wertsachen,Engagement ring premium,pcs,1500,2000,2500
 wertsachen,Engagement ring luxury,pcs,3500,5000,8000
-wertsachen,Cash taken in robbery,pcs,100,300,800
+wertsachen,Cash taken in robbery,pcs,300,450,800
+wertsachen,Kinderwagen standard,pcs,150,300,500
+wertsachen,Kinderwagen premium,pcs,600,900,1300
+wertsachen,Smartwatch standard,pcs,150,250,350
+wertsachen,Smartwatch premium,pcs,400,500,800
+wertsachen,Perfume / cosmetics set,pcs,50,100,200
+wertsachen,Sports equipment (skis/golf) standard,pcs,200,400,800
+wertsachen,Sports equipment (skis/golf) premium,pcs,800,1300,2000
+wertsachen,Musical instrument standard,pcs,200,400,800
+wertsachen,Musical instrument premium,pcs,1000,2000,4000
+wertsachen,Clothing set (jacket/trousers/shoes) standard,pcs,150,250,400
+wertsachen,Clothing set designer,pcs,600,1200,2500
+wertsachen,Shoes standard,pcs,50,90,150
+wertsachen,Shoes designer,pcs,300,500,900
+wertsachen,Sunglasses non-designer,pcs,20,40,70
+wertsachen,Passport / ID replacement fee,pcs,40,70,100
+wertsachen,Keys and locks replacement,pcs,80,150,300
+wertsachen,E-scooter standard,pcs,300,450,700
+wertsachen,Drone standard,pcs,300,500,900
+wertsachen,Drone premium,pcs,1000,1500,2500
+wertsachen,Power tools set,pcs,150,300,600
+wertsachen,Toolbox / hand tools,pcs,50,120,250
+wertsachen,Books / media per item,pcs,10,15,30
+wertsachen,Toys / games per item,pcs,20,40,80
