@@ -76,7 +76,8 @@ class ItemStore:
         fd, tmp_path = tempfile.mkstemp(dir=self.path.parent, suffix=".tmp")
         try:
             with os.fdopen(fd, "w", newline="") as f:
-                writer = csv.DictWriter(f, fieldnames=self._FIELDNAMES)
+                # csv defaults to CRLF, which makes the tracked file churn on every write.
+                writer = csv.DictWriter(f, fieldnames=self._FIELDNAMES, lineterminator="\n")
                 writer.writeheader()
                 for row in self._rows.values():
                     writer.writerow({k: v for k, v in asdict(row).items() if k in self._FIELDNAMES})

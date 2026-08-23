@@ -1,6 +1,5 @@
 "use strict";
 
-const TEAM = "Claimscabana";
 const BUDGET = 60;               // seconds from key release to submission deadline
 const REPLAY = 4;                // the clock replays at 4x so nobody waits through it live
 const Z90 = 1.2815515655446004;  // standard normal 90th percentile
@@ -75,8 +74,10 @@ loaders.result = async () => {
   feedState(perf.stale, perf.age);
 
   const p = perf.payload;
+  // Our name comes from the feed itself, so the page follows C2F_TEAM without a second copy.
+  const team = p.team_name;
   const rows = standings.payload.items || [];
-  const us = rows.find((r) => r.team_name === TEAM) || {};
+  const us = rows.find((r) => r.team_name === team) || {};
   const done = (games.payload.items || []).filter((g) => g.status === "completed").length;
   $("feed-games").textContent = `${done} cases scored`;
 
@@ -85,7 +86,7 @@ loaders.result = async () => {
   $("rank-strip").innerHTML = rankStrip(rows, us.rank);
   $("rank").textContent = us.rank ? `${ordinal(us.rank)} of ${rows.length} teams` : "";
 
-  const mine = (matrix.payload.items || []).find((r) => r.team_name === TEAM);
+  const mine = (matrix.payload.items || []).find((r) => r.team_name === team);
   const cells = mine ? mine.cells : [];
   gameDetail = { cells, ids: matrix.payload.game_ids || [], rivals: matrix.payload.items || [] };
   $("chart-games").innerHTML = gameChart(cells);
@@ -805,7 +806,7 @@ const NODES = [
   { id: "aggregate", col: 6, row: 2, label: "Combine", sub: "assess.aggregate",
     from: ["assess-1", "assess-2", "assess-3"] },
   { id: "calibration", col: 6, row: 3, label: "Calibration", sub: "calibrate.calibration" },
-  { id: "calibrate", col: 7, row: 2, label: "Shift medians", sub: "Calibration.apply",
+  { id: "calibrate", col: 7, row: 2, label: "Floor the spread", sub: "Calibration.apply",
     from: ["caps", "calibration"] },
   { id: "price", col: 7, row: 3, label: "Charge and limit", sub: "pricing.decide",
     from: ["calibrate"] },
@@ -1192,11 +1193,11 @@ const views = {
       : `<p class="msg">Nothing flagged on this invoice.</p>`}`,
 
   calibrate: (d) => !d ? fallbackView(d, {}) : `
-    <p class="card-note">Every median moves by the shift fitted on past games, and sigma is
-      floored at the residual spread so the pricing never trusts a belief more than the record
-      says it should.</p>
-    ${tbl(["Pos", "Median before", "Median after", "Sigma"], d.items.map((e) =>
-      [e.position, eur(e.median_before), eur(e.median), e.sigma.toFixed(2)]))}`,
+    <p class="card-note">Sigma is floored at the spread of the errors past games left behind, so
+      the pricing never trusts a belief more than the record says it should. The median is left
+      where the voices put it: re-fitting it lost money at every level tried.</p>
+    ${tbl(["Pos", "Median", "Sigma before", "Sigma"], d.items.map((e) =>
+      [e.position, eur(e.median), e.sigma_before.toFixed(2), e.sigma.toFixed(2)]))}`,
 
   price: () => `
     <div class="pricegrid">

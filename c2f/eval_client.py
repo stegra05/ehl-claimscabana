@@ -30,7 +30,9 @@ from c2f.api import LEADERBOARD
 
 load_dotenv()
 
-TEAM = "Claimscabana"
+# We registered as Claimscabana and were renamed to Codacabana early in the tournament. The
+# endpoint matches on the current name; the old one returns zero rows for every game.
+TEAM = "Codacabana"
 PAGE_SIZE = 100
 # Bounds the pagination loop: a server that ignored `page` and omitted `total_pages` would
 # otherwise re-serve page 1 forever. 200 pages is 20k rows, far above any real game.

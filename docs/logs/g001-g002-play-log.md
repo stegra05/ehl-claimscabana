@@ -1,3 +1,10 @@
+# Play log, games 1 and 2
+
+Verbatim terminal output of `uv run python -m c2f.run play` for the first two live games,
+kept as the record of what the loop actually printed under the clock. Structured records of
+the same runs are in `out/runs.jsonl`; the settled outcomes are in `out/games.jsonl`.
+
+```text
 [14:58:20] fetching game list ...
 [14:58:20] 101 games listed, 100 from game 1 on
 [14:58:20] opponent fit enabled for team 'Claimscabana'
@@ -120,3 +127,4 @@ pos     qty unit  p_cov   median  sig        a        b
 [15:12:41] session so far: done [1, 2], failed [], skipped []
 [15:12:41] next: game 3 starts 15:25:15 (in 753s)
 [15:12:41] game 3 in 13 min
+```

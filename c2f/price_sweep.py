@@ -100,7 +100,7 @@ def power(gamma: float, pivot: float = PIVOT, one_sided: bool = False):
     A shrunk estimator has log m = alpha + beta log t with beta < 1. Raising the estimate by a
     power of its own size raises the slope to beta (1 + gamma) without touching the pivot, so
     the rule is a rotation about a typical line rather than a level change. Level changes are
-    already known to lose at every multiple (docs/charge-level-audit.md).
+    already known to lose at every multiple (docs/reports/g043-charge-level-audit.md).
 
     `one_sided` keeps the lower half alone. A fair charge is paid in full whichever way the
     reviewer votes, so cutting a small charge gives up certain income to buy accuracy nobody
