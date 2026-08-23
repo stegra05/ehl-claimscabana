@@ -1,0 +1,5 @@
+commt, push, pr, merge
+
+---
+
+Update our ranking and money info, commit, push, pr, merge all in once
