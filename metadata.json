@@ -3,7 +3,7 @@
   "checkpoint_id": "01M0PPB0DD4AX7ASNHT1TK2FV5",
   "strategy": "manual-commit",
   "branch": "louis/pitch-frontend",
-  "checkpoints_count": 2,
+  "checkpoints_count": 3,
   "files_touched": [
     "c2f/web.py",
     "web/app.js",
@@ -24,13 +24,20 @@
       "compact_transcript": "/1/transcript.jsonl",
       "content_hash": "/1/content_hash.txt",
       "prompt": "/1/prompt.txt"
+    },
+    {
+      "metadata": "/2/metadata.json",
+      "transcript": "/2/full.jsonl",
+      "compact_transcript": "/2/transcript.jsonl",
+      "content_hash": "/2/content_hash.txt",
+      "prompt": "/2/prompt.txt"
     }
   ],
   "token_usage": {
-    "input_tokens": 492,
-    "cache_creation_tokens": 286187,
-    "cache_read_tokens": 33391320,
-    "output_tokens": 148304,
-    "api_call_count": 247
+    "input_tokens": 646,
+    "cache_creation_tokens": 376956,
+    "cache_read_tokens": 39344692,
+    "output_tokens": 180536,
+    "api_call_count": 324
   }
 }
