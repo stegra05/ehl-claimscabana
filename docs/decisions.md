@@ -519,3 +519,56 @@ matters as much as what changed.
     -52353. Item level it is 92 up against 6 down, so it is a rule and not a handful of items.
     Decision 41 keeps the part that still holds, that the charge scales with the item and the
     flat 175 survives only where there is nothing to scale. Measured in docs/reports/g075-post-game-54-review.md.
+
+## 2026-08-23, the aggregator
+
+62. **Pick the price from the voices that disagree, not from the median of four.** Three of the
+    four voices are Gemini calls on the same prompt and the same price table, so the median of
+    four is the geometric mean of the two middle Gemini values and the blind Luna call can only
+    ever displace one of them downwards. Where the voices agree that costs nothing. Where they
+    disagree it discards the only independent opinion, and on the lines we lose that opinion is
+    the one the expert turns out to share: game 62 position 1 was priced 1,425 / 3,500 / 3,500 /
+    13,000, we sent 3,500 and the expert paid at least 8,505. `c2f/assess.point_estimate` now
+    escalates onto the geometric mean of the two highest voices when `max / min` reaches 1.4 on
+    a line worth 600 EUR or more, or 2.0 below that, and trims a tightly agreeing cheap line
+    (`max / min <= 1.2`, middle under 100 EUR, above the coverage gate) by 0.85.
+
+    The asymmetry is the measured shrinkage: the geometric mean of `a / t_mid` over games 54 to
+    78 runs 1.70 below 60 EUR, 0.80 in the 60 to 200 band, 0.79 from 200 to 600 and 0.52 above
+    it. Expensive lines are where we are short, so they escalate on a smaller disagreement;
+    agreement on a cheap line is agreement on a price-table row rather than on evidence, and the
+    charge there sits above `t`. The trim is gated on coverage because below the gate `t = 0` by
+    assumption, every charge is fraud by construction, and there is no threshold to stay under.
+    Both thresholds sit on a flat plateau, 1.2 to 1.6 above the cutoff and 2.0 to 3.0 below it,
+    and are stated at its middle rather than at a fitted optimum. The dispersion stays measured
+    around the voices' own centre, not around the escalated point: it describes how far apart
+    the voices are, which is what the limit rule needs.
+
+    Settled walk-forward with `c2f.price_sweep` through `c2f.backtest`, on the shift-free games:
+    **+69,133 over games 54 to 65, +22,110 over 66 to 78, +92,576 over 54 to 82**, with the
+    estimator slope moving 0.79 to 0.86. With fraud income forced to zero the same three are
+    +66,479, +20,377 and +88,181, so the result does not rest on the modelled part of the
+    settlement.
+
+    Three caveats, stated because the first draft of this entry overstated the result. The total
+    is a tail: game 62 position 1 alone is 56% of it, and the honest out-of-sample figure is the
+    +22,110 on the half of the window without that line, about +1,700 a game. The per-game median
+    effect is 0, twelve games improve and the games it makes worse sum to about -7,400.
+    Leave-one-game-out over 54 to 81 nets +90,544 and picks an escalating rule in 27 of 27 folds,
+    so the direction is not in doubt and the magnitude is. And the shrinkage is not what
+    separates us from the leader: above 600 EUR error404 sits at 0.54 against our 0.52. The real
+    difference is single badly estimated lines, which is estimation accuracy rather than slope.
+
+    Rejected alternatives, all settled the same way: a flat multiple at any level (1.25x settles
+    -42,735 over games 54 to 75, 1.5x settles -133,928, the same finding as
+    docs/reports/g043-charge-level-audit.md), the plain maximum of the voices, Luna alone, the
+    Gemini median alone, and a power transform of the median, which reaches a slope of 0.87 to
+    1.05 while losing between 31,000 and 137,000. Only a rule that fires selectively on
+    disagreement gains. Analysis in docs/reports/g078-gap-to-rank-1.md, which proposed a uniform
+    threshold of 2.0 to 3.0; the shipped rule splits it by line value, which the sweep preferred.
+
+    `ASSESSMENT_VERSION` was deliberately not bumped. The aggregator changes the residual
+    distribution the way a prompt change does, so in principle it starts a new calibration
+    cohort. It is left alone because both calibration outputs are currently inert: the measured
+    spread is capped before it reaches `b`, and sigma is floored to its own ceiling and read by
+    nothing that decides. Bump it the moment either becomes live again.

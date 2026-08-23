@@ -25,7 +25,7 @@ Which document answers which question.
 | --- | --- |
 | [decisions.md](decisions.md) | What did we decide, when, and why? Append-only, each entry names the rejected alternative. |
 | [experiments.md](experiments.md) | What did we try? Every experiment with its harness, evidence tier and result, including those whose tooling has since been deleted. |
-| [evaluation.md](evaluation.md) | What happened game by game? The leaderboard reading and the change it triggered. |
+| [evaluation.md](evaluation.md) | What happened game by game, for games 1 to 17? The leaderboard reading and the change it triggered. Later games are in experiments.md §6 and reports/. |
 | [reports/](reports/) | Deeper analyses, named by the game they were written after. Start with the index there. |
 | [logs/](logs/) | Raw play logs, kept verbatim. |
 

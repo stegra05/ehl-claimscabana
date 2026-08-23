@@ -86,7 +86,7 @@ it.
 | `recall.py` | clock | Retrieves the same expert's earlier verdicts for the line item being priced, and attaches them to its prompt. |
 | `llm.py` | clock | One structured call. Gemini first with retries, OpenAI as fallback. Meters every call. |
 | `calibrate.py` | clock | Fits the error spread from reviewed games, floors sigma and normalises trade labels. |
-| `pricing.py` | clock | `Estimate` to `Submission`: the charge rule, the limit rule, the tail guard. |
+| `pricing.py` | clock | `Estimate` to `Submission`: the charge rule, the limit rule, the policy-ceiling guard. |
 | `plugins.py` | clock | Opt-in post-processors around an unchanged production policy, gated by `C2F_PLUGINS`. |
 | `reviewer_feedback.py` | clock | The one plugin: a bounded reviewer-limit controller. Only touches `b`. |
 | `models.py` | clock | Pydantic contracts: `LineItem`, `Case`, `Estimate`, `Opponents`, `Submission`. |
@@ -234,6 +234,7 @@ flowchart TD
         POL["policy.txt"] --> TXT
         DESC["description.txt"] --> TXT
         ITEMS["LineItems as JSON lines"] --> TXT
+        REC["recall.block: the 3 most similar<br/>earlier verdicts per invoice line"] --> TXT
         LES["lessons_block: up to 40 verdicts<br/>from earlier reviewed games"] --> TXT
         TXT["user text"]
         SYS["INSTRUCTIONS: senior claims expert.<br/>1. p_covered  2. p10 / median / p90<br/>+ stated_value, trade, kind"]
@@ -255,10 +256,14 @@ flowchart TD
     CNT -->|yes| AGG
 
     AGG["aggregate per item"] --> A1["p_covered = mean"]
-    AGG --> A2["median = exp of the MEDIAN of log medians"]
+    AGG --> A2["median = point_estimate of the voice medians"]
     AGG --> A3["sigma = sqrt(within + between), capped at 0.5"]
     AGG --> A4["stated_value if a majority states one"]
-    AGG --> A5["kind and trade by majority vote"]
+    AGG --> A5["kind, trade, cap_kind by majority vote,<br/>cap = median of the stated amounts"]
+    A2 --> PE1{"max voice / min voice"}
+    PE1 -->|">= 1.4 and middle >= 600,<br/>or >= 2.0 below that"| PE2["escalate: geometric mean<br/>of the two HIGHEST voices"]
+    PE1 -->|"<= 1.2, middle < 100,<br/>covered"| PE3["trim: 0.85 x the median"]
+    PE1 -->|otherwise| PE4["the median of the log medians"]
     A1 --> CAPS
     A2 --> CAPS
     A3 --> CAPS
@@ -267,6 +272,18 @@ flowchart TD
 
 Design points that are easy to lose:
 
+- **The voices are collapsed by `point_estimate`, not by a plain median.** Three of the four are
+  Gemini calls on the same prompt and the same price table, so a median of four is the geometric
+  mean of the two middle Gemini values and the blind Luna voice can only displace one of them
+  downwards. Where the voices disagree, that discards the only independent opinion, and on the
+  lines we lose it is the one the expert agrees with (game 62 position 1: 1,425 / 3,500 / 3,500 /
+  13,000, we sent 3,500, the expert paid at least 8,505). So a disagreement escalates onto the
+  two highest voices, with a lower threshold on expensive lines because that is where the
+  shrinkage is, and an agreeing cheap line is trimmed because the agreement is on a price-table
+  row. Settled walk-forward at +92,576 over games 54 to 82, but one line is 56% of that; the
+  honest out-of-sample figure is +1,700 a game. Decision 62, derivation in `docs/math.md` §2.0.
+- **The dispersion is still measured around the voices' own centre**, not around the escalated
+  point. It describes how far apart the voices are, which is what the limit rule wants.
 - **Ranges, not medians, in the table.** Three Gemini calls that see a median column anchor on
   it and repeat each other's mistake. Agreement stopped being evidence: over games 1 to 17,
   when all three agreed within 5% the median error was *larger* than when they disagreed.
@@ -333,6 +350,15 @@ flowchart TD
   regex over the description.
 - `spread` is the input to the limit rule (§8) and the floor for each estimate's sigma.
 
+**Both outputs are currently inert, and that is worth knowing before trusting this box.** The
+measured spread is 0.73 while the limit rule caps it at 0.22, so the cap always wins; and the
+sigma floor is `min(0.73, SIGMA_MAX) = 0.5`, which is also the sigma ceiling, so every estimate
+carries sigma 0.5 and nothing downstream of `ui.py`, `web.py` and the run log reads it. The
+calibration therefore measures the estimator honestly and changes no submission. It is retained
+because it is the loop that would carry a recovered per-item spread, and because the number it
+prints is the headline accuracy figure for every report. Trade normalisation, its other output,
+is live.
+
 ---
 
 ## 8. Step 5: pricing
@@ -351,6 +377,10 @@ flowchart TD
     GATE -->|no| ST{"stated_value?"}
     ST -->|yes| STB["a = stated_value"]
     ST -->|no| CV["a = 1.00 * median"]
+    STB --> CAP{"policy ceiling with a stated amount?"}
+    CV --> CAP
+    CAP -->|yes| CAPB["a = min(a, cap)"]
+    CAP -->|"no, or the amount is unknown"| ASIS["a unchanged"]
 ```
 
 ```mermaid
@@ -358,25 +388,34 @@ flowchart TD
     E["calibrated Estimate + own charge a"] --> L0{"median <= 0?"}
     L0 -->|yes| Z["b = 0"]
     L0 -->|no| LS{"stated_value?"}
-    LS -->|yes| LSB["b = stated_value * 1.01<br/>exempt from the flat cap"]
+    LS -->|yes| LSB["b = stated_value * 1.01"]
     LS -->|no| LG{"p_covered <= 2/3?"}
     LG -->|yes| Z2["b = 0<br/>rejecting beats accepting once fraud risk passes 1/3"]
-    LG -->|no| LV{"trade = wertsachen_kunst?"}
-    LV -->|yes| LVB["b = 4 * median"]
-    LV -->|no| LQ["b = median * exp of -spread * z at quantile 2/3 over p_covered<br/>spread capped at 0.22, so b is about 0.91 * median"]
-    LVB --> CLAMP
+    LG -->|no| LQ["b = median * exp of -spread * z at quantile 2/3 over p_covered<br/>spread capped at 0.22, so b is about 0.91 * median"]
     LQ --> CLAMP
-    CLAMP["b = max(b, own charge) when p_covered >= 0.5"] --> TAIL["b = min(b, 3000)"]
+    CLAMP["b = max(b, own charge)"] --> CEIL["b = min(b, known ceiling * 1.01)<br/>stated value or stated policy cap"]
 ```
 
-The `max(b, own charge)` clamp binds on every covered item now that the charge is the median
-itself, so `b` lands at the median rather than 0.91 of it. That is deliberate: rejecting a
+**In production this collapses to `b = a`.** The `max(b, own charge)` clamp binds on every
+covered item, because the charge above the gate is the median itself and the quantile always
+sits below it. So `b` lands at the median, not at 0.91 of it, and the quantile only survives
+where a stated ceiling has held the charge below the median. That is deliberate: rejecting a
 charge we would have sent ourselves was never defensible, and it is worth 1,458 EUR of cost
 over the reviewed games. It is also the coupling that the core report criticises, because a
-high issuer estimate mechanically raises reviewer exposure.
+high issuer estimate mechanically raises reviewer exposure. Two consequences worth naming: the
+measured spread cannot move `b` at all (§7), and the `p_covered >= 0.5` guard on the clamp
+never fires in production, because `p_covered <= 2/3` has already returned 0 above it. That
+guard exists for `scoreboard.py`, which replays this function with `reject_below` swept from
+0.30, and there it does fire. Do not delete it as dead code.
 
-`guard_limits` reapplies the 3,000 EUR tail invariant *after* any plugin, so an optional
-post-processor cannot widen the tail.
+`guard_limits` reapplies the known ceilings *after* any plugin, so an optional post-processor
+cannot accept above a stated value or a stated policy cap. It bounds the per-charge threshold,
+not aggregate spend across opponents.
+
+The `4 x median` valuables limit and the flat 3,000 EUR cap on unstated limits that used to sit
+in this diagram are **gone** (decision 58). Both were shape-based guesses at a ceiling the
+documents sometimes state outright; the per-item policy cap replaced them, and the replay over
+46 games moved the shipped policy from 223,110 to 291,069.
 
 ### The pricing constants, and where each came from
 
@@ -388,9 +427,14 @@ post-processor cannot widen the tail.
 | `COVERED_CHARGE_MULT` | 1.00 | `backtest.py`, +8,448 net over 27 games, replacing the Myerson grid. Held at 1.00 by a 5,000 EUR materiality rule. |
 | `FLOOR_CHARGE` | 250 | The provisional bid. Game 11 is the only evidence: 27,234 against 21,536 for 175, on a plateau to 500. |
 | `REJECT_BELOW` | 2/3 | The payoff table: wrongful rejection costs 0.5a, accepting fraud costs a. |
-| `DEFAULT_SPREAD` / `SPREAD_CAP` | 0.22 | Measured limit rule, left alone deliberately (decision 45). |
-| `VALUABLES_LIMIT_MULT` | 4.0 | Worth 25,654 EUR over reviewed games, and the single largest live loss (game 27). |
-| `MAX_UNSTATED_LIMIT` | 3,000 | Circuit breaker after game 27. Retrospective: the gain is that one game. |
+| `DEFAULT_SPREAD` / `SPREAD_CAP` | 0.22 | Measured limit rule, left alone deliberately (decision 45). The measured spread is 0.73, so the cap always binds. |
+| `STATED_LIMIT_MARGIN` | 0.01 | A fair charge of exactly a known `t` must never be rejected. |
+| `ESCALATE_ABOVE` / `ESCALATE_BELOW` | 1.4 / 2.0 | `price_sweep.py`, +92,576 over games 54 to 82; stated at the middle of a flat plateau (decision 62). |
+| `ESCALATE_CUTOFF` / `ESCALATE_KEEP` | 600 / 2 | The band where the measured shrinkage turns, and how many voices the escalation keeps. |
+| `TRIM_BELOW` / `TRIM_AGREEMENT` / `TRIM_MULT` | 100 / 1.2 / 0.85 | Agreement on a cheap line is agreement on a price-table row. Gated above the coverage gate. |
+
+The last three rows live in `assess.py`, not `pricing.py`: they decide the number the charge
+rule multiplies, and `docs/math.md` §2.0 carries the derivation.
 
 ---
 
@@ -514,6 +558,12 @@ flowchart LR
 Two of the three loops close automatically inside the play loop. The third, the field model,
 deliberately does not: it feeds the offline harness, and a human moves the constant.
 
+Only one of the three currently changes a submission. The lessons and recall channel does, on
+every case. The calibration loop runs, measures and logs, but both of its outputs are clamped
+before they reach a decision (§7). The field model reaches production only through a human. So
+the system learns between games in the way that matters, through the prompt, and the two
+numerical loops are instrumentation until a per-item spread is recovered.
+
 An earlier fourth loop, `fit.py`'s `Opponents` model, was **removed from production**
 (decision 27) and then deleted outright. The fit was censored: it skipped exactly the
 rejected fraud charges needed to learn the low tail, and estimated a charge bias of -0.86
@@ -551,7 +601,7 @@ flowchart TB
 | `backtest.py` | Bounds use the other teams only, so a policy cannot move its own yardstick. Calibration and field model are refitted excluding the scored game. An item nobody ever charged above is closed at `t_hi = 1.61 * t_lo` rather than credited half the income at any charge. |
 | `price_sweep.py` | Settles candidates exactly as `backtest.py` settles the shipped policy: walk-forward, brackets from the other teams, `r(a)` fitted on the other games. Prints the estimator slope beside the money so a candidate cannot win on one and hide the other. |
 | `bench.py` | A prompt variant sees only games strictly older than the one it prices, the same cut the live path sees. Calibration is blanked, because a candidate prompt has no played outcomes yet, which is also what its first live run would face. |
-| `scoreboard.py` | Replays `pricing.limit` itself with the knobs opened, not a copy, so the valuables branch, the branch order and the own-charge clamp are the ones production ran. Savings are measured against the replay, never against the submitted `b`. |
+| `scoreboard.py` | Replays `pricing.limit` itself with the knobs opened, not a copy, so the branch order, the policy ceiling and the own-charge clamp are the ones production ran. Savings are measured against the replay, never against the submitted `b`. |
 
 All four exist for the same reason the rest was deleted: they settle against what the field
 actually did, so every game makes them sharper. The deleted harnesses either scored against a
@@ -641,26 +691,32 @@ Structural facts that surprise people reading the code for the first time.
 3. **The coverage gate is read before the stated value.** Deliberate, and pinned by a test. A
    stated value says what `t` is *given* coverage; below the gate we believe `t = 0` whatever
    the papers say.
-4. **`b` is a per-charge threshold, not a spend cap.** With 16 opponents, several fraud
-   charges below 3,000 EUR can still create far more than 3,000 EUR of loss on one item.
+4. **`b` is a per-charge threshold, not a spend cap.** With 16 opponents, one line can accept
+   16 separate fraud charges, each below `b` and each paid in full. No ceiling anywhere in the
+   system bounds what a single item costs us as reviewer; only `b` being right does.
 5. **`eval_client.TEAM` is hardcoded.** Querying with another team name would pull
    transactions that do not involve us. It is not a parameter and must not become one.
 6. **`play()` prints "opponent fit enabled"** when `C2F_TEAM` is set. That is stale wording:
    the variable gates the review loop, and the live path fits no opponent model.
 7. **The `assess` deadline can silently reduce the ensemble.** Two surviving voices are enough.
-   Game 24 completed on three.
+   Game 24 completed on three. With the escalation rule this now also changes the price, not
+   only the confidence: `max / min` over three voices is not the spread over four.
+8. **The calibration changes nothing today.** Both of its outputs are clamped before they reach
+   a decision (§7). It is measurement, not control, until a per-item spread is recovered.
 
 ---
 
 ## 18. Verification
 
-66 tests across 11 files, all passing. What they actually pin down:
+103 tests across 15 files, all passing. What they actually pin down:
 
 | Area | Files | What is pinned |
 | --- | --- | --- |
-| Pricing rules | `test_pricing.py` | Gate ordering, stated value, valuables branch, the own-charge clamp, the tail guard. |
+| Pricing rules | `test_pricing.py` | Gate ordering, stated value, the policy ceiling on both `a` and `b`, the own-charge clamp. |
+| Voice aggregation | `test_point_estimate.py` | The escalation thresholds either side of the cutoff, the coverage-gated trim, the boundary cases. |
+| Verdict retrieval | `test_recall.py` | Similarity cut, unit compatibility, goods lines withholding the amount, games strictly older only. |
 | Extraction | `test_invoice.py` | Synthetic and real case 0 PDFs, German numbers, dash quantities, wrapped descriptions. |
-| Pipeline | `test_pipeline.py` | End to end with a mocked LLM, including the provisional bid and position gaps. |
+| Pipeline | `test_pipeline.py`, `test_wait_for_key.py` | End to end with a mocked LLM, including the provisional bid and position gaps; the bounded 403 poll. |
 | Settlement | `test_review.py`, `test_backtest.py` | Verdict reconstruction, bracket handling, the walk-forward settlement. |
 | Calibration | `test_calibrate.py` | Unshifted medians, version isolation, cap and residual filtering. |
 | Item record | `test_eval_client.py`, `test_eval_ingest.py` | Pagination bounds, schema validation, the tracked item store. |

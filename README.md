@@ -7,14 +7,16 @@ both sides against every other team, and the money is real in the scoring.
 
 The system decrypts the case, parses the invoice, asks four blind LLM voices what each line is
 worth, pulls the same expert's earlier verdicts on the same line out of the game log, prices,
-and submits. Median time from key to submission across 111 runs: **7.5 seconds**.
+and submits. Median time from key to submission across the 88 scored games: **6.8 seconds**,
+slowest 25.9, against a 60 second window.
 
 ![Result view of the pitch dashboard](docs/images/dashboard-result.jpg)
 
 ## Where we stand
 
-At game 87 of 100: **rank 3 of 17 teams, +376,040 EUR net** on 2.81 M invoiced, against
-+425,790 for the leader. Live numbers: https://c2f.public.quantco.cloud/leaderboard/
+At game 88 of 100: **rank 1 of 17 teams, +576,022 EUR net** on 3.30 M invoiced, ahead of eyay
+at +490,297 and error404 ai at +443,707. We passed both in the last ten games.
+Live numbers: https://c2f.public.quantco.cloud/leaderboard/
 
 Every claim in this repo about what a change was worth is settled against the money that
 actually flowed, reconstructed per item from the public transaction log. The round-by-round
