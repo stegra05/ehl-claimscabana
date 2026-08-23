@@ -31,6 +31,7 @@ from c2f import recall
 from c2f.llm import structured
 from c2f.models import Case, Estimate, LineItem
 from c2f.paths import games_path
+from c2f.pricing import CHARGE_MIN_P_COVERED
 
 PRICES = Path(__file__).resolve().parent.parent / "data" / "prices.csv"
 GEMINI_RUNS = 3
@@ -46,6 +47,18 @@ ASSESSMENT_VERSION = "line-recall-v1"
 # Reference material (policy, price table) first and the invoice with its evidence last:
 # the policy is 56,000 characters and what the voices must act on belongs at the end of it.
 ITEMS_LAST = True
+
+# How the voices collapse into one price; the derivation and the settled money are in
+# `point_estimate`. Both thresholds sit on a flat plateau (1.2 to 1.6 above the cutoff, 2.0 to
+# 3.0 below it), so they are stated at its middle rather than at a fitted optimum.
+ESCALATE_ABOVE = 1.4  # voice max / min that escalates a line worth ESCALATE_CUTOFF or more
+ESCALATE_BELOW = 2.0  # the same threshold for a cheaper line
+ESCALATE_CUTOFF = 600.0
+ESCALATE_KEEP = 2  # how many of the highest voices the escalated estimate averages
+# Agreement on a cheap line is agreement on a table row: trim it back under t.
+TRIM_BELOW = 100.0
+TRIM_AGREEMENT = 1.2
+TRIM_MULT = 0.85
 
 # LLM intervals are overconfident (docs/research.md); widen them and never go below a floor.
 SIGMA_INFLATION = 1.0
@@ -308,17 +321,96 @@ def voices(
     return apply_caps(items, aggregate(runs))
 
 
+def point_estimate(prices: list[float], p_covered: float = 1.0) -> float:
+    """The one number the charge rule multiplies: how the voice medians collapse into a price.
+
+    The plain median of four log medians cannot use the fourth voice. Three of the four are
+    Gemini calls that share a prompt and a price table, so the median of four is the geometric
+    mean of the two middle Gemini values and the blind Luna call only ever displaces one of
+    them downwards. Where the voices agree that costs nothing. Where they disagree it throws
+    away the only independent opinion, and on the lines we lose that opinion is the one the
+    expert turns out to agree with: game 62 position 1 was priced 1,425 / 3,500 / 3,500 /
+    13,000, we sent 3,500 and the expert paid at least 8,505.
+
+    So the estimate escalates onto the two highest voices when they disagree, with a lower
+    threshold on expensive lines because that is where the shrinkage is: the geometric mean of
+    a / t_mid over games 54 to 78 runs 1.70 below 60 EUR, 0.80 in the 60 to 200 band, 0.79 from
+    200 to 600 and 0.52 above it. Symmetrically, tightly agreeing voices on a cheap covered line
+    are agreeing on a table row rather than on evidence, and there the charge sits well above t,
+    so it is trimmed. The trim is gated on coverage: below the gate t = 0 by assumption, every
+    charge is fraud by construction and there is no threshold to stay under.
+
+    Settled walk-forward with `c2f.backtest` through `c2f.price_sweep`, on the shift-free games:
+
+        window   baseline   with this rule      delta   slope
+        54-65      47,686          116,819    +69,133   0.83 -> 0.90
+        66-78     178,301          200,411    +22,110   0.79 -> 0.85
+        54-82     269,825          362,402    +92,576   0.79 -> 0.86
+
+    With fraud income forced to zero, so only charges at or below t earn anything, the same
+    three are +66,479, +20,377 and +88,181: the result does not rest on the modelled part of
+    the settlement.
+
+    Three things this does NOT show, all of which an earlier draft of this docstring overstated.
+
+    First, the total is a tail. One line, game 62 position 1, is 56% of it. The honest
+    out-of-sample figure is the +22,110 on games 66 to 78, the half of the window without that
+    line, which is about +1,700 a game. Leave one game out over games 54 to 81 nets +90,544 and
+    picks an escalating rule in 27 of 27 folds, so the direction is not in doubt; the magnitude
+    is. Per-game median effect is 0, twelve games improve, and the games it makes worse sum to
+    about -7,400.
+
+    Second, the shrinkage is not what separates us from the leader. Above 600 EUR error404 sits
+    at 0.54 against our 0.52, statistically the same. Where we actually differ is the 60 to 200
+    band (0.80 against 0.93) and, more to the point, single badly estimated lines: games 68
+    position 1 (275 against their 1,247), 69 position 1 (450 against 966) and 71 position 9 (60
+    against 558) are mid and cheap lines where the point estimate was several times too low.
+    That is estimation accuracy, not slope.
+
+    Third, the slope is a statistic about a proxy. It is measured on the 184 of 312 items with a
+    proven t_lo, while all 312 count in the money, and on the expensive end roughly three
+    quarters of those have no upper bound so their t_mid is a constant times a lower bound. The
+    true shrinkage at the top is therefore worse than 0.52, and the slope moves in the right
+    direction here without being the mechanism: the power-transform candidates in
+    `c2f.price_sweep` reach slopes of 0.87 to 1.05 and lose between 31,000 and 137,000.
+
+    What does not work, all settled the same way: a flat multiple at any level, the plain maximum
+    of the voices, Luna alone, the Gemini median alone, and the power transform above.
+    """
+    if not prices:
+        return 0.0
+    middle = math.exp(statistics.median(math.log(p) for p in prices))
+    spread = max(prices) / min(prices)
+    # The two tests are ratios, not log differences: on an item priced 25 / 25 / 25 / 30 the
+    # spread is exactly the agreement threshold, and the two forms round that boundary opposite
+    # ways. Comparing the ratio is the form the backtest settled.
+    if spread >= (ESCALATE_ABOVE if middle >= ESCALATE_CUTOFF else ESCALATE_BELOW):
+        return math.exp(sum(math.log(p) for p in sorted(prices)[-ESCALATE_KEEP:]) / ESCALATE_KEEP)
+    # The trim only makes sense above the coverage gate. Below it we believe t = 0, so every
+    # charge is fraud by construction and there is no threshold to stay under: trimming would
+    # just take 15% off a free bet. Gated this way it is also worth slightly more (+92,576
+    # against +92,393 over games 54 to 82).
+    if p_covered >= CHARGE_MIN_P_COVERED and middle < TRIM_BELOW and spread <= TRIM_AGREEMENT:
+        return middle * TRIM_MULT
+    return middle
+
+
 def aggregate(runs: list[list[ItemAssessment]]) -> list[Estimate]:
-    """Mean p_covered, median of the medians in log space, sigma widened by the spread."""
+    """Mean p_covered, `point_estimate` of the medians in log space, sigma widened by spread."""
     out = []
     for per_item in zip(*runs, strict=True):
         ests = [to_estimate(a) for a in per_item]
+        p_covered = sum(e.p_covered for e in ests) / len(ests)
         logs = [math.log(e.median) for e in ests if e.median > 0]
         if logs:
-            mu = statistics.median(logs)
-            between = sum((x - mu) ** 2 for x in logs) / len(logs)
+            # The dispersion stays measured around the voices' own centre, not around the
+            # escalated point: it describes how far apart the voices are, which is what the
+            # limit rule needs, and it is what the backtest above settled.
+            centre = statistics.median(logs)
+            between = sum((x - centre) ** 2 for x in logs) / len(logs)
             within = sum(e.sigma**2 for e in ests) / len(ests)
-            sigma, median = min(math.sqrt(within + between), SIGMA_MAX), math.exp(mu)
+            sigma = min(math.sqrt(within + between), SIGMA_MAX)
+            median = point_estimate([e.median for e in ests if e.median > 0], p_covered)
         else:
             median, sigma = 0.0, SIGMA_MAX
         stated = [e.stated_value for e in ests if e.stated_value]
@@ -330,7 +422,7 @@ def aggregate(runs: list[list[ItemAssessment]]) -> list[Estimate]:
         out.append(
             Estimate(
                 position=ests[0].position,
-                p_covered=sum(e.p_covered for e in ests) / len(ests),
+                p_covered=p_covered,
                 median=round(median, 2),
                 sigma=sigma,
                 stated_value=stated[0] if len(stated) * 2 >= len(ests) else None,

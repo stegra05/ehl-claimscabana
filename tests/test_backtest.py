@@ -118,7 +118,7 @@ def test_the_shipped_policy_beats_what_we_actually_submitted():
 @pytest.mark.parametrize(
     ("constant", "alternatives"),
     [
-        ("UNCOVERED_CHARGE_MULT", (0.45, 0.55, 1.0, 1.5)),
+        ("UNCOVERED_CHARGE_MULT", (0.6, 0.75, 0.9, 1.25, 1.5)),
         ("COVERED_CHARGE_MULT", (0.85, 0.90, 0.95, 1.05, 1.10)),
     ],
 )

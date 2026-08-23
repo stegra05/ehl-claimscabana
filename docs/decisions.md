@@ -256,7 +256,8 @@ matters as much as what changed.
     (decision 23). Baseline over 27 games: the policy shipped before this work nets -8507 and
     what we actually submitted nets -61812 (the two differ because the submitted numbers predate
     several of the rules now in `pricing.py`).
-41. **Below the coverage gate the charge scales with the item: `0.75 * median`, not a flat 175.**
+41. **Below the coverage gate the charge scales with the item, not a flat 175 (the 0.75 haircut
+    is removed by decision 61).**
     `t = 0` there, so the charge is fraud by construction and costs nothing when rejected, and a
     flat amount is wasted on a 30 EUR item and leaves most of a 2000 EUR one behind. +36878 of
     income over the 100 reviewed items below the gate, better on 76 of them and worse on 21, and
@@ -506,3 +507,15 @@ matters as much as what changed.
     and sigma floor, and keeps trade normalisation for logs and reviewer feedback. Residuals
     remain isolated by assessment version and skip lines whose stated policy cap bound the
     observed threshold.
+
+61. **Below the coverage gate, charge the median itself: the 0.75 haircut is gone.** `t = 0`
+    there by assumption, so the charge is fraud by construction and a rejected fraud charge
+    costs the issuer nothing. The haircut therefore buys nothing when the coverage call is
+    right, and only deepens the loss when it is wrong, which it is on 29 of the 125 payable
+    lines since game 55. Settled walk-forward with `c2f.backtest`: **+22215 over the current
+    prompt's games**, and positive in every window tested (+21429 over games 55 to 75, +3800
+    over 40 to 54, +14519 over 20 to 39). The optimum is interior and the curve is smooth
+    around it: against this value 0.5x is -39164, 0.9x is -2542, 1.25x is -26129 and 1.5x is
+    -52353. Item level it is 92 up against 6 down, so it is a rule and not a handful of items.
+    Decision 41 keeps the part that still holds, that the charge scales with the item and the
+    flat 175 survives only where there is nothing to scale. Measured in docs/post-54-review.md.

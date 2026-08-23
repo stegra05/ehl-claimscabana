@@ -30,9 +30,11 @@ treat `P(covered) = p` as a point mass at 0 mixed with the lognormal (section 6)
 
 ## 2. Issuer: choose `a`
 
-**Shipped rule, measured not derived.** `a = 1.00 * calibrated median` above the coverage gate
-and `a = 0.75 * calibrated median` below it, both the argmax of settled net money over the
-reviewed games (`uv run python -m c2f.backtest`, docs/decisions.md 41 and 42). The derivation
+**Shipped rule, measured not derived.** `a = 1.00 * calibrated median`, above the coverage gate
+and below it alike, the argmax of settled net money over the reviewed games
+(`uv run python -m c2f.backtest`, docs/decisions.md 41, 42 and 61). Below the gate `t = 0` by
+assumption, so the charge is fraud by construction and rejected fraud is free: there is nothing
+for a haircut to buy. The derivation
 below is what that replaced and why it still frames the problem: it is correct, and it needs a
 per-item spread we do not have. At the spread our medians actually have, 0.73, the revenue curve
 is flat across a wide band and the LLM's own sigma carries no signal, so a grid solved per item
@@ -95,8 +97,8 @@ cost about 5700 net (decision 24).
 
 **That result is superseded, and it is worth being precise about why.** Decision 24 measured a
 rule that read `r(a)` per item and let it push the charge *above* the median. The shipped rule
-does not: it charges the median itself above the gate and 0.75 of it below, so the fraud
-incentive never moves the charge and the game-8 failure mode cannot recur. What the 27-game
+does not: it charges the median itself and never more, so the fraud incentive never moves the
+charge and the game-8 failure mode cannot recur. What the 27-game
 settlement adds is that the *level* was too low, not that the direction was wrong. Decisions 41
 and 42 carry the measurement; decision 49 carries how much of it survives out of sample.
 
