@@ -81,8 +81,8 @@ def test_extract_and_assess_with_mocked_llm(tmp_path, monkeypatch):
     subs = decide(ests)
     # covered: charged at the median we believe, and accepted at least that far
     assert subs[0].charge == 800.0 and subs[0].limit >= subs[0].charge
-    # doubted: still charged, as a free bet, but never accepted
-    assert 0 < subs[1].charge < 40.0 and subs[1].limit == 0
+    # doubted: still charged at our own price level, as a free bet, but never accepted
+    assert subs[1].charge == 40.0 and subs[1].limit == 0
 
 
 def test_prompt_variants_preserve_the_intended_section_order(tmp_path, monkeypatch):
