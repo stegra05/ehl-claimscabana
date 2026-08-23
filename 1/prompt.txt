@@ -11,3 +11,7 @@
 ---
 
 Anythhing we could do? What could we do improve? Further prompt engineering?
+
+---
+
+"UNCOVERED_CHARGE_MULT from 0.75 to 1.0" approved! Experiment with the prompt in a new, isolated setting, using backtesting
