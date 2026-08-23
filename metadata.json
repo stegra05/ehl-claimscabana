@@ -3,7 +3,7 @@
   "checkpoint_id": "01M0PQHTZTP99S09BVMBFPNHQ2",
   "strategy": "manual-commit",
   "branch": "louis/pitch-frontend",
-  "checkpoints_count": 4,
+  "checkpoints_count": 5,
   "files_touched": [
     "c2f/assess.py",
     "c2f/price_sweep.py",
@@ -32,6 +32,13 @@
       "transcript": "/1/full.jsonl",
       "compact_transcript": "/1/transcript.jsonl",
       "content_hash": "/1/content_hash.txt",
+      "prompt": ""
+    },
+    {
+      "metadata": "/2/metadata.json",
+      "transcript": "/2/full.jsonl",
+      "compact_transcript": "/2/transcript.jsonl",
+      "content_hash": "/2/content_hash.txt",
       "prompt": ""
     }
   ],
