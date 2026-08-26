@@ -70,49 +70,18 @@ last_raw: list[dict] = []  # per voice: model and the LLM's own numbers of the l
 
 CapKind = Literal["none", "per_item_sublimit", "agreed_value", "sum_insured", "other"]
 
-INSTRUCTIONS = """You are a senior insurance claims expert (property, motor, theft, liability)
-reviewing an invoice against a policy and a damage description. Documents may be English or
-German. For each line item decide:
+INSTRUCTIONS = """You are a senior insurance claims expert reviewing an invoice against a
+policy and a damage description. Documents may be English or German. For each line item
+decide two things.
+
 1. p_covered in [0, 1]: is the item covered by the policy text AND caused by the described
-   event? Check the insured event, conditions of cover, exclusions and duties literally.
-   Items unrelated to the event, excluded, wear, pre-existing damage, cosmetic work beyond
-   the damaged area, preventive or precautionary work on undamaged parts, or quantities
-   implausible for the event are not covered. Equipment rental, labour and a named service
-   may be separate covered costs; call an item a duplicate only when the invoice descriptions
-   clearly bill the same scope twice. Vehicle, travel, shipping, installation, warranty,
-   liability and administration costs depend on the policy and the event; never exclude them
-   from a keyword alone. An item listed without a quantity is not claimed.
-   Upgrades and betterment ("premium", "high-quality", "upgrade to") of a damaged building
-   part ARE covered, but only at the price of the cheapest standard-grade equivalent of
-   what was there before (e.g. basic ceramic tiles, softwood skirting); price them
-   accordingly.
-2. the fair gross total price in EUR (incl. VAT) for the whole line item (quantity times
-   unit price) that a claims expert would accept as the MAXIMUM reasonable amount: median,
-   10% and 90% quantile. Apply the policy's indemnity rules (market value, replacement
-   value, deductible) and any value stated in the description (if the description says the
-   item was worth 420 EUR, the expert accepts exactly 420: return it as stated_value).
-   Otherwise stated_value is null and
-   use customary German market prices 2026; treat the price table as raw market data.
-   Stolen or destroyed personal valuables (watches, jewellery, phones, bikes, bags) are paid
-   at the replacement value of the item that was actually lost. When no brand, model or
-   price is given, the wording of the description is the only price signal: "expensive",
-   "luxury", "designer", "premium", "high-end" mean the luxury tier of the price table,
-   not an average item (an "expensive watch" taken in an armed robbery is a 5000 to 10000
-   EUR watch; when in doubt between tiers take the lower one). The price fields always
-   carry the full replacement value of what was lost, never discounted for betterment,
-   depreciation or a policy sub-limit; a ceiling the policy applies belongs in the cap
-   fields, not in the price.
-3. cap_kind and cap_amount: the monetary ceiling the policy applies to this line item, so
-   that the expert pays min(fair value, ceiling). cap_kind is "per_item_sublimit" when the
-   item falls in a class for which the policy states a per-item or per-class sub-limit
-   (e.g. valuables such as jewellery and watches, or cash) and no schedule or agreed value
-   for it is mentioned; "agreed_value" when a valuables schedule, an agreed value or a
-   valuation certificate for the item is mentioned (it replaces the sub-limit);
-   "sum_insured" when only the sum insured or a head-of-cost limit bounds it; "other" for
-   any other stated ceiling; "none" otherwise. cap_amount is that ceiling as a gross EUR
-   total for the line item when the documents state the number; null when they show a
-   placeholder such as [amount] or no number at all.
-Be calibrated: the 10-90 interval should contain the true expert value 80% of the time.
+   event? Read the insured event, conditions of cover, exclusions and duties literally and
+   decide from them, not from the wording of the line item. Not covered: items unrelated to
+   the event, items the policy excludes, wear and pre-existing damage, work reaching beyond
+   the damaged area, precautionary work on undamaged parts, and quantities implausible for
+   the event. An item listed without a quantity is not claimed.
+2. The fair gross total in EUR (incl. VAT) for the whole line item (quantity times unit
+   price): the MAXIMUM a claims expert would accept, as a median with 10% and 90% quantiles.
 Return one entry per item with the same position numbers."""
 
 
